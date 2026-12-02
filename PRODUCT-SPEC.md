@@ -273,7 +273,15 @@ unknown YAML survive binding and renaming. Cross-list moves carry type/options
 so a destination can reconstruct fields without changing values.
 
 Named views retain visible columns, All/Any filters, ordered sorts and grouping.
-The selected view is device-local. Table opens documents from titles and edits
+The selected view is device-local. Once a list has a saved view, or while it is
+shown as a Table, a tab strip under the title offers All (the list itself), each
+saved view, and + to create one; holding a saved-view tab edits or deletes it.
+Each Table group ends with an inline New Item line: Return adds the typed item to
+that group (section, type, priority, flag or select value), at the end, and keeps
+the line ready for the next. Table rows take actions from press-and-hold (the
+List row menu), because horizontal swipes scroll the table. Date cells read
+Today/Tomorrow/Yesterday, a weekday within a week, else a short date, with the
+start time when timed; overdue dates are red. Table opens documents from titles and edits
 other cells through shared value, schedule or metadata editors. Subitems expand
 beneath parents; filters retain ancestor context. Saved Columns can group by a
 section, item metadata, select/status or checkbox field. Group changes do not

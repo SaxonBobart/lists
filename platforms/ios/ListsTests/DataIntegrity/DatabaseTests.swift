@@ -76,6 +76,29 @@ struct DatabaseTests {
         #expect(item == before)
         #expect(try YAMLDecoder().decode(DatabaseField.self, from: YAMLEncoder().encode(future)).type == "future-relation")
     }
+    /// Table date cells read like Reminders: relative words near today,
+    /// weekdays within a week, short dates beyond, start time when timed.
+    @Test func tableDatesUseFriendlyRelativeWording() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 2, hour: 9)))
+        func day(_ offset: Int) -> Date { calendar.date(byAdding: .day, value: offset, to: now)! }
+        #expect(DatabaseDateText.dayText(day(0), now: now, calendar: calendar) == "Today")
+        #expect(DatabaseDateText.dayText(day(1), now: now, calendar: calendar) == "Tomorrow")
+        #expect(DatabaseDateText.dayText(day(-1), now: now, calendar: calendar) == "Yesterday")
+        #expect(DatabaseDateText.dayText(day(3), now: now, calendar: calendar)
+            == day(3).formatted(.dateTime.weekday(.abbreviated)))
+        #expect(DatabaseDateText.dayText(day(30), now: now, calendar: calendar)
+            == day(30).formatted(.dateTime.day().month(.abbreviated).year()))
+
+        var allDay = Item(type: .task, title: "All day", listId: "l")
+        allDay.due = day(1); allDay.dueAllDay = true
+        #expect(DatabaseDateText.friendly(item: allDay, due: day(1), now: now, calendar: calendar) == "Tomorrow")
+        var timed = allDay; timed.dueAllDay = false
+        #expect(DatabaseDateText.friendly(item: timed, due: day(1), now: now, calendar: calendar)
+            .hasPrefix("Tomorrow, "))
+    }
+
     /// The plain Table view follows the List view's sort; its own sort rules still win.
     @Test func tableFollowsListOrderUnlessTheViewSorts() {
         let list = ItemList.makeInbox()

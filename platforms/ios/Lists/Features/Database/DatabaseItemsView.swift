@@ -15,9 +15,12 @@ struct DatabaseItemsView: View {
     var showPastEvents = true
     /// The list's own sort, used when the view has no sort rules.
     var fallbackOrder: [UUID: Int]? = nil
+    /// The list's default new-item type, used by the inline "New Item" line.
+    var newItemType: Item.ItemType = .task
     var body: some View {
         DatabaseItemsContent(store: store, list: list, view: view, onOpen: onOpen, onMove: onMove, onAdd: onAdd,
             showCompleted: showCompleted, showPastEvents: showPastEvents, fallbackOrder: fallbackOrder,
+            newItemType: newItemType,
             fields: store.databaseFields(in: list),
             parents: Set(store.items.filter { $0.deletedAt == nil }.compactMap(\.parentId)))
     }
@@ -33,6 +36,7 @@ private struct DatabaseItemsContent: View {
     let showCompleted: Bool
     let showPastEvents: Bool
     let fallbackOrder: [UUID: Int]?
+    let newItemType: Item.ItemType
     let fields: [DatabaseField]
     let parents: Set<UUID>
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -120,6 +124,7 @@ private struct DatabaseItemsContent: View {
                 }
                 return .init(id: row.id.uuidString, title: nil, row: row, minimumHeight: hasError ? rowHeight + errorHeight : nil)
             }
+            lines.append(.init(id: "add." + group.id, title: nil, row: nil, addGroup: group.id))
             return lines
         }
     }
@@ -145,8 +150,22 @@ private struct DatabaseItemsContent: View {
                             }
                             Spacer(minLength: 0)
                         }.frame(maxHeight: .infinity)
+                        .background(Color(.systemBackground))
+                        .contentShape(.contextMenuPreview, Rectangle())
+                        // Sideways swipes scroll the table, so row actions
+                        // live on press-and-hold — the same menu as List.
+                        .modifier(ItemActionsModifier(item: row.item, store: store, onOpen: { onOpen(row.item) },
+                            onMove: { onMove(row.item) }, onToggle: { toggleCompletion(row) }))
                         Divider()
                     }.opacity(row.isContext ? 0.65 : 1)
+                } else if let group = line.addGroup {
+                    VStack(spacing: 0) {
+                        DatabaseInlineAddRow(groupID: group) { title in try await addInline(title, group: group) }
+                            .padding(.leading, 12)
+                            .frame(width: titleWidth, alignment: .leading)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                        Divider()
+                    }
                 } else {
                     Text(line.title ?? "").font(.headline).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                         .padding(.horizontal, 12).background(Color(.secondarySystemBackground))
@@ -254,7 +273,8 @@ private struct DatabaseItemsContent: View {
                 .accessibilityIdentifier("database.cell." + row.id.uuidString.lowercased() + "." + key)
         } else {
             Button { editing = Cell(itemID: row.id, key: key) } label: {
-                Text(display(key, item: row.item)).lineLimit(2).foregroundStyle(.secondary)
+                Text(display(key, item: row.item)).lineLimit(2)
+                    .foregroundStyle(key == "date" && row.item.isOverdue() ? Color.red : Color.secondary)
                     .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityIdentifier("database.cell.\(row.id.uuidString.lowercased()).\(key)")
@@ -277,7 +297,7 @@ private struct DatabaseItemsContent: View {
         let raw = DatabaseSchema.raw(key, item: item, list: list, fields: fields)
         if raw.isEmpty { return "—" }
         if let field = fields.first(where: { $0.key == key }) { return DatabaseSchema.display(raw, field: field) }
-        if key == "date", let due = item.due { return due.formatted(date: .abbreviated, time: .omitted) }
+        if key == "date", let due = item.due { return DatabaseDateText.friendly(item: item, due: due) }
         if key == "done" || key == "flag" { return raw == "true" ? "Yes" : "No" }
         return raw.capitalized
     }
@@ -294,6 +314,31 @@ private struct DatabaseItemsContent: View {
             DatabaseBuiltinEditor(store: store, item: item, key: cell.key, onOpen: onOpen)
         }
     }
+    /// Reminders-style quick entry: the typed title becomes an item that
+    /// already belongs to the group it was typed under.
+    private func addInline(_ title: String, group: String) async throws {
+        var item = Item(type: newItemType == .note ? .note : .task, title: title, listId: list.id)
+        if let groupBy = view.groupBy, !group.isEmpty {
+            switch groupBy {
+            case "section": item.section = group
+            case "type": if let type = Item.ItemType(rawValue: group) { ItemTypeTransition.apply(type, to: &item) }
+            case "priority": if let priority = Item.Priority(rawValue: group) { item.priority = priority }
+            case "flag": item.flagged = group == "true"
+            default:
+                if let field = fields.first(where: { $0.key == groupBy }), field.kind == .select || field.kind == .checkbox {
+                    _ = DatabaseSchema.set(group, field: field, in: &item)
+                }
+            }
+        }
+        // Land at the end of its section, where it was typed — the same
+        // rule the List view uses for inline-created items.
+        let siblings = store.items.filter {
+            $0.listId == list.id && $0.section == item.section && $0.parentId == nil && $0.deletedAt == nil
+        }
+        item.sortIndex = (siblings.map(\.sortIndex).max() ?? -1) + 1
+        try await store.add(item)
+    }
+
     private func move(_ rawID: String?, to group: String) -> Bool {
         guard let rawID, let id = UUID(uuidString: rawID), let item = store.item(id), item.listId == list.id,
               let groupBy = view.groupBy else { return false }
@@ -382,5 +427,78 @@ private struct DatabaseBuiltinEditor: View {
         transform(&latest)
         let updated = latest
         Task { do { try await store.update(updated); dismiss() } catch { self.error = error.localizedDescription } }
+    }
+}
+
+/// The always-present empty line at the foot of each table group. Typing a
+/// title and pressing Return adds the item and keeps the line focused so the
+/// next one can be typed straight away, like Reminders.
+struct DatabaseInlineAddRow: View {
+    let groupID: String
+    let onAdd: (String) async throws -> Void
+    @State private var title = ""
+    @State private var error: String?
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "plus.circle.fill")
+                .font(.title3)
+                .foregroundStyle(focused ? Color.accentColor : Color(.tertiaryLabel))
+                .frame(width: 28, height: 44)
+                .accessibilityHidden(true)
+            // A vertical field keeps the keyboard up on Return (a plain
+            // field resigns first, losing the next keystrokes); the typed
+            // newline is the signal to add the item.
+            TextField("New Item", text: $title, axis: .vertical)
+                .lineLimit(1...3)
+                .focused($focused)
+                .submitLabel(.return)
+                .onChange(of: title) { _, newValue in
+                    guard newValue.contains("\n") else { return }
+                    submit(newValue.replacingOccurrences(of: "\n", with: " "))
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .accessibilityIdentifier("database.item.inline.\(groupID.isEmpty ? "none" : groupID.lowercased())")
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { focused = true }
+        .itemMutationErrorAlert($error)
+    }
+
+    private func submit(_ typed: String) {
+        let trimmed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        title = ""
+        guard !trimmed.isEmpty else { focused = false; return }
+        Task {
+            do { try await onAdd(trimmed) }
+            catch { title = trimmed; self.error = error.localizedDescription }
+        }
+    }
+}
+
+/// Reminders-style date wording for table cells: "Today", "Tomorrow",
+/// "Yesterday", a weekday within the coming/past week, otherwise a short
+/// date — plus the (start) time when the item has one.
+enum DatabaseDateText {
+    static func friendly(item: Item, due: Date, now: Date = .now, calendar: Calendar = .current) -> String {
+        let day = dayText(due, now: now, calendar: calendar)
+        guard !item.dueAllDay else { return day }
+        // Start time only: a range doesn't fit a table column.
+        return "\(day), \(due.formatted(date: .omitted, time: .shortened))"
+    }
+
+    static func dayText(_ date: Date, now: Date = .now, calendar: Calendar = .current) -> String {
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day ?? 0
+        switch days {
+        case 0: return "Today"
+        case 1: return "Tomorrow"
+        case -1: return "Yesterday"
+        case -6...6: return date.formatted(.dateTime.weekday(.abbreviated))
+        default:
+            let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
+            return sameYear ? date.formatted(.dateTime.day().month(.abbreviated))
+                            : date.formatted(.dateTime.day().month(.abbreviated).year())
+        }
     }
 }

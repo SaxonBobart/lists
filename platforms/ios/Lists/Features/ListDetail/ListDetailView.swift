@@ -46,6 +46,8 @@ struct ListDetailView: View {
     }
 
     @State private var showingDatabaseManager = false
+    /// A saved view being created or edited from the view tabs.
+    @State private var editingSavedView: DatabaseView?
     @State private var showingCalendarConnections = false
     @State private var showingFileImporter = false
     @State private var isImportingFiles = false
@@ -109,7 +111,9 @@ struct ListDetailView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        calendarScopedContent.modifier(CalendarMenuScope())
+        calendarScopedContent
+            .safeAreaInset(edge: .top, spacing: 0) { if showsSavedViewTabs { savedViewTabs } }
+            .modifier(CalendarMenuScope())
     }
 
     private func expandLargeTitle(attempt: Int) {
@@ -148,7 +152,11 @@ struct ListDetailView: View {
                         onAdd: { captureTarget = CaptureTarget(listId: list.id, section: nil) },
                         showCompleted: prefs.showCompleted(for: list.id),
                         showPastEvents: prefs.showPastEvents(for: list.id),
-                        fallbackOrder: listSortOrder)
+                        fallbackOrder: listSortOrder,
+                        newItemType: effectiveDefaultNewItemType)
+                    // Each tab starts at its own top instead of inheriting
+                    // the previous view's scroll position.
+                    .id(selectedDatabaseView?.id)
                 } else if effectiveViewMode == .calendar {
                     VStack(spacing: 0) {
                         CalendarPlannerView(
@@ -379,6 +387,15 @@ struct ListDetailView: View {
                 prefs.setViewMode(ListViewPreferences.ViewMode(rawValue: view.layout) ?? .table, for: list.id)
             }
         }
+        .sheet(item: $editingSavedView) { view in
+            DatabaseViewEditor(view: view, fields: store.databaseFields(in: list)) { updated in
+                guard var latest = store.lists.first(where: { $0.id == list.id }) else { throw CocoaError(.fileNoSuchFile) }
+                if let index = latest.databaseViews.firstIndex(where: { $0.id == updated.id }) { latest.databaseViews[index] = updated }
+                else { latest.databaseViews.append(updated) }
+                try await store.updateList(latest)
+                selectSavedView(updated)
+            }
+        }
         .sheet(isPresented: $showingCalendarConnections) { CalendarConnectionSheet(store: store, initialListID: list.id) }
         .sheet(isPresented: $showingEdit) {
             ListEditSheet(existing: list, store: store)
@@ -518,6 +535,44 @@ struct ListDetailView: View {
             childCount: childLists.count,
             onBrowseSubLists: revealHierarchy
         )
+    }
+
+    /// The tab strip appears once a list has saved views, and in the plain
+    /// Table so views can be discovered and created where they matter most.
+    private var showsSavedViewTabs: Bool {
+        !isDestinationModeActive && !inSelectMode
+            && (!list.databaseViews.isEmpty || effectiveViewMode == .table)
+    }
+
+    private var savedViewTabs: some View {
+        SavedViewTabs(
+            views: list.databaseViews,
+            selectedID: selectedDatabaseView?.id,
+            tint: ListsTokens.listColor(list.color),
+            onSelect: selectSavedView,
+            onNew: {
+                var view = DatabaseView(); view.name = "New View"
+                view.columns += store.databaseFields(in: list).map(\.key)
+                editingSavedView = view
+            },
+            onEdit: { editingSavedView = $0 },
+            onDelete: { view in
+                Task {
+                    do {
+                        guard var latest = store.lists.first(where: { $0.id == list.id }) else { return }
+                        latest.databaseViews.removeAll { $0.id == view.id }
+                        if selectedDatabaseView?.id == view.id { prefs.selectSavedView(nil, for: list.id) }
+                        try await store.updateList(latest)
+                    } catch { rowMutationError = error.localizedDescription }
+                }
+            }
+        )
+        .background(Color(.systemBackground))
+    }
+
+    private func selectSavedView(_ view: DatabaseView?) {
+        prefs.selectSavedView(view?.id, for: list.id)
+        if let view { prefs.setViewMode(ListViewPreferences.ViewMode(rawValue: view.layout) ?? .table, for: list.id) }
     }
 
     private var selectedDatabaseView: DatabaseView? {

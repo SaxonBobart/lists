@@ -6,8 +6,12 @@ struct DatabaseTableLine: Identifiable, Equatable {
     let title: String?
     let row: DatabaseQuery.Row?
     var minimumHeight: CGFloat? = nil
+    /// Set on the inline "New Item" line closing each group: the group id
+    /// a typed item joins ("" when the view is ungrouped).
+    var addGroup: String? = nil
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.id == rhs.id && lhs.title == rhs.title && lhs.minimumHeight == rhs.minimumHeight && lhs.row?.item == rhs.row?.item
+        lhs.id == rhs.id && lhs.title == rhs.title && lhs.minimumHeight == rhs.minimumHeight && lhs.addGroup == rhs.addGroup
+            && lhs.row?.item == rhs.row?.item
             && lhs.row?.depth == rhs.row?.depth && lhs.row?.isContext == rhs.row?.isContext
     }
 }
@@ -81,7 +85,7 @@ struct BoundedDatabaseTable<Header: View, RowContent: View>: UIViewControllerRep
             parent = next; previous = current
             if let layout = collection.collectionViewLayout as? DatabaseTableLayout {
                 layout.setMetrics(width: next.contentWidth, headerHeight: next.headerHeight,
-                    heights: next.lines.map { $0.row == nil ? next.headerHeight : $0.minimumHeight ?? next.rowHeight })
+                    heights: next.lines.map { $0.title != nil ? next.headerHeight : $0.minimumHeight ?? next.rowHeight })
             }
             var snapshot = NSDiffableDataSourceSnapshot<Int, String>()
             snapshot.appendSections([0]); snapshot.appendItems(next.lines.map(\.id)); snapshot.reconfigureItems(changed)
