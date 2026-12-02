@@ -71,6 +71,7 @@ struct QuickCaptureSheet: View {
     /// the `SheetDismissInterceptor` allows the dismissal to go through even
     /// while the form is still dirty.
     @State private var pendingDismiss = false
+    @State private var itemToOpenAfterDismiss: Item?
 
     init(
         store: ItemStore,
@@ -112,6 +113,11 @@ struct QuickCaptureSheet: View {
     var body: some View {
         NavigationStack {
             form
+                .onDisappear {
+                    guard let item = itemToOpenAfterDismiss else { return }
+                    itemToOpenAfterDismiss = nil
+                    onOpenCreatedItem(item)
+                }
                 .disabled(isSaving)
                 .safeAreaInset(edge: .top, spacing: 0) {
                     pickerInset.disabled(isSaving)
@@ -624,11 +630,11 @@ struct QuickCaptureSheet: View {
                 isSaving = false
                 dismiss()
 
-                if openCreatedItem {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                        onOpenCreatedItem(savedItem)
-                    }
-                }
+                // Hand the item over once the sheet has finished
+                // closing (`onDisappear`): presenting the document
+                // while this sheet is still animating out is silently
+                // dropped by SwiftUI, so a fixed delay was unreliable.
+                if openCreatedItem { itemToOpenAfterDismiss = savedItem }
             } catch {
                 saveErrorMessage = error.localizedDescription
                 isSaving = false

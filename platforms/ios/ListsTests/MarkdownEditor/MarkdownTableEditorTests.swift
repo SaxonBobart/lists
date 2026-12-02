@@ -1186,6 +1186,50 @@ struct MarkdownTableEditorTests {
         #expect(hasTableCommand)
     }
 
+    /// Regression: inserting a table used to leave the hidden source
+    /// selected, which the atomic-table rule widened to the whole table —
+    /// so the first keystroke deleted the table it had just created.
+    @Test func insertedTableFocusesItsFirstCellSoTypingStaysInside() async throws {
+        var source = "Intro\n"
+        let host = configuredTextView(width: 360)
+        // Match the live editor: smart dashes would turn `---` into `—`.
+        host.smartDashesType = .no
+        host.smartQuotesType = .no
+        host.smartInsertDeleteType = .no
+        let coordinator = EditorCoordinator(text: Binding(get: { source }, set: { source = $0 }))
+        coordinator.textViewRef = host
+        host.delegate = coordinator
+        host.textStorage.replaceCharacters(in: NSRange(location: 0, length: 0), with: source)
+
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 360, height: 640)
+        let controller = UIViewController()
+        window.rootViewController = controller
+        controller.view.addSubview(host)
+        window.makeKeyAndVisible()
+        defer { host.endEditing(true); window.isHidden = true }
+        coordinator.installTableControls(in: host)
+        #expect(host.becomeFirstResponder())
+        host.selectedRange = NSRange(location: (source as NSString).length, length: 0)
+
+        coordinator.handleToolbarAction(.table)
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+
+        let cell = try #require(host.descendant(
+            withAccessibilityIdentifier: "markdown.table.cell.0.0") as? UITextView)
+        #expect(cell.isFirstResponder)
+        #expect(cell.selectedRange == NSRange(location: 0, length: ("Column 1" as NSString).length))
+
+        cell.insertText("Person")
+        let table = try #require(MarkdownTableParser.tables(in: source).first)
+        #expect(table.header.cells.map(\.text) == ["Person", "Column 2"])
+        #expect(table.bodyRows.first?.cells.map(\.text) == ["Cell A", "Cell B"])
+        #expect(source.hasPrefix("Intro\n"))
+    }
+
     private func configuredStyler(width: CGFloat) -> MarkdownStyler {
         let styler = MarkdownStyler()
         let layout = MarkdownLayoutManager()

@@ -796,6 +796,30 @@ final class EditorCoordinator: NSObject,
         let intent: EditorIntent = .toolbar(action)
         let result = intent.apply(to: storage.string, selection: textView.selectedRange)
         applyResult(result, to: textView, storage: storage)
+        if action == .table { focusFirstCellOfInsertedTable(near: result.selection.location) }
+    }
+
+    /// A freshly inserted table opens its first header cell for typing,
+    /// with the placeholder selected so the first keystroke replaces it.
+    /// Leaving the source selection in place would let the atomic-table
+    /// rule widen it to the whole table, and typing would delete it.
+    private func focusFirstCellOfInsertedTable(near location: Int) {
+        guard let source = textViewRef?.textStorage.string,
+              let table = MarkdownTableParser.tables(in: source).first(where: {
+                  NSLocationInRange(location, $0.fullRange)
+              }),
+              let firstCell = table.header.cells.first else { return }
+        let address = MarkdownTableCellAddress(row: 0, column: 0)
+        let range = NSRange(location: 0, length: (firstCell.text as NSString).length)
+        // Wait one runloop turn so the overlay has laid out the new table.
+        DispatchQueue.main.async { [weak self] in
+            self?.textViewRef?.layoutIfNeeded()
+            self?.focusTableCell(
+                tableLocation: table.fullRange.location,
+                address: address,
+                range: range
+            )
+        }
     }
 
     func activeFormattingTextView() -> UITextView? {
