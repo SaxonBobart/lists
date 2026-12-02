@@ -284,8 +284,13 @@ Today/Tomorrow/Yesterday, a weekday within a week, else a short date, with the
 start time when timed; overdue dates are red. Table opens documents from titles and edits
 other cells through shared value, schedule or metadata editors. Subitems expand
 beneath parents; filters retain ancestor context. Saved Columns can group by a
-section, item metadata, select/status or checkbox field. Group changes do not
-manufacture list sections. Regular section-based Columns retains its existing
+section, item metadata, select/status or checkbox field; a new Columns view starts
+grouped by the first select/status field. Each saved column ends with the same
+inline New Item line, which sets that column's value; dragging a card to another
+column changes it. A saved Calendar view can place items by a date property
+instead of the item date ("Place items by"): items appear all-day on the day it
+holds, items without a value are left off, and moving one on the calendar
+changes only that property. Group changes do not manufacture list sections. Regular section-based Columns retains its existing
 interaction model. Deleting a view never deletes items or values. Formula,
 relation, rollup and remote collaboration features are not included.
 

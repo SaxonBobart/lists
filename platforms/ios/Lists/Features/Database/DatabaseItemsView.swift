@@ -207,6 +207,9 @@ private struct DatabaseItemsContent: View {
                         ScrollView {
                             LazyVStack(spacing: 0) {
                                 ForEach(group.rows) { row in itemRow(row).padding(.horizontal, 10).draggable(row.item.id.uuidString) }
+                                // Typed cards join this column's value.
+                                DatabaseInlineAddRow(groupID: group.id) { title in try await addInline(title, group: group.id) }
+                                    .padding(.horizontal, 10)
                             }.frame(maxWidth: .infinity, minHeight: 120, alignment: .top)
                         }
                     }
@@ -458,6 +461,8 @@ struct DatabaseInlineAddRow: View {
                     guard newValue.contains("\n") else { return }
                     submit(newValue.replacingOccurrences(of: "\n", with: " "))
                 }
+                // A hardware Return can submit instead of typing a newline.
+                .onSubmit { submit(title) }
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .accessibilityIdentifier("database.item.inline.\(groupID.isEmpty ? "none" : groupID.lowercased())")
         }
@@ -471,8 +476,12 @@ struct DatabaseInlineAddRow: View {
         title = ""
         guard !trimmed.isEmpty else { focused = false; return }
         Task {
-            do { try await onAdd(trimmed) }
-            catch { title = trimmed; self.error = error.localizedDescription }
+            do {
+                try await onAdd(trimmed)
+                // Stay in the field for the next item, Reminders-style, even
+                // if the keyboard resigned or the column re-laid out.
+                focused = true
+            } catch { title = trimmed; self.error = error.localizedDescription }
         }
     }
 }

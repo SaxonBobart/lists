@@ -7,8 +7,11 @@ struct DatabaseViewEditor: View {
     @State private var saving = false
     @State private var error: String?
     @Environment(\.dismiss) private var dismiss
-    init(view: DatabaseView, fields: [DatabaseField], onSave: @escaping (DatabaseView) async throws -> Void) {
-        _view = State(initialValue: view); self.fields = fields; self.onSave = onSave
+    /// True when the view isn't saved yet; only changes the sheet title.
+    let isNew: Bool
+    init(view: DatabaseView, fields: [DatabaseField], isNew: Bool = false,
+         onSave: @escaping (DatabaseView) async throws -> Void) {
+        _view = State(initialValue: view); self.fields = fields; self.isNew = isNew; self.onSave = onSave
     }
     private var keys: [String] { DatabaseSchema.builtins + fields.map(\.key) }
     var body: some View {
@@ -19,6 +22,23 @@ struct DatabaseViewEditor: View {
                     Picker("Layout", selection: $view.layout) {
                         ForEach(ListViewPreferences.ViewMode.allCases, id: \.rawValue) { Label($0.label, systemImage: $0.systemImage).tag($0.rawValue) }
                     }.accessibilityIdentifier("database.view.layout")
+                    .onChange(of: view.layout) { _, layout in
+                        // A board needs columns: start from the first
+                        // status/select property, like a Notion board.
+                        guard layout == ListViewPreferences.ViewMode.columns.rawValue, view.groupBy == nil else { return }
+                        view.groupBy = fields.first { $0.kind == .select }?.key ?? "section"
+                    }
+                }
+                if view.layout == ListViewPreferences.ViewMode.calendar.rawValue {
+                    Section {
+                        Picker("Place items by", selection: Binding(get: { view.calendarDate ?? "" },
+                                                                  set: { view.calendarDate = $0.isEmpty ? nil : $0 })) {
+                            Text("Item Date").tag("")
+                            ForEach(fields.filter { $0.kind == .date }) { Text($0.name).tag($0.key) }
+                        }.accessibilityIdentifier("database.view.calendar.date")
+                    } header: { Text("Calendar") } footer: {
+                        Text("Choose a date property to see items on the day it holds. Moving an item on the calendar changes that property.")
+                    }
                 }
                 Section("Properties") {
                     ForEach(keys, id: \.self) { key in
@@ -88,7 +108,7 @@ struct DatabaseViewEditor: View {
                 }
                 if let error { Text(error).foregroundStyle(.red) }
             }
-            .navigationTitle("Edit View").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(isNew ? "New View" : "Edit View").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly).accessibilityIdentifier("database.view.cancel")
@@ -185,7 +205,8 @@ struct DatabaseViewManager: View {
                 Button("Done", systemImage: "checkmark") { dismiss() }.labelStyle(.iconOnly).accessibilityIdentifier("database.manager.done")
             } }
             .sheet(item: $editingView) { view in
-                DatabaseViewEditor(view: view, fields: fields) { updated in
+                DatabaseViewEditor(view: view, fields: fields,
+                                   isNew: !(list?.databaseViews.contains { $0.id == view.id } ?? false)) { updated in
                     guard var list = self.list else { throw CocoaError(.fileNoSuchFile) }
                     if let index = list.databaseViews.firstIndex(where: { $0.id == updated.id }) { list.databaseViews[index] = updated }
                     else { list.databaseViews.append(updated) }

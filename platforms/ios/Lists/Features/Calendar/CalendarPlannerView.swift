@@ -91,6 +91,10 @@ struct CalendarPlannerView: View {
     var appliesGlobalListVisibility = false
     var moveSession: ItemMoveSession?
     var documentLinkSession: DocumentLinkSession?
+    /// Set when entries are dated by something other than the item's own
+    /// schedule (a saved view's date property): moves go here instead of
+    /// rewriting the item's due date.
+    var onRescheduleItem: ((UUID, Date) -> Void)? = nil
 
     @State private var anchor = Date.now
     @State private var selectedDate = Date.now
@@ -615,6 +619,7 @@ struct CalendarPlannerView: View {
 
     private func reschedule(_ entry: CalendarEntry, start: Date, end: Date) {
         guard entry.isEditableOccurrence, let item = store.item(entry.itemId) else { return }
+        if let onRescheduleItem { onRescheduleItem(item.id, start); return }
         if item.recurrence != nil {
             pendingRecurringChange = PendingRecurringChange(
                 entry: entry,

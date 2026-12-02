@@ -163,7 +163,9 @@ struct ListDetailView: View {
                             store: store,
                             items: selectedDatabaseView.map { view in
                                 let fields = store.databaseFields(in: list)
-                                return calendarItems.filter { DatabaseQuery.matches($0, view: view, list: list, fields: fields) }
+                                let matching = calendarItems.filter { DatabaseQuery.matches($0, view: view, list: list, fields: fields) }
+                                guard let field = calendarDateField else { return matching }
+                                return DatabaseQuery.calendarProjection(matching, dateField: field)
                             } ?? calendarItems,
                             preferences: calendarPreferences,
                             surfaceKey: "list:\(list.id)",
@@ -172,7 +174,15 @@ struct ListDetailView: View {
                             defaultSection: nil,
                             defaultNewItemType: effectiveDefaultNewItemType,
                             moveSession: moveSession,
-                            documentLinkSession: documentLinkSession
+                            documentLinkSession: documentLinkSession,
+                            onRescheduleItem: calendarDateField.map { field in
+                                { id, date in
+                                    Task {
+                                        do { try await store.updateDatabaseValue(ISO8601.string(from: date), field: field, itemID: id) }
+                                        catch { rowMutationError = error.localizedDescription }
+                                    }
+                                }
+                            }
                         )
                     }
                 } else {
@@ -388,7 +398,8 @@ struct ListDetailView: View {
             }
         }
         .sheet(item: $editingSavedView) { view in
-            DatabaseViewEditor(view: view, fields: store.databaseFields(in: list)) { updated in
+            DatabaseViewEditor(view: view, fields: store.databaseFields(in: list),
+                               isNew: !list.databaseViews.contains { $0.id == view.id }) { updated in
                 guard var latest = store.lists.first(where: { $0.id == list.id }) else { throw CocoaError(.fileNoSuchFile) }
                 if let index = latest.databaseViews.firstIndex(where: { $0.id == updated.id }) { latest.databaseViews[index] = updated }
                 else { latest.databaseViews.append(updated) }
@@ -573,6 +584,12 @@ struct ListDetailView: View {
     private func selectSavedView(_ view: DatabaseView?) {
         prefs.selectSavedView(view?.id, for: list.id)
         if let view { prefs.setViewMode(ListViewPreferences.ViewMode(rawValue: view.layout) ?? .table, for: list.id) }
+    }
+
+    /// The custom date property a saved Calendar view places items by.
+    private var calendarDateField: DatabaseField? {
+        guard let key = selectedDatabaseView?.calendarDate else { return nil }
+        return store.databaseFields(in: list).first { $0.key == key && $0.kind == .date }
     }
 
     private var selectedDatabaseView: DatabaseView? {

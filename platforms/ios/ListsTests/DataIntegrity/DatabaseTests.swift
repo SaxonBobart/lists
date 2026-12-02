@@ -100,6 +100,37 @@ struct DatabaseTests {
     }
 
     /// The plain Table view follows the List view's sort; its own sort rules still win.
+    /// A calendar view placed by a date property shows each item on the day
+    /// that property holds, skips items without one, and never touches the
+    /// item's own date or repeat.
+    @Test func calendarViewPlacesItemsByTheChosenDateProperty() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+        let shoot = DatabaseField(name: "Shoot day", kind: .date)
+        let shootDay = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 10, hour: 15)))
+        let due = try #require(calendar.date(from: DateComponents(year: 2026, month: 10, day: 28, hour: 14)))
+        var placed = Item(type: .event, title: "Placed", listId: "l")
+        placed.due = due; placed.dueAllDay = false; placed.end = due.addingTimeInterval(3600)
+        #expect(DatabaseSchema.set(ISO8601.string(from: shootDay), field: shoot, in: &placed))
+        let unplaced = Item(type: .task, title: "No shoot", listId: "l")
+
+        let projected = DatabaseQuery.calendarProjection([placed, unplaced], dateField: shoot, calendar: calendar)
+        #expect(projected.map(\.title) == ["Placed"])
+        let copy = try #require(projected.first)
+        #expect(copy.id == placed.id)
+        #expect(copy.due == calendar.startOfDay(for: shootDay))
+        #expect(copy.dueAllDay == true && copy.end == nil && copy.recurrence == nil)
+        #expect(placed.due == due && placed.end != nil)
+        #expect(DatabaseQuery.calendarProjection([placed], dateField: DatabaseField(name: "Notes"), calendar: calendar).isEmpty)
+
+        var view = DatabaseView(); view.layout = "calendar"; view.calendarDate = shoot.key
+        let decoded = try YAMLDecoder().decode(DatabaseView.self, from: YAMLEncoder().encode(view))
+        #expect(decoded.calendarDate == shoot.key)
+        // Views saved before this setting existed still load.
+        var legacy = try YAMLEncoder().encode(DatabaseView())
+        legacy = legacy.split(separator: "\n").filter { !$0.hasPrefix("calendarDate") }.joined(separator: "\n")
+        #expect(try YAMLDecoder().decode(DatabaseView.self, from: legacy).calendarDate == nil)
+    }
     @Test func tableFollowsListOrderUnlessTheViewSorts() {
         let list = ItemList.makeInbox()
         var a = Item(type: .task, title: "B", listId: list.id); a.sortIndex = 0

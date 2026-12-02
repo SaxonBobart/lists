@@ -66,6 +66,9 @@ public struct DatabaseView: Codable, Equatable, Hashable, Identifiable, Sendable
     public var matchAny = false
     public var sorts: [DatabaseSort] = []
     public var groupBy: String? = nil
+    /// Calendar layout only: the key of a custom date property whose values
+    /// place items on the calendar. `nil` uses each item's own date.
+    public var calendarDate: String? = nil
 }
 
 enum DatabaseValue: Equatable {
@@ -185,6 +188,25 @@ enum DatabaseQuery {
         let depth: Int
         let isContext: Bool
         var id: UUID { item.id }
+    }
+    /// Calendar copies of `items` dated by a custom date property instead of
+    /// their own schedule: all-day on the property's day, never recurring.
+    /// Items without a value are left off. The copies are display-only — the
+    /// calendar writes moves back to the property, never to `due`.
+    static func calendarProjection(_ items: [Item], dateField field: DatabaseField,
+                                   calendar: Calendar = .current) -> [Item] {
+        guard field.kind == .date else { return [] }
+        return items.compactMap { item in
+            guard let raw = DatabaseSchema.property(field, in: item)?.value,
+                  case .date(let date)? = DatabaseSchema.decode(raw, field: field) else { return nil }
+            var copy = item
+            copy.due = calendar.startOfDay(for: date)
+            copy.dueAllDay = true
+            copy.dueTimeZone = nil
+            copy.end = nil
+            copy.recurrence = nil
+            return copy
+        }
     }
     static func matches(_ item: Item, view: DatabaseView, list: ItemList, fields: [DatabaseField]) -> Bool {
         let results = view.filters.map { filter in
