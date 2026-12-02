@@ -8,6 +8,7 @@ extension ListDetailCollectionView.Coordinator {
     func setupDataSource(for cv: UICollectionView) {
         collectionView = cv
 
+        let viewTabs = makeViewTabsReg()
         let subListsHeader = makeSubListsHeaderReg()
         let subListChild = makeSubListChildReg()
         let moveNone = makeMoveNoneReg()
@@ -20,6 +21,8 @@ extension ListDetailCollectionView.Coordinator {
         dataSource = UICollectionViewDiffableDataSource<SectionKey, RowItem>(collectionView: cv) {
             cv, indexPath, row in
             switch row {
+            case .viewTabs:
+                return cv.dequeueConfiguredReusableCell(using: viewTabs, for: indexPath, item: row)
             case .file:
                 return cv.dequeueConfiguredReusableCell(using: file, for: indexPath, item: row)
             case .moveNone:
@@ -37,6 +40,15 @@ extension ListDetailCollectionView.Coordinator {
             case .editingItem:
                 return cv.dequeueConfiguredReusableCell(using: editingItem, for: indexPath, item: row)
             }
+        }
+    }
+
+    private func makeViewTabsReg() -> UICollectionView.CellRegistration<UICollectionViewListCell, RowItem> {
+        UICollectionView.CellRegistration { [weak self] cell, _, _ in
+            self?.configureListCell(cell)
+            cell.contentConfiguration = UIHostingConfiguration {
+                self?.parent?.topAccessory
+            }.margins(.all, 0)
         }
     }
 

@@ -48,7 +48,6 @@ struct ListDetailView: View {
     @State private var showingDatabaseManager = false
     /// A saved view being created or edited from the view tabs.
     @State private var editingSavedView: DatabaseView?
-    @State private var showingCalendarConnections = false
     @State private var showingFileImporter = false
     @State private var isImportingFiles = false
     @State private var filePreview: ManagedFilePreview?
@@ -112,7 +111,10 @@ struct ListDetailView: View {
 
     var body: some View {
         calendarScopedContent
-            .safeAreaInset(edge: .top, spacing: 0) { if showsSavedViewTabs { savedViewTabs } }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                // List shows the tabs as its first row, under the large title.
+                if showsSavedViewTabs && effectiveViewMode != .list { savedViewTabs }
+            }
             .modifier(CalendarMenuScope())
     }
 
@@ -234,7 +236,8 @@ struct ListDetailView: View {
                             if editingItemId == endedId { editingItemId = nil }
                         },
                         onEndEditSection: { editingSectionKey = nil },
-                        onOpenFile: openManagedFile
+                        onOpenFile: openManagedFile,
+                        topAccessory: showsSavedViewTabs ? AnyView(savedViewTabs) : nil
                     )
                     .id(effectiveViewMode)
                     .ignoresSafeArea()
@@ -331,14 +334,14 @@ struct ListDetailView: View {
                             onSelectItems: { inSelectMode = true },
                             onEditList: { showingEdit = true },
                             onDeleteList: { showingDeleteConfirm = true },
-                            onConnectCalendar: { showingCalendarConnections = true },
+                            viewMode: effectiveViewMode,
+                            hasEvents: store.items.contains { $0.listId == list.id && $0.deletedAt == nil && $0.type == .event },
                             onPaste: {
                                 Task {
                                     do { try await ItemClipboard.shared.paste(into: .init(listId: list.id), store: store) }
                                     catch { rowMutationError = error.localizedDescription }
                                 }
-                            }, savedViews: list.databaseViews,
-                            onManageDatabase: { showingDatabaseManager = true }
+                            }
                         )
                     }
                 }
@@ -392,10 +395,7 @@ struct ListDetailView: View {
             LocalFilePreviewScreen(url: preview.url, title: preview.title)
         }
         .sheet(isPresented: $showingDatabaseManager) {
-            DatabaseViewManager(store: store, listID: list.id) { view in
-                prefs.selectSavedView(view.id, for: list.id)
-                prefs.setViewMode(ListViewPreferences.ViewMode(rawValue: view.layout) ?? .table, for: list.id)
-            }
+            DatabaseViewManager(store: store, listID: list.id, showsViews: false) { selectSavedView($0) }
         }
         .sheet(item: $editingSavedView) { view in
             DatabaseViewEditor(view: view, fields: store.databaseFields(in: list),
@@ -407,7 +407,6 @@ struct ListDetailView: View {
                 selectSavedView(updated)
             }
         }
-        .sheet(isPresented: $showingCalendarConnections) { CalendarConnectionSheet(store: store, initialListID: list.id) }
         .sheet(isPresented: $showingEdit) {
             ListEditSheet(existing: list, store: store)
         }
@@ -548,11 +547,10 @@ struct ListDetailView: View {
         )
     }
 
-    /// The tab strip appears once a list has saved views, and in the plain
-    /// Table so views can be discovered and created where they matter most.
+    /// The tab strip is the one place to choose how a list looks, so every
+    /// list shows it (except while selecting or moving items).
     private var showsSavedViewTabs: Bool {
         !isDestinationModeActive && !inSelectMode
-            && (!list.databaseViews.isEmpty || effectiveViewMode == .table)
     }
 
     private var savedViewTabs: some View {
@@ -560,13 +558,20 @@ struct ListDetailView: View {
             views: list.databaseViews,
             selectedID: selectedDatabaseView?.id,
             tint: ListsTokens.listColor(list.color),
+            allLayout: allLayout,
+            availableLayouts: ListViewPreferences.ViewMode.availableForUserList(hasSections: !list.sections.isEmpty),
             onSelect: selectSavedView,
+            onSetAllLayout: { mode in
+                prefs.selectSavedView(nil, for: list.id)
+                prefs.setViewMode(mode, for: list.id)
+            },
             onNew: {
                 var view = DatabaseView(); view.name = "New View"
                 view.columns += store.databaseFields(in: list).map(\.key)
                 editingSavedView = view
             },
             onEdit: { editingSavedView = $0 },
+            onEditProperties: { showingDatabaseManager = true },
             onDelete: { view in
                 Task {
                     do {
@@ -581,9 +586,10 @@ struct ListDetailView: View {
         .background(Color(.systemBackground))
     }
 
+    /// Switching tabs never changes "All": its layout is the list's own
+    /// setting, chosen only from the All tab.
     private func selectSavedView(_ view: DatabaseView?) {
         prefs.selectSavedView(view?.id, for: list.id)
-        if let view { prefs.setViewMode(ListViewPreferences.ViewMode(rawValue: view.layout) ?? .table, for: list.id) }
     }
 
     /// The custom date property a saved Calendar view places items by.
@@ -606,6 +612,10 @@ struct ListDetailView: View {
     }
     private var effectiveViewMode: ListViewPreferences.ViewMode {
         if let saved = selectedDatabaseView { return ListViewPreferences.ViewMode(rawValue: saved.layout) ?? .table }
+        return allLayout
+    }
+    /// The layout of the "All" tab — the list's own setting.
+    private var allLayout: ListViewPreferences.ViewMode {
         let requested = prefs.viewMode(for: list.id)
         if requested == .columns && list.sections.isEmpty {
             return .list

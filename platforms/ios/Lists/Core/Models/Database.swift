@@ -134,7 +134,7 @@ enum DatabaseSchema {
     static func display(_ raw: String, field: DatabaseField) -> String {
         switch decode(raw, field: field) {
         case .checkbox(let value): value ? "Yes" : "No"
-        case .date(let date): date.formatted(date: .abbreviated, time: .omitted)
+        case .date(let date): DatabaseDateText.dayText(date)
         case .select(let id): field.options.first { $0.id == id }?.name ?? raw
         case .multiSelect(let ids): field.options.filter { ids.contains($0.id) }.map(\.name).joined(separator: ", ")
         default: raw

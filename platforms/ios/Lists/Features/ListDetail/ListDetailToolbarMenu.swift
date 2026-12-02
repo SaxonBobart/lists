@@ -13,10 +13,12 @@ struct ListDetailToolbarMenu: View {
     let onSelectItems: () -> Void
     let onEditList: () -> Void
     let onDeleteList: () -> Void
-    var onConnectCalendar: (() -> Void)? = nil
+    /// The layout on screen (All's or a saved view's); the tab strip owns
+    /// choosing it, the menu only adapts to it.
+    var viewMode: ListViewPreferences.ViewMode = .list
+    /// Only lists with events offer Show/Hide Past Events.
+    var hasEvents = false
     var onPaste: (() -> Void)? = nil
-    var savedViews: [DatabaseView] = []
-    var onManageDatabase: (() -> Void)? = nil
 
     var body: some View {
         Menu {
@@ -26,33 +28,15 @@ struct ListDetailToolbarMenu: View {
                     .accessibilityIdentifier("list.menu.paste")
                     .disabled(isMoving)
             }
-            if let onConnectCalendar {
-                Button("Connect Calendar", systemImage: "calendar.badge.plus", action: onConnectCalendar)
-                    .disabled(isMoving)
-                    .accessibilityIdentifier("list.menu.calendarconnection")
-            }
-            viewMenu
-            if !savedViews.isEmpty {
-                Menu("Saved Views", systemImage: "rectangle.stack") {
-                    ForEach(savedViews) { view in
-                        Button(view.name) {
-                            prefs.selectSavedView(view.id, for: listId)
-                            prefs.setViewMode(ListViewPreferences.ViewMode(rawValue: view.layout) ?? .table, for: listId)
-                        }.accessibilityIdentifier("list.view.saved.\(view.id.uuidString.lowercased())")
-                    }
-                }.accessibilityIdentifier("list.views.saved")
-            }
-            if let onManageDatabase {
-                Button("Views & Properties", systemImage: "slider.horizontal.3", action: onManageDatabase)
-                    .disabled(isMoving).accessibilityIdentifier("list.database.manage")
-            }
             Divider()
-            if currentViewMode != .calendar {
-                manageSectionsMenu.disabled(isMoving)
+            if viewMode != .calendar {
                 sortMenuSection
-                showPastEventsButton
+                showCompletedButton
+                if hasEvents { showPastEventsButton }
+                manageSectionsMenu.disabled(isMoving)
+            } else {
+                showCompletedButton
             }
-            showCompletedButton
             Divider()
             Button(action: onNewSublist) {
                 Label("New Sublist", systemImage: "folder.badge.plus")
@@ -82,38 +66,6 @@ struct ListDetailToolbarMenu: View {
         .accessibilityIdentifier("list.menu")
     }
 
-    private var viewMenu: some View {
-        let currentMode = currentViewMode
-        return Menu {
-            Picker(selection: viewModeBinding) {
-                ForEach(
-                    ListViewPreferences.ViewMode.availableForUserList(hasSections: hasSections),
-                    id: \.self
-                ) { mode in
-                    Label(mode.label, systemImage: mode.systemImage)
-                        .tag(mode)
-                        .accessibilityIdentifier("list.menu.view.\(mode.rawValue)")
-                }
-            } label: {
-                EmptyView()
-            }
-            .pickerStyle(.inline)
-        } label: {
-            Label {
-                Text("View As")
-                Text(currentMode.label)
-            } icon: {
-                Image(systemName: currentMode == .calendar ? "square.grid.2x2" : currentMode.systemImage)
-            }
-            .accessibilityIdentifier("list.menu.view")
-        }
-    }
-
-    private var currentViewMode: ListViewPreferences.ViewMode {
-        let requested = prefs.viewMode(for: listId)
-        return requested == .columns && !hasSections && prefs.savedViewID(for: listId) == nil ? .list : requested
-    }
-
     private var manageSectionsMenu: some View {
         Menu {
             Button(action: onNewSection) {
@@ -126,7 +78,7 @@ struct ListDetailToolbarMenu: View {
             .disabled(!hasSections)
             .accessibilityIdentifier("list.menu.editSections")
         } label: {
-            Label("Manage Sections", systemImage: "list.bullet.below.rectangle")
+            Label("Sections", systemImage: "list.bullet.below.rectangle")
         }
     }
 
@@ -192,13 +144,6 @@ struct ListDetailToolbarMenu: View {
         Binding(
             get: { prefs.sort(for: listId) },
             set: { prefs.setSort($0, for: listId) }
-        )
-    }
-
-    private var viewModeBinding: Binding<ListViewPreferences.ViewMode> {
-        Binding(
-            get: { currentViewMode },
-            set: { prefs.selectSavedView(nil, for: listId); prefs.setViewMode($0, for: listId) }
         )
     }
 

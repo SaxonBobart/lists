@@ -109,6 +109,9 @@ final class ListDetailColumnsLayout: UICollectionViewLayout {
         for sectionIndex in 0..<collectionView.numberOfSections {
             guard let section = sectionIdentifierAt?(sectionIndex) else { continue }
             switch section {
+            case .viewTabs:
+                // Board uses the tab strip above the columns, never this row.
+                continue
             case .moveDestination:
                 let pinnedX = collectionView.bounds.minX + outerInset
                 for itemIndex in 0..<collectionView.numberOfItems(inSection: sectionIndex) {
@@ -582,6 +585,8 @@ final class ListDetailColumnsLayout: UICollectionViewLayout {
             return measured
         }
         switch row {
+        case .viewTabs:
+            return 48
         case .moveNone:
             return 54
         case .subListsHeader:

@@ -11,12 +11,15 @@ extension ListDetailCollectionView {
     }
 
     enum SectionKey: Hashable, Sendable {
+        /// The view tabs (All + saved views), scrolling under the large title.
+        case viewTabs
         case moveDestination
         case subLists
         case section(key: String)
     }
 
     enum RowItem: Hashable, Sendable {
+        case viewTabs
         case moveNone
         case subListsHeader
         case file(id: String)

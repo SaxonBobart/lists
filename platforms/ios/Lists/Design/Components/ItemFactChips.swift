@@ -56,10 +56,7 @@ struct ItemFactChips: View {
            Calendar.current.isDate(end, inSameDayAs: due), !item.dueAllDay {
             return end.formatted(date: .omitted, time: .shortened)
         }
-        let f = DateFormatter()
-        f.dateStyle = .short
-        f.timeStyle = .none
-        return f.string(from: end)
+        return shortDate(end)
     }
 
     private var chipsLine: some View {
@@ -152,24 +149,9 @@ struct ItemFactChips: View {
         }
     }
 
+    /// Same wording as the Table: Today / Tomorrow / a weekday this week,
+    /// otherwise "26 Oct" (with the year only when it isn't this year).
     private static func shortDate(_ date: Date) -> String {
-        let cal = Calendar.current
-        if cal.isDateInToday(date)     { return "Today" }
-        if cal.isDateInTomorrow(date)  { return "Tomorrow" }
-        if cal.isDateInYesterday(date) { return "Yesterday" }
-
-        let startToday = cal.startOfDay(for: .now)
-        let startDate = cal.startOfDay(for: date)
-        let days = cal.dateComponents([.day], from: startToday, to: startDate).day ?? 0
-
-        let f = DateFormatter()
-        f.locale = Locale.current
-        if (-6...6).contains(days) {
-            f.dateFormat = "EEE"
-        } else {
-            f.dateStyle = .short
-            f.timeStyle = .none
-        }
-        return f.string(from: date)
+        DatabaseDateText.dayText(date)
     }
 }

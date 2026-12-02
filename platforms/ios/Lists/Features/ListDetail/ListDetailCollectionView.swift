@@ -72,6 +72,9 @@ struct ListDetailCollectionView: UIViewControllerRepresentable {
     /// Inline section-header rename finished — host clears `editingSectionKey`.
     let onEndEditSection: () -> Void
     var onOpenFile: ((StandaloneFile) -> Void)?
+    /// List presentation only: content hosted as the first row (the view
+    /// tabs), so it scrolls under the large title instead of covering it.
+    var topAccessory: AnyView? = nil
 
     var list: ItemList? {
         store.lists.first(where: { $0.id == listId })

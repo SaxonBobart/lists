@@ -217,7 +217,7 @@ Event creation and editing both expose start and end. Inline document scheduling
 
 ### Creating a section — inline, no alert
 
-"New Section" (list overflow → Manage Sections) does **not** pop a text-field alert. It creates the section with a placeholder name and drops straight into renaming its header **in place** — a focused text field with the keyboard up (placeholder shows the seeded "New Section"; an empty commit just keeps it). Implemented as a dedicated `.editingSectionHeader` diffable row (mirrors the `.editingItem` inline-item pattern) driven by `editingSectionKey`. The same `CVSectionHeaderRow` still supports tap-to-rename on a static header.
+"New Section" (list overflow → Sections) does **not** pop a text-field alert. It creates the section with a placeholder name and drops straight into renaming its header **in place** — a focused text field with the keyboard up (placeholder shows the seeded "New Section"; an empty commit just keeps it). Implemented as a dedicated `.editingSectionHeader` diffable row (mirrors the `.editingItem` inline-item pattern) driven by `editingSectionKey`. The same `CVSectionHeaderRow` still supports tap-to-rename on a static header.
 
 ### A child's section always equals its parent's
 

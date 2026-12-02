@@ -210,8 +210,11 @@ struct SettingsView: View {
                 .accessibilityIdentifier("settings.exportLibrary")
             SettingsNavigationRow(destination: SettingsDestination.rebuildCache,
                                   icon: "arrow.clockwise",
-                                  label: "Rebuild cache")
+                                  label: "Repair library")
                 .accessibilityIdentifier("settings.rebuildCache")
+            // Developer tool: replaces the whole library, so it stays out of
+            // release builds.
+            #if DEBUG
             SettingsActionValueRow(
                 icon: "shippingbox.fill",
                 label: "Load Sample Library",
@@ -223,9 +226,7 @@ struct SettingsView: View {
             .disabled(isMaintenanceRunning)
             .accessibilityHint("Replaces all lists and items on this iPhone after confirmation")
             .accessibilityIdentifier("settings.loadSampleLibrary")
-            SettingsValueRow(icon: "internaldrive",
-                             label: "Storage", value: "App-private")
-                .accessibilityIdentifier("settings.storage")
+            #endif
         }
     }
 

@@ -32,13 +32,13 @@ enum RebuildStatus: Equatable {
     var title: String {
         switch self {
         case .idle:
-            return "Rebuild Cache"
+            return "Repair Library"
         case .working:
-            return "Rebuilding"
+            return "Repairing"
         case .success:
-            return "Library Rebuilt"
+            return "Library Repaired"
         case .failure:
-            return "Rebuild Failed"
+            return "Repair Failed"
         }
     }
 

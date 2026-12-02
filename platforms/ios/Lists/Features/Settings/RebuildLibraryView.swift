@@ -30,7 +30,7 @@ struct RebuildLibraryView: View {
                     rebuild()
                 } label: {
                     Label(
-                        isRebuilding || store.isReloadingFromDisk ? "Rebuilding" : "Rebuild Now",
+                        isRebuilding || store.isReloadingFromDisk ? "Repairing" : "Repair Now",
                         systemImage: "arrow.clockwise"
                     )
                 }
@@ -41,7 +41,7 @@ struct RebuildLibraryView: View {
             }
             .padding(.top, ListsSpacing.s8)
         }
-        .navigationTitle("Rebuild Cache")
+        .navigationTitle("Repair Library")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(isRebuilding || store.isReloadingFromDisk)
         .accessibilityIdentifier("settings.rebuildCache.screen")

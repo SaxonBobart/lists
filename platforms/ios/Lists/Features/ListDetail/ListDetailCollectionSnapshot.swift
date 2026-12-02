@@ -10,6 +10,16 @@ extension ListDetailCollectionView.Coordinator {
 
         var snapshot = NSDiffableDataSourceSnapshot<SectionKey, RowItem>()
 
+        if parent.presentation == .list, parent.topAccessory != nil {
+            snapshot.appendSections([.viewTabs])
+            snapshot.appendItems([.viewTabs], toSection: .viewTabs)
+            // Its SwiftUI content (selected tab, saved views) changes without
+            // changing the row's identity, so always refresh it.
+            if dataSource.snapshot().itemIdentifiers.contains(.viewTabs) {
+                snapshot.reconfigureItems([.viewTabs])
+            }
+        }
+
         if parent.moveSession.isActive {
             snapshot.appendSections([.moveDestination])
             snapshot.appendItems([.moveNone], toSection: .moveDestination)

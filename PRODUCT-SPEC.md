@@ -184,7 +184,7 @@ Tapping a Compact/Details date opens its remembered day layout. Month List retai
 its independent selected-day agenda and tap/hold behavior. Month markers (Dots/Counts), weekends, and week numbers live in the more menu. Navigation
 and display choices remain device-local, with legacy view preferences migrated.
 Calendar hides section management, sorting, and past-event commands from its
-overflow menu; View As uses a neutral layout icon.
+overflow menu.
 
 List is a bidirectionally expanding list of populated days rather than a
 month-bounded page. Multi Day fits two to seven day columns to the actual window
@@ -273,9 +273,16 @@ unknown YAML survive binding and renaming. Cross-list moves carry type/options
 so a destination can reconstruct fields without changing values.
 
 Named views retain visible columns, All/Any filters, ordered sorts and grouping.
-The selected view is device-local. Once a list has a saved view, or while it is
-shown as a Table, a tab strip under the title offers All (the list itself), each
-saved view, and + to create one; holding a saved-view tab edits or deletes it.
+The selected view is device-local. Every list has a tab strip under the title —
+the one place to choose how it looks: All (the list itself), each saved view, and
++ to create one. Tapping the current tab (or holding any tab) opens its options:
+All offers its layout (List, Columns, Calendar, Table) and Edit Properties; a
+saved view offers Edit View, Edit Properties and Delete View. Switching tabs
+never changes All's layout. In List layout the tabs scroll with the list under
+the large title. The list's ⋯ menu keeps only Sort By, Show Completed, Show Past
+Events (lists with events), Sections, New Sublist, Select Items, Edit List and
+Delete List; Connect Calendar lives in the sidebar menu. Item rows use the same
+date wording as Table cells.
 Each Table group ends with an inline New Item line: Return adds the typed item to
 that group (section, type, priority, flag or select value), at the end, and keeps
 the line ready for the next. Table rows take actions from press-and-hold (the
@@ -581,7 +588,7 @@ Lists have no Shopping type or grocery mode. New and edited lists share rounded 
 
 ### Incoming calendar connections
 
-Connect Calendar (sidebar or a list's menu) is one screen. Opening it asks for full calendar access straight away; once granted it lists every Apple calendar by account, with its colour and an on/off switch. Switching a calendar on imports it immediately into the list the screen was opened from (Inbox from the sidebar); its row then shows "Shows in <list>", which changes where new events land. Switching off keeps every copy; switching back on reuses the calendar's previous list. Multiple calendars may feed one list. Imported items are native and editable; moving an item does not change its source connection. Copies are independent. No changes are written to EventKit. This device refreshes while Lists is open, on pull-to-refresh, and when Apple Calendar changes.
+Connect Calendar (sidebar menu) is one screen. Opening it asks for full calendar access straight away; once granted it lists every Apple calendar by account, with its colour and an on/off switch. Switching a calendar on imports it immediately into the list the screen was opened from (Inbox from the sidebar); its row then shows "Shows in <list>", which changes where new events land. Switching off keeps every copy; switching back on reuses the calendar's previous list. Multiple calendars may feed one list. Imported items are native and editable; moving an item does not change its source connection. Copies are independent. No changes are written to EventKit. This device refreshes while Lists is open, on pull-to-refresh, and when Apple Calendar changes.
 
 There is no date setup: each connection covers one month back through one year ahead and rolls forward on every refresh (never more than three years). Recurring occurrences import separately using source identity and occurrence date. Titles, notes, location/link text, and scheduling import; alarms, attachments and invitation responses do not. Source metadata persists in item frontmatter; device connection mappings and import tombstones live in local Application Support, not a cross-device sync service.
 

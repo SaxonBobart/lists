@@ -147,6 +147,8 @@ struct DatabaseViewEditor: View {
 struct DatabaseViewManager: View {
     let store: ItemStore
     let listID: String
+    /// False opens straight to properties: views are managed from the tab strip.
+    var showsViews = true
     let onSelect: (DatabaseView) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var editingView: DatabaseView?
@@ -158,6 +160,7 @@ struct DatabaseViewManager: View {
         NavigationStack {
             List {
                 if let list {
+                    if showsViews {
                     Section("Saved views") {
                         ForEach(list.databaseViews) { view in
                             HStack {
@@ -188,7 +191,8 @@ struct DatabaseViewManager: View {
                             var view = DatabaseView(); view.columns += fields.map(\.key); editingView = view
                         }.accessibilityIdentifier("database.view.add")
                     }
-                    Section("Properties") {
+                    }
+                    Section {
                         ForEach(fields) { field in
                             Button { editingField = field } label: {
                                 Label(field.name, systemImage: field.kind?.symbol ?? "questionmark.square")
@@ -196,11 +200,13 @@ struct DatabaseViewManager: View {
                         }
                         Button("New Property", systemImage: "plus") { editingField = .init(name: "") }
                             .accessibilityIdentifier("database.field.add")
+                    } header: { if showsViews { Text("Properties") } } footer: {
+                        if !showsViews { Text("Properties are extra details every item in this list can have, like a status or a due date. Show them as columns in the Table.") }
                     }
                 }
                 if let error { Text(error).foregroundStyle(.red) }
             }
-            .navigationTitle("Views & Properties").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(showsViews ? "Views & Properties" : "Properties").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) {
                 Button("Done", systemImage: "checkmark") { dismiss() }.labelStyle(.iconOnly).accessibilityIdentifier("database.manager.done")
             } }
