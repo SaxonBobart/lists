@@ -76,6 +76,18 @@ struct DatabaseTests {
         #expect(item == before)
         #expect(try YAMLDecoder().decode(DatabaseField.self, from: YAMLEncoder().encode(future)).type == "future-relation")
     }
+    /// The plain Table view follows the List view's sort; its own sort rules still win.
+    @Test func tableFollowsListOrderUnlessTheViewSorts() {
+        let list = ItemList.makeInbox()
+        var a = Item(type: .task, title: "B", listId: list.id); a.sortIndex = 0
+        var b = Item(type: .task, title: "A", listId: list.id); b.sortIndex = 1
+        var view = DatabaseView()
+        let listOrder = [b.id: 0, a.id: 1]
+        #expect(DatabaseQuery.rows(items: [a, b], view: view, list: list, fields: []).map(\.id) == [a.id, b.id])
+        #expect(DatabaseQuery.rows(items: [a, b], view: view, list: list, fields: [], fallbackOrder: listOrder).map(\.id) == [b.id, a.id])
+        view.sorts = [.init(field: "title", ascending: false)]
+        #expect(DatabaseQuery.rows(items: [a, b], view: view, list: list, fields: [], fallbackOrder: listOrder).map(\.id) == [a.id, b.id])
+    }
     @Test func filtersRetainAncestorContextAndNumericSortUsesDeclaredTypes() {
         let list = ItemList.makeInbox()
         let field = DatabaseField(name: "Estimate", kind: .number)

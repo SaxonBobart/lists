@@ -237,7 +237,10 @@ enum DatabaseQuery {
         }
         return lhs.localizedStandardCompare(rhs)
     }
-    static func sorted(_ items: [Item], view: DatabaseView, list: ItemList, fields: [DatabaseField]) -> [Item] {
+    /// `fallbackOrder` lets a view inherit the list's own sort when it has
+    /// no sort rules of its own; otherwise manual order (sortIndex) decides.
+    static func sorted(_ items: [Item], view: DatabaseView, list: ItemList, fields: [DatabaseField],
+                       fallbackOrder: [UUID: Int]? = nil) -> [Item] {
         items.sorted { a, b in
             for sort in view.sorts {
                 let lhs = DatabaseSchema.raw(sort.field, item: a, list: list, fields: fields)
@@ -246,10 +249,11 @@ enum DatabaseQuery {
                 let order = compare(lhs, rhs, key: sort.field, fields: fields)
                 if order != .orderedSame { return sort.ascending ? order == .orderedAscending : order == .orderedDescending }
             }
+            if let fallbackOrder, let lhs = fallbackOrder[a.id], let rhs = fallbackOrder[b.id], lhs != rhs { return lhs < rhs }
             return a.sortIndex == b.sortIndex ? a.id.uuidString < b.id.uuidString : a.sortIndex < b.sortIndex
         }
     }
-    static func rows(items: [Item], view: DatabaseView, list: ItemList, fields: [DatabaseField], collapsed: Set<UUID> = [], retaining: Set<UUID> = []) -> [Row] {
+    static func rows(items: [Item], view: DatabaseView, list: ItemList, fields: [DatabaseField], collapsed: Set<UUID> = [], retaining: Set<UUID> = [], fallbackOrder: [UUID: Int]? = nil) -> [Row] {
         let active = items.filter { $0.listId == list.id && $0.deletedAt == nil }
         let byID = Dictionary(active.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let matching = Set(active.filter { retaining.contains($0.id) || matches($0, view: view, list: list, fields: fields) }.map(\.id))
@@ -263,13 +267,13 @@ enum DatabaseQuery {
         }
         let children = Dictionary(grouping: active.filter { visible.contains($0.id) }, by: \.parentId)
         let roots = active.filter { visible.contains($0.id) && ($0.parentId == nil || byID[$0.parentId!] == nil) }
-        var stack = sorted(roots, view: view, list: list, fields: fields).reversed().map { ($0, 0) }
+        var stack = sorted(roots, view: view, list: list, fields: fields, fallbackOrder: fallbackOrder).reversed().map { ($0, 0) }
         var visited = Set<UUID>(), result: [Row] = []
         while let (item, depth) = stack.popLast() {
             guard visited.insert(item.id).inserted else { continue }
             result.append(.init(item: item, depth: depth, isContext: !matching.contains(item.id)))
             if !collapsed.contains(item.id) || !view.filters.isEmpty {
-                stack.append(contentsOf: sorted(children[item.id] ?? [], view: view, list: list, fields: fields).reversed().map { ($0, depth + 1) })
+                stack.append(contentsOf: sorted(children[item.id] ?? [], view: view, list: list, fields: fields, fallbackOrder: fallbackOrder).reversed().map { ($0, depth + 1) })
             }
         }
         return result

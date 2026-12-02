@@ -9,8 +9,15 @@ struct DatabaseItemsView: View {
     let onOpen: (Item) -> Void
     let onMove: (Item) -> Void
     let onAdd: () -> Void
+    /// Mirrors the list's own "Show Completed Items" / "Show Past Events"
+    /// switches so changing the view never brings hidden items back.
+    var showCompleted = true
+    var showPastEvents = true
+    /// The list's own sort, used when the view has no sort rules.
+    var fallbackOrder: [UUID: Int]? = nil
     var body: some View {
         DatabaseItemsContent(store: store, list: list, view: view, onOpen: onOpen, onMove: onMove, onAdd: onAdd,
+            showCompleted: showCompleted, showPastEvents: showPastEvents, fallbackOrder: fallbackOrder,
             fields: store.databaseFields(in: list),
             parents: Set(store.items.filter { $0.deletedAt == nil }.compactMap(\.parentId)))
     }
@@ -23,12 +30,15 @@ private struct DatabaseItemsContent: View {
     let onOpen: (Item) -> Void
     let onMove: (Item) -> Void
     let onAdd: () -> Void
+    let showCompleted: Bool
+    let showPastEvents: Bool
+    let fallbackOrder: [UUID: Int]?
     let fields: [DatabaseField]
     let parents: Set<UUID>
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.colorScheme) private var colorScheme
-    @ScaledMetric(relativeTo: .body) private var titleWidth = 240.0
-    @ScaledMetric(relativeTo: .body) private var valueWidth = 150.0
+    @ScaledMetric(relativeTo: .body) private var titleWidth = 300.0
+    @ScaledMetric(relativeTo: .body) private var valueWidth = 120.0
     @ScaledMetric(relativeTo: .body) private var rowHeight = 52.0
     @ScaledMetric(relativeTo: .subheadline) private var headerHeight = 44.0
     @ScaledMetric(relativeTo: .caption) private var errorHeight = 100.0
@@ -39,7 +49,17 @@ private struct DatabaseItemsContent: View {
     @State private var failure: String?
     private struct Cell: Identifiable { let itemID: UUID; let key: String; var id: String { itemID.uuidString + key } }
     private struct Group: Identifiable { let id: String; let title: String; let rows: [DatabaseQuery.Row] }
-    private var rows: [DatabaseQuery.Row] { DatabaseQuery.rows(items: store.items, view: view, list: list, fields: fields, collapsed: collapsed, retaining: Set(lingering.keys)) }
+    private var candidateItems: [Item] {
+        guard !showCompleted || !showPastEvents else { return store.items }
+        let now = Date.now, calendar = Calendar.current
+        return store.items.filter { item in
+            if lingering[item.id] != nil { return true }
+            if !showCompleted && item.isComplete(at: now) { return false }
+            if !showPastEvents && item.isRolledOffPastEvent(now: now, calendar: calendar) { return false }
+            return true
+        }
+    }
+    private var rows: [DatabaseQuery.Row] { DatabaseQuery.rows(items: candidateItems, view: view, list: list, fields: fields, collapsed: collapsed, retaining: Set(lingering.keys), fallbackOrder: fallbackOrder) }
     private var keys: [String] { ["title"] + view.columns.filter { key in key != "title" && (DatabaseSchema.builtins.contains(key) || fields.contains(where: { $0.key == key })) } }
     private var groups: [Group] {
         guard let groupBy = view.groupBy else { return [.init(id: "", title: "", rows: rows)] }
@@ -56,10 +76,13 @@ private struct DatabaseItemsContent: View {
         else if let field = fields.first(where: { $0.key == groupBy }), field.kind == .select { order = field.options.map { $0.id.uuidString } }
         else if groupBy == "type" { order = Item.ItemType.compactMenuOrder.map(\.rawValue) }
         for key in grouped.keys.sorted() where !order.contains(key) { order.append(key) }
-        if !order.contains("") { order.append("") }
-        return order.map { key in
+        if groupBy == "section" { order.removeAll { $0.isEmpty }; order.insert("", at: 0) }
+        else if !order.contains("") { order.append("") }
+        return order.compactMap { key -> Group? in
+            if groupBy == "section" && (grouped[key] ?? []).isEmpty { return nil }
             let title: String
-            if key.isEmpty { title = "No " + DatabaseSchema.label(groupBy, fields: fields) }
+            if key.isEmpty && groupBy == "section" { title = "" }
+            else if key.isEmpty { title = "No " + DatabaseSchema.label(groupBy, fields: fields) }
             else if groupBy == "section" { title = list.sections.first { $0.id.uuidString == key }?.name ?? "Unavailable section" }
             else if let field = fields.first(where: { $0.key == groupBy }) { title = DatabaseSchema.display(key, field: field) }
             else { title = key.capitalized }
@@ -186,10 +209,8 @@ private struct DatabaseItemsContent: View {
     @ViewBuilder private func cell(_ row: DatabaseQuery.Row, key: String) -> some View {
         if key == "title" {
             HStack(spacing: 8) {
-                if row.item.type != .note {
-                    ItemRowLeadingControl(item: row.item, onToggle: { toggleCompletion(row) }, onShowDetail: { onOpen(row.item) }, onEditEventTime: { editing = Cell(itemID: row.id, key: "date") },
-                        eventShowsCompletion: false)
-                }
+                ItemRowLeadingControl(item: row.item, onToggle: { toggleCompletion(row) }, onShowDetail: { onOpen(row.item) },
+                    onEditEventTime: { editing = Cell(itemID: row.id, key: "date") })
                 Button { onOpen(row.item) } label: {
                     Text(row.item.title.isEmpty ? "Untitled" : row.item.title).lineLimit(2).fixedSize(horizontal: false, vertical: true).foregroundStyle(.primary)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -197,7 +218,7 @@ private struct DatabaseItemsContent: View {
                 if parents.contains(row.id) {
                     Button {
                         if collapsed.contains(row.id) { collapsed.remove(row.id) } else { collapsed.insert(row.id) }
-                    } label: { Image(systemName: collapsed.contains(row.id) ? "chevron.right" : "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.secondary).frame(width: 44, height: 44) }
+                    } label: { Image(systemName: collapsed.contains(row.id) ? "chevron.right" : "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.secondary).frame(width: 28, height: 44).contentShape(Rectangle()) }
                     .accessibilityLabel(collapsed.contains(row.id) ? "Expand subitems" : "Collapse subitems")
                     .accessibilityIdentifier("database.expand.\(row.id.uuidString.lowercased())")
                 }

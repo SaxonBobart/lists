@@ -112,6 +112,25 @@ struct ListDetailView: View {
         calendarScopedContent.modifier(CalendarMenuScope())
     }
 
+    private func expandLargeTitle(attempt: Int) {
+        guard let collection = cvBridge.coordinator?.collectionView, collection.window != nil else {
+            if attempt < 5 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { expandLargeTitle(attempt: attempt + 1) } }
+            return
+        }
+        var responder: UIResponder? = collection
+        while let next = responder, !(next is UINavigationController) { responder = next.next }
+        guard let bar = (responder as? UINavigationController)?.navigationBar else { return }
+        // A collapsed bar only re-expands when its scroll view is pulled past
+        // the top, so overshoot by the large-title height and let UIKit settle.
+        let collapsedHeight = bar.frame.height
+        bar.sizeToFit()
+        collection.layoutIfNeeded()
+        let overshoot = max(0, 96 - collapsedHeight) + 52
+        collection.setContentOffset(CGPoint(x: 0, y: -collection.adjustedContentInset.top - overshoot), animated: false)
+        collection.layoutIfNeeded()
+        collection.setContentOffset(CGPoint(x: 0, y: -collection.adjustedContentInset.top), animated: false)
+    }
+
     private func revealHierarchy() {
         cvBridge.coordinator?.collectionView?.endEditing(true)
         guard let hierarchyReveal else { return }
@@ -126,7 +145,10 @@ struct ListDetailView: View {
                 if !isDestinationModeActive && (selectedDatabaseView != nil || effectiveViewMode == .table), effectiveViewMode != .calendar {
                     DatabaseItemsView(store: store, list: list, view: databaseView,
                         onOpen: openOrLink, onMove: beginMove,
-                        onAdd: { captureTarget = CaptureTarget(listId: list.id, section: nil) })
+                        onAdd: { captureTarget = CaptureTarget(listId: list.id, section: nil) },
+                        showCompleted: prefs.showCompleted(for: list.id),
+                        showPastEvents: prefs.showPastEvents(for: list.id),
+                        fallbackOrder: listSortOrder)
                 } else if effectiveViewMode == .calendar {
                     VStack(spacing: 0) {
                         CalendarPlannerView(
@@ -415,6 +437,13 @@ struct ListDetailView: View {
             }
         }
         .onChange(of: store.items) { _, _ in cvBridge.coordinator?.applySnapshot(animated: false) }
+        .onChange(of: effectiveViewMode) { _, mode in
+            // Coming back from Table/Columns/Calendar, UIKit keeps the bar
+            // collapsed even though List asks for a large title. Re-expand it
+            // once the fresh collection view is in place.
+            guard mode == .list else { return }
+            DispatchQueue.main.async { expandLargeTitle(attempt: 0) }
+        }
         .itemMutationErrorAlert($rowMutationError, title: "Couldn’t Complete Action")
     }
 
@@ -497,7 +526,10 @@ struct ListDetailView: View {
     }
     private var databaseView: DatabaseView {
         selectedDatabaseView ?? {
-            var view = DatabaseView(); view.columns += store.databaseFields(in: list).map(\.key); return view
+            // The plain Table view mirrors the list: same sections, same order.
+            var view = DatabaseView(); view.columns += store.databaseFields(in: list).map(\.key)
+            if !list.sections.isEmpty { view.groupBy = "section" }
+            return view
         }()
     }
     private var effectiveViewMode: ListViewPreferences.ViewMode {
@@ -618,6 +650,13 @@ struct ListDetailView: View {
                 _ = lingeringIds.remove(id)
             }
         }
+    }
+
+    /// Position of every item in this list under the List view's sort, so
+    /// the Table view lists rows in the same order.
+    private var listSortOrder: [UUID: Int] {
+        let items = store.items.filter { $0.listId == list.id && $0.deletedAt == nil }
+        return Dictionary(applySort(items).enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     private func applySort(_ items: [Item]) -> [Item] {
