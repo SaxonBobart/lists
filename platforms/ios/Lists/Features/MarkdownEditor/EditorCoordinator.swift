@@ -892,44 +892,55 @@ final class EditorCoordinator: NSObject,
                                 keepFirstResponder responder: UIResponder?) {
         guard let textView = textViewRef,
               let storage = textView.textStorage as? MarkdownStyler else { return }
-        if responder is UITextView {
-            // The table cell is the sole UITextInput owner while it is being
-            // edited. Driving this mutation through the hidden host text
-            // view's replace(_:withText:) API transfers UIKit's native
-            // selection controller to the Markdown source. Header cells can
-            // appear to survive that transfer, but body cells lose their
-            // caret and retain stale grabbers in a previous cell.
-            let previous = storage.string
-            if previous != result.source {
-                textView.undoManager?.registerUndo(withTarget: self) { coordinator in
-                    coordinator.restoreTableEdit(previous)
-                }
-                textView.undoManager?.setActionName("Edit Table")
+        // Table edits are written straight into the Markdown storage, never
+        // through the host text view's replace(_:withText:). That UITextInput
+        // path hands UIKit's selection controller to the hidden table source
+        // (body cells lose their caret) and lets the text-input system rewrite
+        // the inserted text: a new divider cell's `---` came back as an em
+        // dash, so the table stopped parsing, its overlay was torn down and
+        // rebuilt a moment later, and the cell meant to take focus was gone.
+        let previous = storage.string
+        if previous != result.source {
+            textView.undoManager?.registerUndo(withTarget: self) { coordinator in
+                coordinator.restoreTableEdit(previous)
             }
-            let diff = TextDiff.minimal(from: previous, to: result.source)
-            storage.replaceCharacters(in: diff.range, with: diff.replacement)
-            let full = NSRange(location: 0, length: storage.length)
-            textView.layoutManager.invalidateGlyphs(
-                forCharacterRange: full,
-                changeInLength: 0,
-                actualCharacterRange: nil
-            )
-            textView.layoutManager.invalidateLayout(
-                forCharacterRange: full,
-                actualCharacterRange: nil
-            )
-            textView.setNeedsDisplay()
-            textBinding.wrappedValue = result.source
+            textView.undoManager?.setActionName("Edit Table")
+        }
+        let diff = TextDiff.minimal(from: previous, to: result.source)
+        storage.replaceCharacters(in: diff.range, with: diff.replacement)
+        let full = NSRange(location: 0, length: storage.length)
+        textView.layoutManager.invalidateGlyphs(
+            forCharacterRange: full,
+            changeInLength: 0,
+            actualCharacterRange: nil
+        )
+        textView.layoutManager.invalidateLayout(
+            forCharacterRange: full,
+            actualCharacterRange: nil
+        )
+        textView.setNeedsDisplay()
+        textBinding.wrappedValue = result.source
+        if responder is UITextView {
             // The field already owns the input transaction. Do not call
             // becomeFirstResponder or rewrite selectedRange here: doing that
             // from textViewDidChange interrupts UIKit before it positions the
             // caret for the inserted character.
             storage.cursorRange = NSRange(location: NSNotFound, length: 0)
             updateCursorIndicator(storage.cursorRange)
-            onEditorInteraction?()
-            refreshFormatPanelState()
+        } else if MarkdownTableParser.table(containing: result.selection, in: result.source) == nil {
+            // The table itself was removed: leave the caret where it stood.
+            let selection = MarkdownSyntax.clamped(result.selection, length: storage.length)
+            textView.selectedRange = selection
+            storage.cursorRange = selection
+            updateCursorIndicator(selection)
         } else {
-            applyResult(result, to: textView, storage: storage)
+            // A row or column command: the overlay focuses the target cell.
+            storage.cursorRange = NSRange(location: NSNotFound, length: 0)
+            updateCursorIndicator(storage.cursorRange)
+        }
+        onEditorInteraction?()
+        refreshFormatPanelState()
+        if !(responder is UITextView) {
             responder?.becomeFirstResponder()
             tableOverlayController?.refresh()
         }

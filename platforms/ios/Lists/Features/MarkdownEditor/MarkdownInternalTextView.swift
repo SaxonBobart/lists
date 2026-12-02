@@ -69,11 +69,32 @@ final class MarkdownInternalTextView: UITextView {
     override init(frame: CGRect, textContainer: NSTextContainer?) {
         super.init(frame: frame, textContainer: textContainer)
         registerForPreferredContentSizeChanges()
+        stopAutomaticKeyboardReveal()
     }
 
     required init?(coder: NSCoder) {
         super.init(coder: coder)
         registerForPreferredContentSizeChanges()
+        stopAutomaticKeyboardReveal()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        stopAutomaticKeyboardReveal()
+    }
+
+    /// UITextView scrolls its own selection into view on every keyboard
+    /// did-show, even when it is not the first responder. When a table cell
+    /// gives up focus (selecting a row or column), the keyboard re-settles
+    /// and that would jump the document to this view's parked caret —
+    /// usually the very top. The document reveals the focused editor itself
+    /// (`revealDocumentSelection`), so the automatic reveal is only harmful.
+    private func stopAutomaticKeyboardReveal() {
+        NotificationCenter.default.removeObserver(
+            self,
+            name: UIResponder.keyboardDidShowNotification,
+            object: nil
+        )
     }
 
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {

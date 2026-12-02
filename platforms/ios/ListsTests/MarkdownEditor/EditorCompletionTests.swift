@@ -227,6 +227,27 @@ struct EditorCompletionTests {
         #expect(source.contains("Pear"))
     }
 
+    /// Table commands used to reach storage through UITextInput, which let the
+    /// text system rewrite a new divider cell's `---` into an em dash and
+    /// broke the table. The storage must equal the command's result exactly.
+    @Test @MainActor func tableCommandWritesItsSourceVerbatim() {
+        var source = "| A | B |\n| --- | --- |\n| 1 | 2 |"
+        let coordinator = EditorCoordinator(text: .init(get: { source }, set: { source = $0 }))
+        let storage = MarkdownStyler()
+        let layout = MarkdownLayoutManager()
+        layout.addTextContainer(NSTextContainer(size: CGSize(width: 320, height: 1000)))
+        storage.addLayoutManager(layout)
+        let view = UITextView(frame: .zero, textContainer: layout.textContainers[0])
+        view.smartDashesType = .yes
+        coordinator.textViewRef = view; view.delegate = coordinator
+        storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: source)
+        let expected = "| A | B |  |\n| --- | --- | --- |\n| 1 | 2 |  |"
+        coordinator.applyExternalTableEdit((expected, NSRange(location: 10, length: 0)), keepFirstResponder: nil)
+        #expect(storage.string == expected)
+        #expect(source == expected)
+        #expect(!storage.string.contains("—"))
+    }
+
     @Test func attachmentDirectorySymlinksCannotEscapeLibrary() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let outside = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

@@ -2429,6 +2429,8 @@ private final class MarkdownTableOverlayView: UIView,
     private var competingDocumentGestures: [UIGestureRecognizer] = []
     private var suspendedDocumentGestures: [UIGestureRecognizer] = []
     private var hostTextViewWasSelectable: Bool?
+    private var hostTextViewWasEditable: Bool?
+    private var handleTouchGeneration = 0
 
     var isEditing: Bool {
         selectedAddress() != nil
@@ -3111,8 +3113,10 @@ private final class MarkdownTableOverlayView: UIView,
 
         let accent = UIColor(ListsTokens.accent)
         let strokeWidth = MarkdownTableVisualMetrics.selectionStrokeWidth
-        let outlineRect = rect.insetBy(dx: strokeWidth / 2, dy: strokeWidth / 2)
-        bandSelectionLayer.path = UIBezierPath(rect: outlineRect).cgPath
+        // Centre the outline on the grid lines. Insetting it by its own width
+        // pushed the stroke into the 4 pt cell padding, where it touched the
+        // first glyph of every cell in the selected band.
+        bandSelectionLayer.path = UIBezierPath(rect: rect).cgPath
         bandSelectionLayer.fillColor = UIColor.clear.cgColor
         bandSelectionLayer.strokeColor = accent.cgColor
         bandSelectionLayer.lineWidth = strokeWidth
@@ -3156,11 +3160,11 @@ private final class MarkdownTableOverlayView: UIView,
         let end: CGPoint
         switch selection.axis {
         case .row:
-            start = CGPoint(x: outlineRect.midX, y: outlineRect.minY)
-            end = CGPoint(x: outlineRect.midX, y: outlineRect.maxY)
+            start = CGPoint(x: rect.midX, y: rect.minY)
+            end = CGPoint(x: rect.midX, y: rect.maxY)
         case .column:
-            start = CGPoint(x: outlineRect.minX, y: outlineRect.midY)
-            end = CGPoint(x: outlineRect.maxX, y: outlineRect.midY)
+            start = CGPoint(x: rect.minX, y: rect.midY)
+            end = CGPoint(x: rect.maxX, y: rect.midY)
         }
         selectionStartGrip.frame = gripFrame(centeredAt: start)
         selectionEndGrip.frame = gripFrame(centeredAt: end)
@@ -3268,7 +3272,7 @@ private final class MarkdownTableOverlayView: UIView,
 
     private func configureHandle(_ handle: MarkdownTableHandleView, id: String) {
         handle.foregroundColor = .secondaryLabel
-        handle.accessibilityHint = "Tap to select, drag to reorder, or tap again for table actions"
+        handle.accessibilityHint = "Tap to select and show table actions, or drag to reorder"
         handle.accessibilityIdentifier = id
     }
 
@@ -3331,6 +3335,17 @@ private final class MarkdownTableOverlayView: UIView,
             self.drawGrid(geometry: geometry)
             self.layoutIfNeeded()
         }
+        // One tap selects the band and offers its actions, as in Apple Notes.
+        // A further tap on the selected handle shows the menu again.
+        let menuAddress = axis == .row
+            ? MarkdownTableCellAddress(row: index, column: address.column)
+            : MarkdownTableCellAddress(row: address.row, column: index)
+        presentEditMenu(
+            axis == .row
+                ? rowMenu(table: table, address: menuAddress, range: index...index)
+                : columnMenu(table: table, address: menuAddress, range: index...index),
+            from: axis == .row ? rowHandle.frame : columnHandle.frame
+        )
     }
 
     private func presentEditMenu(_ menu: UIMenu, from targetRect: CGRect) {
@@ -3343,6 +3358,9 @@ private final class MarkdownTableOverlayView: UIView,
             identifier: nil,
             sourcePoint: CGPoint(x: targetRect.midX, y: targetRect.midY)
         )
+        // Keep the menu above the handle so it never covers the cells the
+        // actions apply to. UIKit falls back when there is no room above.
+        configuration.preferredArrowDirection = .down
         editMenuInteraction.presentEditMenu(with: configuration)
     }
 
@@ -3539,25 +3557,38 @@ private final class MarkdownTableOverlayView: UIView,
     }
 
     private func suspendDocumentSelectionForHandleTouch() {
-        suspendedDocumentGestures = competingDocumentGestures.filter(\.isEnabled)
-        suspendedDocumentGestures.forEach { $0.isEnabled = false }
-        if let hostTextView {
+        handleTouchGeneration += 1
+        let enabled = competingDocumentGestures.filter(\.isEnabled)
+        suspendedDocumentGestures.append(contentsOf: enabled)
+        enabled.forEach { $0.isEnabled = false }
+        if let hostTextView, hostTextViewWasSelectable == nil {
             hostTextViewWasSelectable = hostTextView.isSelectable
+            // UIKit clears `isEditable` as a side effect of clearing
+            // `isSelectable`, and does not set it back. Remember it so the
+            // document accepts typing again after the handle touch.
+            hostTextViewWasEditable = hostTextView.isEditable
             hostTextView.isSelectable = false
         }
     }
 
     private func restoreDocumentSelectionAfterHandleTouch() {
-        let gestures = suspendedDocumentGestures
-        suspendedDocumentGestures = []
-        let textView = hostTextView
-        let wasSelectable = hostTextViewWasSelectable
-        hostTextViewWasSelectable = nil
-        DispatchQueue.main.async {
+        let generation = handleTouchGeneration
+        DispatchQueue.main.async { [weak self] in
+            // A newer handle touch owns the suspended state; it restores it.
+            guard let self, self.handleTouchGeneration == generation else { return }
+            let gestures = self.suspendedDocumentGestures
+            self.suspendedDocumentGestures = []
             gestures.forEach { $0.isEnabled = true }
-            if let wasSelectable {
+            let textView = self.hostTextView
+            if let wasSelectable = self.hostTextViewWasSelectable {
                 textView?.isSelectable = wasSelectable
             }
+            if let wasEditable = self.hostTextViewWasEditable,
+               textView?.isEditable != wasEditable {
+                textView?.isEditable = wasEditable
+            }
+            self.hostTextViewWasSelectable = nil
+            self.hostTextViewWasEditable = nil
         }
     }
 

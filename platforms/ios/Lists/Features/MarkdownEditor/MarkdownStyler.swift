@@ -118,6 +118,30 @@ final class MarkdownStyler: NSTextStorage {
         endEditing()
     }
 
+    private var editingDepth = 0
+    private var needsLayoutRefreshAfterEditing = false
+
+    override func beginEditing() {
+        editingDepth += 1
+        super.beginEditing()
+    }
+
+    override func endEditing() {
+        super.endEditing()
+        editingDepth = max(0, editingDepth - 1)
+        guard editingDepth == 0, needsLayoutRefreshAfterEditing else { return }
+        needsLayoutRefreshAfterEditing = false
+        // An attribute-only restyle (cursor move, focus change, width change)
+        // regenerates glyphs. Without fresh layout the manager keeps stale
+        // glyph positions, and decorations measured from them — inline-code
+        // and highlight backgrounds — collapse to zero width.
+        let full = NSRange(location: 0, length: backing.length)
+        guard full.length > 0 else { return }
+        for layout in layoutManagers {
+            layout.invalidateLayout(forCharacterRange: full, actualCharacterRange: nil)
+        }
+    }
+
     func invalidateLayoutDependentStyling() {
         guard backing.length > 0 else { return }
         beginEditing()
@@ -187,6 +211,10 @@ final class MarkdownStyler: NSTextStorage {
                                         changeInLength: 0,
                                         actualCharacterRange: nil)
             }
+            // Regenerated glyphs need fresh positions too, but TextKit
+            // raises if layout is invalidated while the storage is still
+            // editing. `endEditing` performs it once the edit has closed.
+            needsLayoutRefreshAfterEditing = true
         }
     }
 
@@ -1155,6 +1183,11 @@ final class MarkdownStyler: NSTextStorage {
         p.minimumLineHeight = layoutHeight
         p.maximumLineHeight = layoutHeight
         p.lineHeightMultiple = 1.0
+        // The hidden source line reserves the whole table's height in ONE
+        // line fragment. If it wrapped (many columns, or long header text),
+        // every extra fragment would reserve the block height again and
+        // leave a tall blank gap under the table.
+        p.lineBreakMode = .byClipping
         p.paragraphSpacingBefore = isHeader ? MarkdownTableVisualMetrics.spacingBeforeTable : 0
         p.paragraphSpacing = 0
         backing.addAttribute(.paragraphStyle, value: p, range: fullLine)
