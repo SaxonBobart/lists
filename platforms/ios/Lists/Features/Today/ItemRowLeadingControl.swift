@@ -16,8 +16,24 @@ struct ItemRowLeadingControl: View {
         case .event:
             eventIcon
         case .note:
-            EmptyView()
+            noteIcon
         }
+    }
+
+    private var noteIcon: some View {
+        Button { onShowDetail() } label: {
+            Image(systemName: "text.document.fill")
+                .font(.system(size: 22))
+                .foregroundStyle(ListsTokens.Foreground.tertiary)
+                .frame(width: ItemRowMetrics.glyphWidth, height: ItemRowMetrics.glyphWidth, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .frame(width: ItemRowMetrics.hitWidth, height: ItemRowMetrics.hitWidth)
+        .contentShape(Rectangle())
+        .padding(ItemRowMetrics.hitInset)
+        .accessibilityLabel("Open note")
+        .accessibilityIdentifier("item.row.\(item.type.rawValue).\(item.id.uuidString).opennote")
     }
 
     private var checkbox: some View {

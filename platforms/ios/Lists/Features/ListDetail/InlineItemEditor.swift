@@ -63,10 +63,8 @@ struct InlineItemEditor: View {
 
     var body: some View {
         HStack(alignment: .titleCenter, spacing: ListsSpacing.s3) {
-            if liveItem.type != .note {
-                leadingControl
-                    .alignmentGuide(.titleCenter) { d in d[VerticalAlignment.center] }
-            }
+            leadingControl
+                .alignmentGuide(.titleCenter) { d in d[VerticalAlignment.center] }
 
             VStack(alignment: .leading, spacing: 4) {
                 InlineTextField(textView: controller.titleView, revision: titleRevision)
@@ -165,7 +163,16 @@ struct InlineItemEditor: View {
             }
             .buttonStyle(.plain)
         case .note:
-            EmptyView()
+            Button { controller.requestShowDetail() } label: {
+                Image(systemName: "text.document.fill")
+                    .font(.system(size: 22))
+                    .foregroundStyle(ListsTokens.Foreground.tertiary)
+                    .frame(width: 28, height: 28, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Open note")
+            .accessibilityIdentifier("inline.editor.opennote")
         }
     }
 }

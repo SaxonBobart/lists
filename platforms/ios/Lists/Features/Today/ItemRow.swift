@@ -234,17 +234,15 @@ struct ItemRow: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .itemTitleCenter,
                    spacing: ListsSpacing.s3) {
-                if item.type != .note {
-                    ItemRowLeadingControl(
-                        item: item,
-                        onToggle: onToggle,
-                        onShowDetail: showDetail,
-                        onEditEventTime: { isEditingTime = true }
-                    )
-                        .allowsHitTesting(onPick == nil && !isReadOnly)
-                        .accessibilityHidden(onPick != nil)
-                        .alignmentGuide(.itemTitleCenter) { d in d[VerticalAlignment.center] }
-                }
+                ItemRowLeadingControl(
+                    item: item,
+                    onToggle: onToggle,
+                    onShowDetail: showDetail,
+                    onEditEventTime: { isEditingTime = true }
+                )
+                    .allowsHitTesting(onPick == nil && !isReadOnly)
+                    .accessibilityHidden(onPick != nil)
+                    .alignmentGuide(.itemTitleCenter) { d in d[VerticalAlignment.center] }
 
                 if onPick == nil {
                     if isReadOnly {

@@ -374,9 +374,9 @@ metadata when present, without section labels.
 
 ## Notes
 
-Notes are markdown-first items without a checkbox or leading document glyph.
-Their title and preview start at the row margin plus nesting indentation;
-tapping the text opens the document. Attachment and child controls remain separate.
+Notes are markdown-first items without a checkbox. In item rows, a note shows
+a leading document glyph in the same column as a task checkbox; tapping the
+glyph or the text opens the document. Attachment and child controls remain separate.
 
 ## Item Detail (document page)
 
