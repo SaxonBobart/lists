@@ -27,7 +27,7 @@ struct ListDetailToolbarMenu: View {
                     .disabled(isMoving)
             }
             if let onConnectCalendar {
-                Button("Calendar Connections", systemImage: "calendar.badge.plus", action: onConnectCalendar)
+                Button("Connect Calendar", systemImage: "calendar.badge.plus", action: onConnectCalendar)
                     .disabled(isMoving)
                     .accessibilityIdentifier("list.menu.calendarconnection")
             }

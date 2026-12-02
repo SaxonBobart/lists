@@ -1,188 +1,167 @@
 import SwiftUI
 import EventKit
 
+/// One screen: permission, then every Apple calendar with an on/off switch.
+/// Switching a calendar on imports it straight away into the list this
+/// screen was opened from (or Inbox); each connected calendar can be pointed
+/// at another list from its row.
 struct CalendarConnectionSheet: View {
     let store: ItemStore
     var initialListID: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var service = CalendarConnections.shared
-    @State private var showingSetup = false
-    @State private var editing: CalendarConnections.Connection?
+    @State private var status = EKEventStore.authorizationStatus(for: .event)
+
+    private var defaultListID: String {
+        if let initialListID, store.lists.contains(where: { $0.id == initialListID && $0.deletedAt == nil }) { return initialListID }
+        return ItemList.inboxId
+    }
+    private var activeLists: [ItemList] { store.lists.filter { $0.deletedAt == nil } }
+    private var accounts: [(String, [CalendarConnectionSource])] {
+        Dictionary(grouping: service.calendars, by: \.account)
+            .map { ($0.key, $0.value) }
+            .sorted { $0.0.localizedStandardCompare($1.0) == .orderedAscending }
+    }
+    private var unavailable: [CalendarConnections.Connection] {
+        service.connections.filter { connection in
+            connection.enabled && !service.calendars.contains { $0.id == connection.calendarID }
+        }
+    }
 
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    Text("Bring Apple Calendar events into your lists. Copies stay editable here; your changes never change Apple Calendar.")
-                        .foregroundStyle(.secondary)
-                }
-                if !service.authorized {
-                    Section {
-                        Button("Allow Calendar Access", systemImage: "calendar.badge.plus") {
-                            Task { await service.requestAccess() }
-                        }.accessibilityIdentifier("calendar.connection.authorize")
-                        if EKEventStore.authorizationStatus(for: .event) == .denied {
-                            Button("Open Settings") { openURL(URL(string: UIApplication.openSettingsURLString)!) }
-                                .accessibilityIdentifier("calendar.connection.settings")
-                        }
-                    } footer: { Text("Lists reads only the calendars you choose after permission is granted.") }
-                }
-                if !service.connections.isEmpty {
-                    Section("Your calendars") {
-                        ForEach(service.connections) { connection in
-                            connectionRow(connection)
-                        }
-                    }
-                }
                 if service.authorized {
-                    if service.calendars.isEmpty {
-                        Text("No calendars found. Add an account in Apple Calendar, then reopen this screen.").foregroundStyle(.secondary)
-                    }
-                    Section {
-                        Button("Connect a Calendar", systemImage: "calendar.badge.plus") { showingSetup = true }
-                            .accessibilityIdentifier("calendar.connection.add")
-                        if service.connections.contains(where: \.enabled) {
-                            Button("Refresh Now", systemImage: "arrow.clockwise") { Task { await service.refresh(store: store) } }
-                                .accessibilityIdentifier("calendar.connection.refresh")
-                        }
-                    }
+                    calendarSections
+                } else {
+                    permissionSection
                 }
-                if service.busy { ProgressView("Updating calendars…") }
-                if let error = service.error { Text(error).foregroundStyle(.red).accessibilityIdentifier("calendar.connection.error") }
+                if let error = service.error {
+                    Text(error).foregroundStyle(.red).accessibilityIdentifier("calendar.connection.error")
+                }
             }
-            .disabled(service.busy)
-            .navigationTitle("Apple Calendar")
+            .navigationTitle("Connect Calendar")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) {
-                Button("Done", systemImage: "checkmark") { dismiss() }.labelStyle(.iconOnly)
-                    .accessibilityIdentifier("calendar.connection.done")
-            } }
-            .sheet(isPresented: $showingSetup) { CalendarConnectionSetupView(store: store, service: service, initialListID: initialListID) }
-            .sheet(item: $editing) { CalendarConnectionSetupView(store: store, service: service, initialListID: initialListID, connection: $0) }
-            .task { if service.authorized { await service.requestAccess() } }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done", systemImage: "checkmark") { dismiss() }.labelStyle(.iconOnly)
+                        .accessibilityIdentifier("calendar.connection.done")
+                }
+                if service.busy {
+                    ToolbarItem(placement: .topBarLeading) { ProgressView().accessibilityIdentifier("calendar.connection.busy") }
+                }
+            }
+            .task {
+                // Opening this screen is the request: ask straight away
+                // instead of making people find an "Allow" button first.
+                if status == .notDetermined || service.authorized { await service.requestAccess() }
+                status = EKEventStore.authorizationStatus(for: .event)
+            }
+            .refreshable { await service.refresh(store: store) }
         }
         .tint(ListsTokens.accent)
     }
 
-    private func connectionRow(_ connection: CalendarConnections.Connection) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Image(systemName: "calendar").foregroundStyle(ListsTokens.accent)
-                Text(connection.name).font(.headline)
-                Spacer()
-                Text(connection.enabled ? "Connected" : "Paused").font(.caption).foregroundStyle(.secondary)
+    @ViewBuilder private var permissionSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 12) {
+                Image(systemName: "calendar").font(.largeTitle).foregroundStyle(ListsTokens.accent)
+                Text("See your Apple Calendar events in Lists").font(.headline)
+                Text("Pick which calendars to show. Lists only reads them; nothing you do here changes Apple Calendar.")
+                    .foregroundStyle(.secondary)
             }
-            Text(store.lists.first { $0.id == connection.listID }?.name ?? "Choose another list")
-                .font(.subheadline).foregroundStyle(.secondary)
-            if let error = service.connectionErrors[connection.id] {
-                Text(error).font(.caption).foregroundStyle(.red)
-            } else if let last = connection.lastRefresh {
-                Text("Updated \(last.formatted(date: .abbreviated, time: .shortened))")
-                    .font(.caption).foregroundStyle(.secondary)
+            .padding(.vertical, 8)
+            if status == .denied || status == .restricted || status == .writeOnly {
+                Button("Turn On Calendar Access in Settings", systemImage: "gear") {
+                    openURL(URL(string: UIApplication.openSettingsURLString)!)
+                }.accessibilityIdentifier("calendar.connection.settings")
+            } else {
+                Button("Allow Calendar Access", systemImage: "calendar.badge.plus") {
+                    Task { await service.requestAccess(); status = EKEventStore.authorizationStatus(for: .event) }
+                }.accessibilityIdentifier("calendar.connection.authorize")
             }
-            let conflicts = store.items.filter { $0.deletedAt == nil && $0.calendarImport?.connectionID == connection.id && $0.calendarImport?.conflicts.isEmpty == false }
-            if !conflicts.isEmpty {
-                NavigationLink("Review \(conflicts.count) source changes") {
-                    List(conflicts) { item in
-                        NavigationLink(item.title) { CalendarSourceView(store: store, itemID: item.id) }
-                            .accessibilityIdentifier("calendar.connection.item.\(item.id.uuidString.lowercased())")
-                    }.navigationTitle("Source Changes")
-                }.accessibilityIdentifier("calendar.connection.conflicts.\(connection.id.uuidString.lowercased())")
-            }
-            Button("Manage") { editing = connection }
-                .accessibilityIdentifier("calendar.connection.edit.\(connection.id)")
-        }.padding(.vertical, 6)
+        }
     }
-}
 
-private struct CalendarConnectionSetupView: View {
-    let store: ItemStore
-    let service: CalendarConnections
-    let connection: CalendarConnections.Connection?
-    @Environment(\.dismiss) private var dismiss
-    @State private var calendarID: String
-    @State private var listID: String
-    @State private var start: Date
-    @State private var end: Date
-    @State private var advanced = false
-    @State private var showNewList = false
-    @State private var confirmDisconnect = false
-    @State private var previousListIDs: Set<String> = []
-
-    init(store: ItemStore, service: CalendarConnections, initialListID: String?, connection: CalendarConnections.Connection? = nil) {
-        self.store = store; self.service = service; self.connection = connection
-        _calendarID = State(initialValue: connection?.calendarID ?? "")
-        _listID = State(initialValue: connection?.listID ?? initialListID ?? ItemList.inboxId)
-        _start = State(initialValue: connection?.start ?? Calendar.current.date(byAdding: .month, value: -1, to: .now)!)
-        _end = State(initialValue: connection?.end ?? Calendar.current.date(byAdding: .year, value: 1, to: .now)!)
-    }
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("From") {
-                    Picker("Apple Calendar", selection: $calendarID) {
-                        Text("Choose Calendar").tag("")
-                        ForEach(service.calendars) { calendar in
-                            Text("\(calendar.title) · \(calendar.account)").tag(calendar.id)
-                        }
-                        if let connection, !service.calendars.contains(where: { $0.id == connection.calendarID }) {
-                            Text(connection.name + " · Unavailable").tag(connection.calendarID)
-                        }
-                    }.disabled(connection != nil).accessibilityIdentifier("calendar.connection.source")
+    @ViewBuilder private var calendarSections: some View {
+        if service.calendars.isEmpty {
+            Section {
+                Text("No calendars on this iPhone yet. Add an account in the Calendar app, then come back.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        ForEach(accounts, id: \.0) { account, calendars in
+            Section {
+                ForEach(calendars) { calendar in
+                    calendarRow(calendar)
                 }
-                Section("Into") {
-                    Picker("List", selection: $listID) {
-                        ForEach(store.lists.filter { $0.deletedAt == nil }) { Text($0.name).tag($0.id) }
-                    }.accessibilityIdentifier("calendar.connection.destination")
-                    Button("New List", systemImage: "folder.badge.plus") {
-                        previousListIDs = Set(store.lists.map(\.id)); showNewList = true
-                    }.accessibilityIdentifier("calendar.connection.newlist")
+            } header: {
+                Text(account)
+            } footer: {
+                if account == accounts.last?.0 {
+                    Text("Switched-on calendars stay up to date while Lists is open. Edit the copies freely; Apple Calendar never changes.")
                 }
-                Section {
-                    DisclosureGroup("Advanced", isExpanded: $advanced) {
-                        DatePicker("From", selection: $start, displayedComponents: .date).accessibilityIdentifier("calendar.connection.start")
-                        DatePicker("Until", selection: $end, displayedComponents: .date).accessibilityIdentifier("calendar.connection.end")
-                        Text("Up to three years. Extend this range when needed. Changing the list affects new copies only.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }.accessibilityIdentifier("calendar.connection.advanced")
-                } footer: {
-                    Text("Updates arrive while Lists is open. Your edits are protected. Calendar alarms, attachments and invitations remain in Apple Calendar.")
-                }
-                Section {
-                    Button(connection == nil ? "Connect Calendar" : "Save Connection") {
-                        guard let calendar = service.calendars.first(where: { $0.id == calendarID }) else { return }
-                        Task {
-                            await service.connect(calendar: calendar, listID: listID, start: start, end: end, store: store)
-                            if service.error == nil { dismiss() }
-                        }
-                    }
-                    .disabled(service.busy || !service.calendars.contains(where: { $0.id == calendarID })
-                        || !store.lists.contains(where: { $0.id == listID && $0.deletedAt == nil }) || start >= end)
-                    .accessibilityIdentifier("calendar.connection.connect")
-                    if let connection, connection.enabled {
-                        Button("Disconnect", role: .destructive) { confirmDisconnect = true }
-                            .accessibilityIdentifier("calendar.connection.disconnect.\(connection.id)")
+            }
+        }
+        if !unavailable.isEmpty {
+            Section("No Longer Available") {
+                ForEach(unavailable) { connection in
+                    HStack {
+                        Text(connection.name)
+                        Spacer()
+                        Button("Remove") { service.disconnect(connection.id) }
+                            .accessibilityIdentifier("calendar.connection.remove.\(connection.id.uuidString.lowercased())")
                     }
                 }
-                if let error = service.error { Text(error).foregroundStyle(.red) }
-                if service.busy { ProgressView("Connecting…") }
             }
-            .navigationTitle(connection == nil ? "Connect Calendar" : "Manage Calendar")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly)
-                    .accessibilityIdentifier("calendar.connection.cancel")
-            } }
-            .interactiveDismissDisabled(service.busy)
-            .confirmationDialog("Disconnect this calendar? Your copies stay in Lists.", isPresented: $confirmDisconnect, titleVisibility: .visible) {
-                Button("Disconnect — Keep Items", role: .destructive) {
-                    if let connection { service.disconnect(connection.id); if service.error == nil { dismiss() } }
-                }.accessibilityIdentifier("calendar.connection.disconnect.confirm")
+        }
+    }
+
+    private func calendarRow(_ calendar: CalendarConnectionSource) -> some View {
+        let connection = service.connection(forCalendar: calendar.id)
+        let isOn = connection?.enabled == true
+        return VStack(alignment: .leading, spacing: 6) {
+            Toggle(isOn: Binding(get: { isOn }, set: { on in
+                if on { Task { await service.turnOn(calendar, listID: defaultListID, store: store) } }
+                else if let connection { service.disconnect(connection.id) }
+            })) {
+                HStack(spacing: 10) {
+                    Circle().fill(calendar.color.map { Color(cgColor: $0) } ?? ListsTokens.accent)
+                        .frame(width: 12, height: 12)
+                    Text(calendar.title)
+                }
             }
-            .sheet(isPresented: $showNewList, onDismiss: {
-                if let created = store.lists.first(where: { !previousListIDs.contains($0.id) && $0.deletedAt == nil }) { listID = created.id }
-            }) { ListEditSheet(store: store) }
+            .disabled(service.busy)
+            .accessibilityIdentifier("calendar.connection.toggle.\(calendar.id.lowercased())")
+            if let connection, isOn {
+                Menu {
+                    Picker("Show in", selection: Binding(get: { connection.listID }, set: { service.move(connection.id, toList: $0) })) {
+                        ForEach(activeLists) { Text($0.name).tag($0.id) }
+                    }
+                } label: {
+                    Label("Shows in \(activeLists.first { $0.id == connection.listID }?.name ?? "a removed list")",
+                          systemImage: "arrow.turn.down.right")
+                        .font(.subheadline)
+                }
+                .accessibilityIdentifier("calendar.connection.destination.\(calendar.id.lowercased())")
+                if let error = service.connectionErrors[connection.id] {
+                    Text(error).font(.caption).foregroundStyle(.red)
+                }
+                let conflicts = store.items.filter {
+                    $0.deletedAt == nil && $0.calendarImport?.connectionID == connection.id && $0.calendarImport?.conflicts.isEmpty == false
+                }
+                if !conflicts.isEmpty {
+                    NavigationLink("Review \(conflicts.count) changed in both apps") {
+                        List(conflicts) { item in
+                            NavigationLink(item.title) { CalendarSourceView(store: store, itemID: item.id) }
+                                .accessibilityIdentifier("calendar.connection.item.\(item.id.uuidString.lowercased())")
+                        }.navigationTitle("Changed in Both Apps")
+                    }
+                    .font(.subheadline)
+                    .accessibilityIdentifier("calendar.connection.conflicts.\(connection.id.uuidString.lowercased())")
+                }
+            }
         }
     }
 }

@@ -105,4 +105,35 @@ struct CalendarImportTests {
         let restored = CalendarConnections(source: source, file: file)
         #expect(restored.connections.first(where: { $0.id == good.id })?.imported["event"] == imported.id)
     }
+
+    /// One switch connects into the given list with an automatic window,
+    /// switching off keeps the copies, and switching on again reuses the
+    /// calendar's previous list instead of the screen's default.
+    @Test func switchConnectsMovesAndKeepsWindowRolling() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("CalendarSwitch-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = FileStore(root: root.appendingPathComponent("Lists"))
+        try await files.ensureRoot(); try await files.writeList(.makeInbox())
+        let store = ItemStore(store: files); try await store.bootstrap()
+        let other = ItemList(id: "work-\(UUID())", name: "Work", icon: "folder", color: .blue,
+                             createdAt: .now, modifiedAt: .now, position: 1, sections: [])
+        try await store.addList(other)
+        let source = FixtureCalendarSource()
+        let start = Date.now.addingTimeInterval(86400)
+        source.values = [.init(key: "e", localIdentifier: "l", values: .init(title: "Standup", body: "", start: start, end: start.addingTimeInterval(900), allDay: false, timeZone: nil))]
+        let service = CalendarConnections(source: source, file: root.appendingPathComponent("c.json"))
+        await service.requestAccess()
+        let calendar = try #require(service.calendars.first)
+        await service.turnOn(calendar, listID: ItemList.inboxId, store: store)
+        let connection = try #require(service.connection(forCalendar: calendar.id))
+        #expect(connection.enabled && connection.listID == ItemList.inboxId)
+        #expect(connection.end > Calendar.current.date(byAdding: .month, value: 11, to: .now)!)
+        #expect(store.items.contains { $0.title == "Standup" && $0.listId == ItemList.inboxId })
+        service.move(connection.id, toList: other.id)
+        service.disconnect(connection.id)
+        #expect(service.connection(forCalendar: calendar.id)?.enabled == false)
+        #expect(store.items.contains { $0.title == "Standup" })
+        await service.turnOn(calendar, listID: ItemList.inboxId, store: store)
+        #expect(service.connection(forCalendar: calendar.id)?.listID == other.id)
+    }
 }

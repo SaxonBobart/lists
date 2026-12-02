@@ -6,6 +6,7 @@ struct CalendarConnectionSource: Identifiable {
     let id: String
     let title: String
     let account: String
+    var color: CGColor? = nil
 }
 struct CalendarConnectionEvent {
     let key: String
@@ -23,7 +24,7 @@ struct CalendarConnectionEvent {
     var authorized: Bool { EKEventStore.authorizationStatus(for: .event) == .fullAccess }
     func requestAccess() async throws -> Bool { try await store.requestFullAccessToEvents() }
     func calendars() -> [CalendarConnectionSource] {
-        store.calendars(for: .event).map { .init(id: $0.calendarIdentifier, title: $0.title, account: $0.source.title) }
+        store.calendars(for: .event).map { .init(id: $0.calendarIdentifier, title: $0.title, account: $0.source.title, color: $0.cgColor) }
             .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
     func events(calendarID: String, start: Date, end: Date) throws -> [CalendarConnectionEvent] {
@@ -119,6 +120,38 @@ final class CalendarConnections {
         await refresh(store: store)
     }
 
+    /// Default import window for a newly switched-on calendar. Refresh keeps
+    /// it rolling forward, so nobody has to pick or extend dates.
+    static func defaultRange(now: Date = .now) -> (start: Date, end: Date) {
+        let calendar = Calendar.current
+        return (calendar.date(byAdding: .month, value: -1, to: now)!, calendar.date(byAdding: .year, value: 1, to: now)!)
+    }
+
+    func connection(forCalendar calendarID: String) -> Connection? {
+        connections.first { $0.calendarID == calendarID }
+    }
+
+    /// One-switch connect: reuses the calendar's previous list and range when
+    /// it was connected before, otherwise imports into `listID`.
+    func turnOn(_ calendar: CalendarConnectionSource, listID: String, store: ItemStore) async {
+        let range = Self.defaultRange()
+        let existing = connection(forCalendar: calendar.id)
+        let destination = existing.flatMap { old in
+            store.lists.contains { $0.id == old.listID && $0.deletedAt == nil } ? old.listID : nil
+        } ?? listID
+        await connect(calendar: calendar, listID: destination,
+                      start: min(existing?.start ?? range.start, range.start),
+                      end: max(existing?.end ?? range.end, range.end), store: store)
+    }
+
+    /// New events from this calendar go to `listID`; existing copies stay put.
+    func move(_ id: UUID, toList listID: String) {
+        guard !busy, let index = connections.firstIndex(where: { $0.id == id }) else { return }
+        let previous = connections
+        connections[index].listID = listID
+        do { try save(); error = nil } catch { connections = previous; self.error = error.localizedDescription }
+    }
+
     func disconnect(_ id: UUID) {
         guard !busy, let index = connections.firstIndex(where: { $0.id == id }) else { return }
         let previous = connections
@@ -135,7 +168,15 @@ final class CalendarConnections {
         busy = true
         defer { busy = false }
         error = nil
+        let rolling = Self.defaultRange()
         for index in connections.indices where connections[index].enabled {
+            // Keep the window rolling so upcoming events keep arriving; never
+            // widen past three years.
+            if connections[index].end < rolling.end {
+                connections[index].end = rolling.end
+                let earliest = Calendar.current.date(byAdding: .year, value: -3, to: rolling.end)!
+                connections[index].start = max(connections[index].start, earliest)
+            }
             let connection = connections[index]
             do {
                 guard store.lists.contains(where: { $0.id == connection.listID && $0.deletedAt == nil }) else {
