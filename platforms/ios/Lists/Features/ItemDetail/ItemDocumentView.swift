@@ -18,6 +18,7 @@ struct ItemDocumentView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.undoManager) private var itemUndoManager
+    @Environment(\.dynamicTypeSize) private var documentDynamicTypeSize
     @Environment(\.attachmentMoveSession) private var attachmentMoveSession
     @State private var itemActionError: String?
 
@@ -1194,11 +1195,16 @@ struct ItemDocumentView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             ForEach(documentDatabaseFields) { field in
-                HStack(alignment: .top, spacing: 12) {
+                // At accessibility text sizes a fixed-width name column breaks
+                // the name one letter per line; stack the name above its value.
+                let stacked = documentDynamicTypeSize.isAccessibilitySize
+                let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                    : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                layout {
                     Label(field.name, systemImage: field.kind?.symbol ?? "questionmark.square")
                         .font(.subheadline).foregroundStyle(.secondary)
-                        .frame(width: min(140, max(80, documentWidth * 0.30)), alignment: .leading)
-                        .frame(minHeight: 44, alignment: .leading)
+                        .frame(width: stacked ? nil : min(140, max(80, documentWidth * 0.30)), alignment: .leading)
+                        .frame(minHeight: stacked ? nil : 44, alignment: .leading)
                     DatabasePropertyValue(field: field, value: DatabaseSchema.property(field, in: draft)?.value ?? "",
                         identifier: "document.field.value." + field.key,
                         onSave: { raw in

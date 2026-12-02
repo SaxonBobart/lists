@@ -235,7 +235,18 @@ public struct Item: Equatable, Identifiable, Sendable {
         s = s.replacingOccurrences(of: #"\[([^\]\n]+)\]\([^)\n]+\)"#, with: "$1", options: .regularExpression)
         s = s.replacingOccurrences(of: #"(?m)^[-*+] +"#, with: "", options: .regularExpression)
         s = s.replacingOccurrences(of: #"(?m)^> *"#, with: "", options: .regularExpression)
-        return s
+        // Row previews read as prose: no highlight marks, callout tags,
+        // checkbox/number markers, fences, rules or table dividers, and no
+        // blank lines eating one of the preview's two lines.
+        s = s.replacingOccurrences(of: #"==([^=\n]+)=="#, with: "$1", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"(?m)^\[![A-Za-z]+\][+-]? *"#, with: "", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"(?m)^\[[ xX]\] +"#, with: "", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"(?m)^\d+[.)] +"#, with: "", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"(?m)^(```|~~~).*$"#, with: "", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"(?m)^ *([-*_] *){3,}$"#, with: "", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"(?m)^ *\|? *:?-{3,}:? *(\| *:?-{3,}:? *)*\|? *$"#, with: "", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"\n[ \t]*(\n[ \t]*)+"#, with: "\n", options: .regularExpression)
+        return s.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     public init(
