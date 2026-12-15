@@ -168,6 +168,13 @@ out through Year does not change the opening choice. Year scrolls continuously t
 three-column mini-month grids, with centred year headings and no view switcher.
 Only the current year uses the accent colour; the current-year button animates
 back to it. Mini-months show dates without event dots or event-index lookups.
+The year fits above the bottom controls at standard text sizes on tall
+phones and grows vertically in shorter windows or at larger text sizes.
+Narrow windows use two columns at accessibility sizes. The system
+calendar determines the months in the year. Selecting a month expands it
+in place. Returning to the same month keeps the selected day. A different
+month opens on today when possible and the first day otherwise. Reduce
+Motion skips the zoom.
 Month List has a large month-only heading. A combined top-left back button shows
 the parent month (for example, “September”), or the year in Month, and walks Day/List → Month → Year → out of Calendar.
 A screen-edge back swipe exits Calendar directly, independently of those levels.

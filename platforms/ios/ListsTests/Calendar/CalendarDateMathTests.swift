@@ -3,6 +3,50 @@ import Testing
 @testable import Lists
 
 struct CalendarDateMathTests {
+    @Test func yearOverviewFitsPhoneAboveCalendarControlsAndKeepsReadableWeeks() {
+        for size in [CGSize(width: 393, height: 652), CGSize(width: 402, height: 700),
+                     CGSize(width: 834, height: 900)] {
+            let layout = CalendarYearLayout(size: size, monthLine: 22, yearLine: 42, weekNumbers: true)
+            #expect(layout.yearHeight + CalendarYearLayout.controlsClearance <= size.height)
+            #expect(layout.weekPitch >= 14)
+            let width = (size.width - layout.sideMargin * 2 - layout.columnGap * 2) / 3
+            #expect(width - layout.weekNumberWidth >= 7 * layout.daySize)
+        }
+        let small = CalendarYearLayout(size: .init(width: 320, height: 415),
+                                       monthLine: 28, yearLine: 52, weekNumbers: true)
+        #expect(small.weekPitch >= 14)
+        #expect(small.yearHeight > 415)
+        let accessible = CalendarYearLayout(size: .init(width: 402, height: 900), monthLine: 32,
+                                            yearLine: 47, weekNumbers: true, largeText: true)
+        #expect(accessible.columns == 2 && accessible.weekPitch >= 21)
+        #expect(accessible.daySize >= 13 && accessible.yearHeight > 900)
+    }
+
+    @Test func returningFromYearDoesNotResetTheSelectedDay() {
+        let now = date(2026, 7, 17, 16)
+        let selected = date(2026, 1, 25, 11)
+        #expect(CalendarYearView.day(in: date(2026, 1, 1), selected: selected, calendar: calendar, now: now) ==
+                date(2026, 1, 25))
+        #expect(CalendarYearView.day(in: date(2026, 7, 1), selected: selected, calendar: calendar, now: now) ==
+                date(2026, 7, 17))
+        #expect(CalendarYearView.day(in: date(2027, 1, 1), selected: selected, calendar: calendar, now: now) ==
+                date(2027, 1, 1))
+    }
+
+    @Test func yearOverviewIncludesTheLastMonthOfShortAndLongCalendarYears() throws {
+        let dates = CalendarYearView.months(in: date(2024, 7, 17), calendar: calendar)
+        #expect(dates.count == 12)
+        #expect(dates.first == date(2024, 1, 1) && dates.last == date(2024, 12, 1))
+        var hebrew = Calendar(identifier: .hebrew)
+        hebrew.timeZone = calendar.timeZone
+        let leapYear = CalendarYearView.months(in: date(2024, 4, 5), calendar: hebrew)
+        #expect(leapYear.count == 13)
+        #expect(Set(leapYear).count == 13)
+        let last = try #require(leapYear.last)
+        #expect(hebrew.dateInterval(of: .month, for: last)?.end ==
+                hebrew.dateInterval(of: .year, for: last)?.end)
+    }
+
     private var calendar: Calendar {
         var value = Calendar(identifier: .gregorian)
         value.locale = Locale(identifier: "en_AU")

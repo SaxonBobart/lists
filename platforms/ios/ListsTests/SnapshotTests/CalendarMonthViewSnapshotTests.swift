@@ -400,6 +400,21 @@ final class CalendarMonthViewSnapshotTests: XCTestCase {
         assertSnapshot(of: weekStripExamples(), as: .image(layout: .fixed(width: 393, height: 480), traits: SnapshotEnvironment.fixedDarkTraits))
     }
 
+    func testYear_NarrowWithWeekNumbers() {
+        assertSnapshot(of: CalendarYearView(anchor: date(17), calendar: calendar,
+            showWeekends: true, showWeekNumbers: true, tint: .blue, onSelectMonth: { _ in })
+            .background(Color(.systemBackground)), as: .image(
+                layout: .fixed(width: 320, height: 628), traits: SnapshotEnvironment.fixedLightTraits))
+    }
+
+    func testYear_WeekdaysWithLargerText() {
+        assertSnapshot(of: CalendarYearView(anchor: date(17), calendar: calendar,
+            showWeekends: false, showWeekNumbers: true, tint: .blue, onSelectMonth: { _ in })
+            .environment(\.dynamicTypeSize, .accessibility1)
+            .background(Color(.systemBackground)), as: .image(
+                layout: .fixed(width: 402, height: 900), traits: SnapshotEnvironment.fixedDarkTraits))
+    }
+
     func testYear_Light() {
         assertSnapshot(
             of: yearView(),

@@ -97,6 +97,8 @@ struct CalendarPlannerView: View {
     var dateProperty: DatabaseField? = nil
     var captureView: DatabaseView? = nil
 
+    @Namespace private var monthTransition
+    @State private var openingFromYear = false
     @State private var anchor = Date.now
     @State private var selectedDate = Date.now
     @State private var captureRequest: CalendarCaptureRequest?
@@ -152,6 +154,7 @@ struct CalendarPlannerView: View {
             preferences.applyOpeningView(for: surfaceKey)
         }
         .onChange(of: viewKind) { _, kind in
+            if kind != .month { openingFromYear = false }
             if kind == .month || kind == .year {
                 anchor = selectedDate
                 monthDisplayDate = nil
@@ -394,6 +397,11 @@ struct CalendarPlannerView: View {
                 onDominantMonth: { monthDisplayDate = $0 },
                 navigationHeader: AnyView(rangeBar)
             )
+            .calendarMonthTransition(
+                CalendarDateMath.monthInterval(containing: anchor, calendar: calendar).start,
+                in: reduceMotion ? nil : monthTransition
+            )
+            .transition(monthZoom)
         case .year:
             CalendarYearView(
                 anchor: anchor,
@@ -401,15 +409,24 @@ struct CalendarPlannerView: View {
                 showWeekends: preferences.showWeekends,
                 showWeekNumbers: preferences.showWeekNumbers,
                 tint: tint,
+                transitionSpace: reduceMotion ? nil : monthTransition,
                 onSelectMonth: { month in
                     withPlannerAnimation {
-                        anchor = month
-                        selectedDate = month
+                        let day = CalendarYearView.day(in: month, selected: selectedDate, calendar: calendar)
+                        openingFromYear = true
+                        anchor = day
+                        selectedDate = day
                         preferences.setViewKind(.month, for: surfaceKey)
                     }
                 }
             )
         }
+    }
+
+    private var monthZoom: AnyTransition {
+        guard !reduceMotion else { return .identity }
+        let zoom = AnyTransition.scale(scale: 0.27).combined(with: .opacity)
+        return .asymmetric(insertion: openingFromYear ? zoom : .opacity, removal: zoom)
     }
 
     private var viewKind: CalendarViewKind {
