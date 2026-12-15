@@ -96,8 +96,8 @@ Updates keep a recovery copy in Recently Deleted. You can also import an
 ordinary Markdown file as a standalone note.
 
 To work directly in a folder, choose **Home → More → Files → Open Folder**.
-Open or create a Markdown file, edit its source and choose Save. If another
-editor changed the file, compare both versions before deciding which to keep.
+Create folders and Markdown files, or edit an existing file and choose Save.
+If another editor changed the file, compare both versions before deciding which to keep.
 **Import into Lists** is a separate action.
 
 The Lists library remains inside the app sandbox.

@@ -9,6 +9,50 @@ struct MarkdownFolderTests {
         return url
     }
 
+    @Test func createsOneOrdinaryFolderAtATimeAndLeavesExistingDataAlone() async throws {
+        let root = try directory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = MarkdownFolder(url: root)
+        let top = try await folder.createFolder(in: [], proposedName: "  Trips  ")
+        let nested = try await folder.createFolder(in: top, proposedName: "2027.01 🌏")
+        #expect(top == ["Trips"] && nested == ["Trips", "2027.01 🌏"])
+        let empty = try await folder.contents(of: nested)
+        #expect(empty.isEmpty)
+        let page = try await folder.create(in: nested, proposedName: "Plan", bytes: Data("Private".utf8))
+        let contents = try await folder.contents(of: top)
+        #expect(contents.map(\.name) == ["2027.01 🌏"] && contents.allSatisfy(\.isDirectory))
+        await #expect(throws: MarkdownFolder.Failure.nameInUse) {
+            try await folder.createFolder(in: top, proposedName: "2027.01 🌏")
+        }
+        await #expect(throws: MarkdownFolder.Failure.nameInUse) {
+            try await folder.createFolder(in: nested, proposedName: "Plan.md")
+        }
+        let reopened = try await folder.read(in: nested, name: page.name)
+        #expect(reopened.source.bytes == page.source.bytes)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == ["Trips"])
+    }
+
+    @Test func directoryCreationRejectsHiddenOrPackageNamesAndMissingOrLinkedParents() async throws {
+        let root = try directory()
+        let other = try directory()
+        defer {
+            try? FileManager.default.removeItem(at: root)
+            try? FileManager.default.removeItem(at: other)
+        }
+        let folder = MarkdownFolder(url: root)
+        for name in ["", " ", ".", "..", ".files", "a/b", "a\\b", "a:b", "a\nb",
+                     "\0", "Test.app", "Library.bundle", String(repeating: "🌻", count: 65)] {
+            #expect(throws: MarkdownFolder.Failure.invalidFolderName) { try MarkdownFolder.folderName(name) }
+        }
+        let fm = FileManager.default
+        try fm.createSymbolicLink(at: root.appendingPathComponent("Alias"), withDestinationURL: other)
+        for path in [["Missing"], ["Alias"], [".."], ["/"]] {
+            await #expect(throws: (any Error).self) { try await folder.createFolder(in: path, proposedName: "Plans") }
+        }
+        #expect(try fm.contentsOfDirectory(atPath: root.path) == ["Alias"])
+        #expect(try fm.contentsOfDirectory(atPath: other.path).isEmpty)
+    }
+
     @Test func navigatingOneLevelAtATimeFiltersHiddenAndLinkedEntries() async throws {
         let root = try directory()
         defer { try? FileManager.default.removeItem(at: root) }

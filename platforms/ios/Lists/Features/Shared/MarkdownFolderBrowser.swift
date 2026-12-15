@@ -24,8 +24,24 @@ import UniformTypeIdentifiers
         if steps.last != .file { draft = nil }
     }
 
+    /// A provider can complete after the user has already gone Back.
+    /// Only advance from the directory which requested the operation.
+    private var currentDirectory: [String]? {
+        switch path.last {
+        case .directory(let directory): directory
+        case .file: nil
+        case nil: []
+        }
+    }
+
+    func enterCreatedFolder(_ components: [String]) {
+        guard !components.isEmpty, draft == nil,
+              currentDirectory == Array(components.dropLast()) else { return }
+        path.append(.directory(components))
+    }
+
     func open(_ document: MarkdownFolder.Document) {
-        guard document.folderID == folder.id, draft == nil else { return }
+        guard document.folderID == folder.id, currentDirectory == document.directory, draft == nil else { return }
         draft = MarkdownSourceDraft(document)
         path.append(.file)
     }
@@ -110,7 +126,8 @@ struct MarkdownFolderBrowser: View {
     }
 
     private func level(_ path: [String]) -> some View {
-        MarkdownDirectoryView(folder: session.folder, path: path, onOpen: session.open)
+        MarkdownDirectoryView(folder: session.folder, path: path, onOpen: session.open,
+                              onCreatedFolder: session.enterCreatedFolder)
     }
 }
 
@@ -118,12 +135,15 @@ private struct MarkdownDirectoryView: View {
     let folder: MarkdownFolder
     let path: [String]
     let onOpen: (MarkdownFolder.Document) -> Void
+    let onCreatedFolder: ([String]) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
 
     @State private var entries: [MarkdownFolder.Entry]?
     @State private var query = ""
     @State private var refresh = UUID()
+    @State private var namingFolder = false
+    @State private var folderName = ""
     @State private var naming = false
     @State private var filename = ""
     @State private var opening = false
@@ -158,6 +178,14 @@ private struct MarkdownDirectoryView: View {
                         .accessibilityIdentifier("markdown.folder.close")
                 }
             }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("New Folder", systemImage: "folder.badge.plus") {
+                    folderName = ""
+                    namingFolder = true
+                }
+                .disabled(opening || failure != nil)
+                .accessibilityIdentifier("markdown.folder.new.directory")
+            }
             ToolbarItem(placement: .confirmationAction) {
                 Button("New Markdown File", systemImage: "square.and.pencil") {
                     filename = ""
@@ -166,6 +194,18 @@ private struct MarkdownDirectoryView: View {
                 .disabled(opening || failure != nil)
                 .accessibilityIdentifier("markdown.folder.new")
             }
+        }
+        .alert("New Folder", isPresented: $namingFolder) {
+            TextField("Folder name", text: $folderName)
+                .autocorrectionDisabled()
+                .accessibilityIdentifier("markdown.folder.directory.name")
+            Button("Create") { createFolder() }
+                .disabled((try? MarkdownFolder.folderName(folderName)) == nil)
+                .accessibilityIdentifier("markdown.folder.directory.create")
+            Button("Cancel", role: .cancel) {}
+                .accessibilityIdentifier("markdown.folder.directory.cancel")
+        } message: {
+            Text("The folder will be created in \(path.last ?? folder.url.lastPathComponent).")
         }
         .alert("New Markdown File", isPresented: $naming) {
             TextField("File name", text: $filename)
@@ -177,7 +217,7 @@ private struct MarkdownDirectoryView: View {
             Button("Cancel", role: .cancel) {}
                 .accessibilityIdentifier("markdown.folder.cancel")
         } message: { Text("A .md extension is added automatically.") }
-        .itemMutationErrorAlert($error, title: "Couldn’t Open File")
+        .itemMutationErrorAlert($error, title: "Couldn’t Open Item")
         .task(id: refresh) { await reload() }
         .refreshable { await reload() }
         .onChange(of: phase) { _, next in if next == .active { refresh = UUID() } }
@@ -232,6 +272,22 @@ private struct MarkdownDirectoryView: View {
             guard !Task.isCancelled else { return }
             entries = nil
             failure = error.localizedDescription
+        }
+    }
+
+    private func createFolder() {
+        guard !opening else { return }
+        let name = folderName
+        opening = true
+        Task {
+            defer { opening = false; refresh = UUID() }
+            do {
+                let created = try await folder.createFolder(in: path, proposedName: name)
+                query = ""
+                onCreatedFolder(created)
+            } catch {
+                self.error = error.localizedDescription
+            }
         }
     }
 

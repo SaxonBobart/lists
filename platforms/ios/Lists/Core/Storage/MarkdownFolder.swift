@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 /// A picker grant lives only in the open browser. Nothing below this URL
 /// becomes part of the private library without a separate import review.
@@ -24,7 +25,7 @@ struct MarkdownFolder: Identifiable, Sendable {
     }
 
     enum Failure: LocalizedError, Equatable {
-        case unavailable, invalidName, nameInUse, changed, writeFailed
+        case unavailable, invalidName, invalidFolderName, nameInUse, changed, writeFailed
 
         var errorDescription: String? {
             switch self {
@@ -32,6 +33,8 @@ struct MarkdownFolder: Identifiable, Sendable {
                 "This file or folder isn’t available. Check that it’s downloaded, then open the folder again."
             case .invalidName:
                 "Use a file name without slashes, a leading period or a line break."
+            case .invalidFolderName:
+                "Choose a folder name without a leading period, slashes, line breaks or a package extension."
             case .nameInUse:
                 "A file or folder already has this name. Choose another name."
             case .changed:
@@ -68,6 +71,38 @@ struct MarkdownFolder: Identifiable, Sendable {
             let bytes = try PortableMarkdown.regularFileBytes(at: location)
             try Task.checkCancellation()
             return Document(folderID: id, directory: directory, name: name, source: try MarkdownSource(bytes))
+        }
+    }
+
+    static func folderName(_ proposed: String) throws -> String {
+        let name = proposed.trimmingCharacters(in: .whitespaces)
+        guard allowedName(name), name.utf8.count <= 255 else { throw Failure.invalidFolderName }
+        let suffix = (name as NSString).pathExtension
+        if !suffix.isEmpty, let type = UTType(filenameExtension: suffix, conformingTo: .directory),
+           type.conforms(to: .package) || type.conforms(to: .bundle) {
+            throw Failure.invalidFolderName
+        }
+        return name
+    }
+
+    /// Coordinate a change to the parent. Never create missing ancestors,
+    /// reuse an existing folder or replace a file with a matching name.
+    @concurrent func createFolder(in directory: [String], proposedName: String) async throws -> [String] {
+        let name = try Self.folderName(proposedName)
+        return try coordinate(in: directory, writing: true) { parent in
+            let destination = parent.appendingPathComponent(name, isDirectory: true)
+            let manager = FileManager.default
+            let path = destination.path
+            guard !manager.fileExists(atPath: path) else { throw Failure.nameInUse }
+            do {
+                try manager.createDirectory(at: destination, withIntermediateDirectories: false)
+            } catch {
+                if (error as? CocoaError)?.code == .fileWriteFileExists || manager.fileExists(atPath: path) {
+                    throw Failure.nameInUse
+                }
+                throw Failure.writeFailed
+            }
+            return directory + [name]
         }
     }
 
@@ -189,7 +224,7 @@ struct MarkdownFolder: Identifiable, Sendable {
         }
         let coordinator = NSFileCoordinator()
         if writing {
-            coordinator.coordinate(writingItemAt: proposed, options: .forReplacing, error: &error, byAccessor: access)
+            coordinator.coordinate(writingItemAt: proposed, options: name == nil ? [] : .forReplacing, error: &error, byAccessor: access)
         } else {
             coordinator.coordinate(readingItemAt: proposed, options: [], error: &error, byAccessor: access)
         }

@@ -462,8 +462,11 @@ revision comment. Links remain links. Use Settings → Library Transfer for a
 complete snapshot with attachments.
 
 Home → More → Files → Open Folder shows the chosen folder, its
-subfolders and Markdown files. Each folder loads when opened. Files open
-as literal UTF-8 source up to 4 MiB. Save updates only that file. Existing
+subfolders and Markdown files. Each folder loads when opened. New Folder
+creates and opens one subfolder in the current location. It never replaces
+an existing file or directory.
+
+Files open as UTF-8 source up to 4 MiB. Save updates only that file. Existing
 comments and unknown YAML remain ordinary text. A changed file opens a
 comparison. You can keep editing, load the other version or save a copy.
 Back returns to the containing folder and offers to save or discard edits.

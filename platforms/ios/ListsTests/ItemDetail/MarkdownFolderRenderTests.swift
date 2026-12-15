@@ -64,6 +64,25 @@ struct MarkdownFolderRenderTests: HostedViewTests {
         #expect(store.items == original)
     }
 
+    @Test func newFolderOpensOnceAndLateProviderRepliesDoNotStealNavigation() async throws {
+        let (root, folder, page) = try await fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try await TestStore.seeded()
+        let original = store.items
+        let session = MarkdownFolderSession(folder: folder)
+        let added = try await folder.createFolder(in: [], proposedName: "Bookings")
+        session.enterCreatedFolder(added)
+        session.enterCreatedFolder(added)
+        session.open(page)
+        #expect(session.path == [.directory(added)] && session.draft == nil)
+        try await render(MarkdownFolderBrowser(session: session, store: store) { _ in Issue.record("Unexpected import") },
+                         name: "folder-new")
+        let nested = try await folder.createFolder(in: added, proposedName: "Weekends")
+        session.navigate(to: [])
+        session.enterCreatedFolder(nested)
+        #expect(session.path.isEmpty && store.items == original)
+    }
+
     @Test func nestedEditorSurvivesADismissalAndReturnsToTheParentOnlyAfterASafeExit() async throws {
         let (root, folder, _) = try await fixture()
         defer { try? FileManager.default.removeItem(at: root) }
