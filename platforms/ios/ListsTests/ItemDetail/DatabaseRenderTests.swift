@@ -443,6 +443,41 @@ struct DatabaseRenderTests {
         #expect(cold.items.filter { $0.title == title }.count == 1)
     }
 
+    @Test func noteShowsOnlyFilledValuesAndClearingOneDoesNotTearDownItsEditor() async throws {
+        let (store, list, note, root) = try await fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let field = list.databaseFields[1]
+        @MainActor func inputs(_ view: UIView) -> [UITextField] {
+            (view as? UITextField).map { [$0] } ?? view.subviews.flatMap(inputs)
+        }
+        try await render(ItemDocumentView(item: note, store: store), name: "note-filled-only", scheme: .light) { host in
+            #expect(inputs(host.view).allSatisfy { $0.keyboardType != .numbersAndPunctuation })
+        }
+        try await store.updateDatabaseValue("", field: list.databaseFields[0], itemID: note.id)
+        try await store.updateDatabaseValue("500", field: field, itemID: note.id)
+        let current = try #require(store.item(note.id))
+        try await render(ItemDocumentView(item: current, store: store), name: "note-edit-filled", scheme: .light) { host in
+            let input = try #require(inputs(host.view).first { $0.text == "500" })
+            #expect(input.becomeFirstResponder())
+            try await Task.sleep(for: .milliseconds(200))
+            input.selectedTextRange = input.textRange(from: input.beginningOfDocument, to: input.endOfDocument)
+            input.deleteBackward()
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(input.text == "" && input.isFirstResponder)
+            #expect(store.item(note.id)?.customProperties.isEmpty == true)
+            input.insertText("61500")
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(input.text == "61500" && input.isFirstResponder)
+            input.resignFirstResponder()
+        }
+        try await store.flushPendingWrites()
+        let reopened = ItemStore(store: FileStore(root: root))
+        try await reopened.bootstrap()
+        let saved = try #require(reopened.item(note.id))
+        #expect(DatabaseSchema.property(field, in: saved)?.value == "61500")
+        #expect(saved.body.trimmingCharacters(in: .newlines) == note.body)
+    }
+
     @Test func editsCanCrossSortPositionsWithoutLosingTheRestOfTheNumber() async throws {
         let (store, list, note, root) = try await fixture()
         defer { try? FileManager.default.removeItem(at: root) }

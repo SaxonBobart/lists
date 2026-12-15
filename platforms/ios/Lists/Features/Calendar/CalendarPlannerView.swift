@@ -203,7 +203,7 @@ struct CalendarPlannerView: View {
                     onToday: { navigate(to: .now) }, onOverdue: { showsOverdue = true },
                     onAdd: defaultListId == nil || moveSession?.isActive == true ? nil : {
                         presentCapture(at: defaultTimedCaptureDate(on: selectedDate), asEvent: true, allDay: false)
-                    }, monthLayout: Binding(get: { preferences.monthLayout(for: surfaceKey) },
+                    }, addLabel: captureAddLabel, monthLayout: Binding(get: { preferences.monthLayout(for: surfaceKey) },
                         set: { preferences.setMonthLayout($0, for: surfaceKey) }))
                     .padding(.bottom, moveSession?.isActive == true ? moveShelfHeight + 12 : 0)
             }
@@ -893,6 +893,16 @@ struct CalendarPlannerView: View {
         return true
     }
 
+    private var captureAddLabel: String {
+        guard let dateProperty else {
+            guard let type = captureView?.requiredEntryType else { return "Add event" }
+            return "Add \(type.documentDisplayName.lowercased())"
+        }
+        let type = captureView?.requiredEntryType
+            ?? captureView?.newItemType.flatMap(Item.ItemType.init(rawValue:)) ?? defaultNewItemType
+        return "Add \(type.documentDisplayName.lowercased()) with \(dateProperty.name)"
+    }
+
     private func presentCapture(
         at date: Date,
         asEvent: Bool,
@@ -1229,12 +1239,14 @@ struct CalendarBottomControls: View {
     let onToday: () -> Void
     let onOverdue: () -> Void
     let onAdd: (() -> Void)?
+    let addLabel: String
 
     @Binding var monthLayout: CalendarNavigationState.MonthLayout
 
     init(viewKind: Binding<CalendarViewKind>, yearLabel: String, tint: Color, overdueCount: Int,
          onToday: @escaping () -> Void, onOverdue: @escaping () -> Void, onAdd: (() -> Void)?,
-         monthLayout: Binding<CalendarNavigationState.MonthLayout> = .constant(.list)) {
+         addLabel: String = "Add event", monthLayout: Binding<CalendarNavigationState.MonthLayout> = .constant(.list)) {
+        self.addLabel = addLabel
         _viewKind = viewKind; self.yearLabel = yearLabel; self.tint = tint; self.overdueCount = overdueCount
         self.onToday = onToday; self.onOverdue = onOverdue; self.onAdd = onAdd; _monthLayout = monthLayout
     }
@@ -1283,7 +1295,7 @@ struct CalendarBottomControls: View {
                 .frame(width: 64, height: 64)
                 .glassEffect(.regular.tint(tint).interactive(), in: Circle())
         }
-        .accessibilityLabel("Add event")
+        .accessibilityLabel(addLabel)
         .accessibilityIdentifier("calendar.add")
     }
 

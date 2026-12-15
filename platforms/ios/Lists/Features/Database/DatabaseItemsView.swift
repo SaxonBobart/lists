@@ -48,6 +48,8 @@ private struct DatabaseItemsContent: View {
     @ScaledMetric(relativeTo: .subheadline) private var headerHeight = 44.0
     @ScaledMetric(relativeTo: .caption) private var errorHeight = 100.0
     @State private var collapsed = Set<UUID>()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var leadingColumn: String?
     @State private var lingering: [UUID: UUID] = [:]
     @State private var tableFocus = DatabaseTableFocus()
     @State private var columnFocus: DatabaseColumnFocus?
@@ -128,7 +130,6 @@ private struct DatabaseItemsContent: View {
         }
         .sheet(item: $editing) { cell in cellEditor(cell).presentationDetents([.medium, .large]) }
         .itemMutationErrorAlert($failure)
-        .accessibilityIdentifier("database.\(view.layout)")
     }
     private func tableLines(_ groups: [DatabaseQuery.Group]) -> [DatabaseTableLine] {
         // Draft validation changes row sizing only when an error appears.
@@ -261,6 +262,7 @@ private struct DatabaseItemsContent: View {
                 } header: { if !group.title.isEmpty { Text(group.title) } }
             }
         }.listStyle(.plain)
+        .accessibilityIdentifier("database.list")
     }
     private func board(_ groups: [DatabaseQuery.Group]) -> some View {
         GeometryReader { geometry in
@@ -306,6 +308,8 @@ private struct DatabaseItemsContent: View {
                 .padding(.vertical, 10)
             }
             .scrollTargetBehavior(.viewAligned)
+            .scrollPosition(id: $leadingColumn, anchor: .leading)
+            .accessibilityIdentifier("database.columns")
         }
     }
 
@@ -319,7 +323,13 @@ private struct DatabaseItemsContent: View {
             let key = group.id
             return ItemActions.Action(id: "column." + (key.isEmpty ? "none" : key.lowercased()),
                                       title: group.title, symbol: "") {
-                if !move(id, to: key) { failure = "This item couldn’t be moved to that column." }
+                guard move(id, to: key) else {
+                    failure = "This item couldn’t be moved to that column."
+                    return
+                }
+                // Land on the destination, even when the old card was the
+                // last in its column. Preserve each column's vertical scroll.
+                withAnimation(reduceMotion ? nil : .snappy) { leadingColumn = key }
             }
         }
         // Swiping anywhere on the board pages between columns. Keep the
@@ -376,12 +386,8 @@ private struct DatabaseItemsContent: View {
             guard key != "title", key != view.groupBy else { return nil }
             let raw = DatabaseSchema.raw(key, item: item, list: list, fields: fields)
             guard !raw.isEmpty else { return nil }
-            var value = display(key, item: item)
-            if fields.first(where: { $0.key == key })?.kind == .number {
-                value = DatabaseNumberText.grouped(raw) ?? raw
-            }
             return .init(id: key, label: DatabaseSchema.label(key, fields: fields),
-                         value: value, overdue: key == "date" && item.isOverdue())
+                         value: display(key, item: item), overdue: key == "date" && item.isOverdue())
         }
     }
 
@@ -466,7 +472,7 @@ private struct DatabaseItemsContent: View {
     private func display(_ key: String, item: Item) -> String {
         let raw = DatabaseSchema.raw(key, item: item, list: list, fields: fields)
         if raw.isEmpty { return "—" }
-        if let field = fields.first(where: { $0.key == key }) { return DatabaseSchema.display(raw, field: field) }
+        if let field = fields.first(where: { $0.key == key }) { return field.displayValue(raw) }
         if key == "date", let due = item.due { return DatabaseDateText.friendly(item: item, due: due) }
         if key == "done" || key == "flag" { return raw == "true" ? "Yes" : "No" }
         if key == "section" || key == "tags" { return raw }

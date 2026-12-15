@@ -58,7 +58,9 @@ This is the single behavior standard for the app. iOS is the source of truth for
   confirmed replacement's staging library; repeated loads recreate one set.
 - The document header has no generic “Note” label. After scrolling past the
   title, a compact title appears beside Back, leaving Attachments and More visible.
-  More includes Undo, Redo, Find and Replace, Attachments, and offline Editor Help.
+  More offers Find and Replace, Copy As and Export Markdown. Edit groups
+  Undo, Redo, Add Attachment, Raw Markdown, whole-item clipboard actions
+  and offline Editor Help. Organization groups Type, Priority and Move.
 - Standalone attachment references are atomic objects in Live Markdown.
   While editing, tapping the left or right side places the caret at that edge,
   spanning the preview or card. Navigation skips the hidden source; deletion
@@ -318,8 +320,9 @@ section, item metadata, select/status or checkbox field. A new Columns view
 uses the first select/status field if present. Empty columns remain available
 for adding and moving items. Subitems follow their root. Each saved column ends with the same
 inline New Item line, which sets that column's value. Drag a card or hold it
-and choose Move to Column to change that value. Swipe across cards to scroll
-the board. A saved Calendar view can place items by a date property.
+and choose Move to Column to change that value. The menu brings the
+chosen column into view. Swipe across cards to scroll the board.
+A saved Calendar view can place items by a date property.
 Items with a value appear all day on that date, once, without simulated
 reminders or repeats. Adding, pasting or moving onto a day sets that property.
 The actual schedule stays separate. Copying uses the original document.
@@ -491,6 +494,8 @@ Behavior worth preserving:
 - A plain note starts with the title and writing area. Show Details reveals
   its property tools. Flagged and prioritised notes start with tools visible.
   Saved tags, schedules and custom values remain visible when tools are hidden.
+  Empty fields wait in Show Details. When editing a visible value, clearing
+  it keeps that field available until the next visit or Details toggle.
   Tasks and events always show the tools.
 - One fixed, icon-only rail provides Date & time, Flag, Priority, Tags, Move
   and item Type, with 44-point targets. Narrow layouts put Move/Type in More.

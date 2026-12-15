@@ -71,6 +71,9 @@ struct ItemDocumentView: View {
     @State private var showingDateTimeEditor = false
     @State private var showingListPicker = false
     @State private var showingDatabaseProperties = false
+    /// Retain a value the user clears while typing so its editor doesn't
+    /// disappear between deleting the previous number and entering the next.
+    @State private var touchedNoteFields = Set<UUID>()
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// True while a field on this page holds the keyboard — the hide-keyboard
     /// tick only shows then (like the inline editor's Done on the list screens).
@@ -564,14 +567,17 @@ struct ItemDocumentView: View {
 
     private var showsProperties: Bool {
         showsPropertyTools || isPropertyActive(.date) || !draft.customProperties.isEmpty
-            || draft.hasCustomPropertyStorageConflict
+            || draft.hasCustomPropertyStorageConflict || !touchedNoteFields.isEmpty
     }
 
     private var showsKeyboardAction: Bool { isEditing || isTableSelectionActive || formatPanelSession != nil }
 
     private func toggleNoteTools() {
         let opening = !showsPropertyTools
-        withAnimation(reduceMotion ? nil : .smooth(duration: 0.2)) { expandedNoteTools = opening }
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.2)) {
+            expandedNoteTools = opening
+            touchedNoteFields.removeAll()
+        }
         if showsCollapsedTitle, opening {
             focusBridge.endEditing()
             focusBridge.jump(to: .title, editing: false)
@@ -634,52 +640,46 @@ struct ItemDocumentView: View {
                            systemImage: "slider.horizontal.3", action: toggleNoteTools)
                         .accessibilityIdentifier("document.menu.details")
                 }
-                ItemActionsMenu(actions: ItemActions(item: draft, store: store,
-                    onOpen: openNavigator, onDelete: { showingDeleteConfirm = true },
-                    onError: { itemActionError = $0 }, onSchedule: openDetails,
-                    onMove: onBeginMove.map { begin in { applyNow(); beginMoveFromDetails(draft, begin: begin) } },
-                    undoManager: itemUndoManager, onCut: {
-                        applyNow()
-                        Task {
-                            do {
-                                try await ItemClipboard.shared.cut(draft, store: store, undoManager: itemUndoManager)
-                                dismiss()
-                            } catch { itemActionError = error.localizedDescription }
-                        }
-                    }, onToggle: toggleDone,
-                    onFlag: { draft.flagged.toggle(); applyNow() },
-                    onPriority: { draft.priority = $0; applyNow() }, isDocumentOpen: true))
-                organizationMenu
+                let actions = documentItemActions
+                actions.primary
+                actions.secondary
+                organizationMenu(actions)
+                if hasHierarchyContext {
+                    Button("Related Items", systemImage: "point.3.connected.trianglepath.dotted") {
+                        presentNavigator(.breadcrumb)
+                    }.accessibilityIdentifier("document.related")
+                }
                 Divider()
-                Section {
-                    Button("Undo", systemImage: "arrow.uturn.backward") { focusBridge.undo() }
-                        .disabled(!focusBridge.canUndo)
-                        .accessibilityIdentifier("document.undo")
-                    Button("Redo", systemImage: "arrow.uturn.forward") { focusBridge.redo() }
-                        .disabled(!focusBridge.canRedo)
-                        .accessibilityIdentifier("document.redo")
-                    Button("Find and Replace", systemImage: "magnifyingglass") { activeSheet = .find }
-                        .accessibilityIdentifier("document.find")
+                Button("Find and Replace", systemImage: "magnifyingglass") { activeSheet = .find }
+                    .accessibilityIdentifier("document.find")
+                Menu("Edit", systemImage: "pencil") {
+                    ControlGroup {
+                        Button("Undo", systemImage: "arrow.uturn.backward") { focusBridge.undo() }
+                            .disabled(!focusBridge.canUndo)
+                            .accessibilityIdentifier("document.undo")
+                        Button("Redo", systemImage: "arrow.uturn.forward") { focusBridge.redo() }
+                            .disabled(!focusBridge.canRedo)
+                            .accessibilityIdentifier("document.redo")
+                    }
                     Button("Add Attachment", systemImage: "paperclip") { focusBridge.requestAttachment?() }
                         .accessibilityIdentifier("document.attachments.add")
+                    Button {
+                        editorMode = editorMode == .live ? .raw : .live
+                    } label: {
+                        if editorMode == .raw {
+                            Label("Live Formatting", systemImage: "textformat")
+                        } else {
+                            Label("Raw Markdown", systemImage: "chevron.left.forwardslash.chevron.right")
+                        }
+                    }
+                    .accessibilityIdentifier("document.markdown.mode")
+                    Divider()
+                    actions.clipboard
+                    Divider()
                     Button("Editor Help", systemImage: "questionmark.circle") { activeSheet = .help }
                         .accessibilityIdentifier("document.help")
-                    if hasHierarchyContext {
-                        Button("Related Items", systemImage: "point.3.connected.trianglepath.dotted") {
-                            presentNavigator(.breadcrumb)
-                        }.accessibilityIdentifier("document.related")
-                    }
                 }
-                Button {
-                    editorMode = editorMode == .live ? .raw : .live
-                } label: {
-                    if editorMode == .raw {
-                        Label("Live Formatting", systemImage: "textformat")
-                    } else {
-                        Label("Raw Markdown", systemImage: "chevron.left.forwardslash.chevron.right")
-                    }
-                }
-                .accessibilityIdentifier("document.markdown.mode")
+                .accessibilityIdentifier("document.edit.menu")
                 Menu {
                     Section("Selection") {
                         copyActions(scope: .selection)
@@ -1378,7 +1378,10 @@ struct ItemDocumentView: View {
                             var definitions = store.databaseFields(in: selectedList)
                             if let index = definitions.firstIndex(where: { $0.id == updated.id }) { definitions[index] = updated }
                             try await store.saveDatabaseFields(definitions, in: selectedList.id)
-                        }, onBeginEditing: { applyNow() })
+                        }, onBeginEditing: {
+                            if !showsPropertyTools { touchedNoteFields.insert(field.id) }
+                            applyNow()
+                        })
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .disabled(draft.hasCustomPropertyStorageConflict)
                 }
@@ -1429,9 +1432,13 @@ struct ItemDocumentView: View {
     }
 
     private var documentDatabaseFields: [DatabaseField] {
-        guard let selectedList, showsPropertyTools || !draft.customProperties.isEmpty else { return [] }
+        guard let selectedList, showsPropertyTools || !draft.customProperties.isEmpty || !touchedNoteFields.isEmpty else { return [] }
         var items = store.items.filter { $0.id != draft.id }; items.append(draft)
-        return DatabaseSchema.fields(for: selectedList, items: items, knownFields: store.lists.flatMap(\.databaseFields))
+        let fields = DatabaseSchema.fields(for: selectedList, items: items, knownFields: store.lists.flatMap(\.databaseFields))
+        if showsPropertyTools { return fields }
+        return fields.filter { field in
+            touchedNoteFields.contains(field.id) || DatabaseSchema.property(field, in: draft)?.value.isEmpty == false
+        }
     }
 
     @ViewBuilder
@@ -1642,7 +1649,24 @@ struct ItemDocumentView: View {
         }
     }
 
-    private var organizationMenu: some View {
+    private var documentItemActions: ItemActionsMenu {
+        ItemActionsMenu(actions: ItemActions(item: draft, store: store,
+            onOpen: openNavigator, onDelete: { showingDeleteConfirm = true },
+            onError: { itemActionError = $0 }, onSchedule: openDetails,
+            undoManager: itemUndoManager, onCut: {
+                applyNow()
+                Task {
+                    do {
+                        try await ItemClipboard.shared.cut(draft, store: store, undoManager: itemUndoManager)
+                        dismiss()
+                    } catch { itemActionError = error.localizedDescription }
+                }
+            }, onToggle: toggleDone,
+            onFlag: { draft.flagged.toggle(); applyNow() },
+            onPriority: { draft.priority = $0; applyNow() }, isDocumentOpen: true))
+    }
+
+    private func organizationMenu(_ actions: ItemActionsMenu) -> some View {
         Menu {
             Menu("Type", systemImage: "square.stack") {
                 ForEach(Item.ItemType.compactMenuOrder, id: \.self) { type in
@@ -1650,6 +1674,7 @@ struct ItemDocumentView: View {
                         .accessibilityIdentifier("document.type.\(type.rawValue)")
                 }
             }.accessibilityIdentifier("document.type")
+            actions.priority
             if onBeginMove != nil {
                 Button("Move", systemImage: "arrow.up.and.down.and.arrow.left.and.right") {
                     applyNow(); beginMoveFromDetails(currentDraftItem)

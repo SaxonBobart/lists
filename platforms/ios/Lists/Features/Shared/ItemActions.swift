@@ -127,21 +127,38 @@ struct ItemActionsMenu: View {
     let actions: ItemActions
     var columnMoves: [ItemActions.Action] = []
     var body: some View {
-        ControlGroup { ForEach(actions.primary) { action in actionButton(action) } }
+        primary
         if !columnMoves.isEmpty {
             Menu("Move to Column", systemImage: "rectangle.split.3x1") {
                 ForEach(columnMoves) { action in actionButton(action) }
             }
             .accessibilityIdentifier("item.menu.column")
         }
+        secondary
+        priority
+        Divider()
+        clipboard
+    }
+
+    var primary: some View {
+        ControlGroup { ForEach(actions.primary) { action in actionButton(action) } }
+    }
+
+    var secondary: some View {
         ForEach(actions.secondary) { action in actionButton(action) }
+    }
+
+    var priority: some View {
         Menu("Priority", systemImage: "exclamationmark") {
             ForEach(actions.priorities) { action in actionButton(action) }
         }
         .accessibilityIdentifier("item.menu.priority")
-        Divider()
+    }
+
+    var clipboard: some View {
         ForEach(actions.editing) { action in actionButton(action) }
     }
+
     private func actionButton(_ action: ItemActions.Action) -> some View {
         Button(role: action.destructive ? .destructive : nil, action: action.run) {
             if action.symbol.isEmpty { Text(action.title) }

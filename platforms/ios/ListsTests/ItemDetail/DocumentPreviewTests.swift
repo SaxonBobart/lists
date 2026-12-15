@@ -149,6 +149,7 @@ import Testing
         let shortlist = try #require(cards.values.first { $0.header != nil })
         #expect(shortlist.header?.count == 4)
         #expect(shortlist.rows.first?.title == "2020 i30")
-        #expect(shortlist.rows.first?.subtitle?.contains("54000") == true)
+        let expected = 54_000.formatted()
+        #expect(shortlist.rows.first?.subtitle == "Odometer (km) · " + expected)
     }
 }

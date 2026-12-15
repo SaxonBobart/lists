@@ -33,6 +33,9 @@ extension QuickCaptureDraft {
 /// Only the properties supplied by a saved view occupy space during capture.
 struct QuickCaptureViewDefaults: View {
     @Binding var values: [DatabaseInlineEntry.Property]
+    let endEditing: () -> Void
+    @State private var expandedDate: UUID?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Section {
@@ -41,11 +44,35 @@ struct QuickCaptureViewDefaults: View {
                 let id = "quickcapture.property." + field.key
                 switch field.kind {
                 case .date:
-                    DatePicker(field.name, selection: Binding(
-                        get: { ISO8601.date(from: property.raw) ?? .now },
-                        set: { property.raw = ISO8601.string(from: Calendar.current.startOfDay(for: $0)) }
-                    ), displayedComponents: .date)
+                    let date = ISO8601.date(from: property.raw) ?? .now
+                    let expanded = expandedDate == field.id
+                    Button {
+                        endEditing()
+                        withAnimation(reduceMotion ? nil : .smooth(duration: 0.2)) {
+                            expandedDate = expanded ? nil : field.id
+                        }
+                    } label: {
+                        LabeledContent(field.name) {
+                            Text(date, format: .dateTime.day().month().year())
+                                .foregroundStyle(expanded ? Color.accentColor : Color.primary)
+                                .padding(.horizontal, 10).padding(.vertical, 6)
+                                .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 9))
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(field.name)
+                    .accessibilityValue(date.formatted(date: .long, time: .omitted))
                     .accessibilityIdentifier(id)
+                    if expanded {
+                        DatePicker(field.name, selection: Binding(
+                            get: { ISO8601.date(from: property.raw) ?? .now },
+                            set: { property.raw = ISO8601.string(from: Calendar.current.startOfDay(for: $0)) }
+                        ), displayedComponents: .date)
+                        .datePickerStyle(.graphical)
+                        .labelsHidden()
+                        .accessibilityIdentifier(id + ".picker")
+                    }
                 case .select:
                     Picker(field.name, selection: $property.raw) {
                         Text("None").tag("")

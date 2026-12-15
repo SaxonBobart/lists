@@ -152,7 +152,7 @@ struct MarkdownImportReview: View {
         guard !property.value.isEmpty else { return "Empty" }
         guard let type = property.fieldType.flatMap(DatabaseField.Kind.init(rawValue:)) else { return property.value }
         let field = DatabaseField(name: property.name, kind: type, options: property.fieldOptions ?? [])
-        return DatabaseSchema.display(property.value, field: field)
+        return field.displayValue(property.value)
     }
 
     private func save() {

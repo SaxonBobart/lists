@@ -99,7 +99,7 @@ struct DocumentPreview: Equatable {
                     let custom = (view?.columns ?? []).compactMap { key -> String? in
                         guard let field = fields.first(where: { $0.key == key }) else { return nil }
                         let raw = DatabaseSchema.raw(key, item: item, list: list, fields: fields)
-                        return raw.isEmpty ? nil : "\(field.name) · \(DatabaseSchema.display(raw, field: field))"
+                        return raw.isEmpty ? nil : "\(field.name) · \(field.displayValue(raw))"
                     }
                     return Row(item, subtitle: custom.first ?? ScheduleSummary(item, now: now)?.date)
                 }

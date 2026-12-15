@@ -83,6 +83,15 @@ enum DatabaseNumberText {
     }
 }
 
+extension DatabaseField {
+    /// The app's read-only surfaces share the same localised display.
+    /// Editors, filtering, exports and links continue to use raw values.
+    func displayValue(_ raw: String, locale: Locale = .current) -> String {
+        if kind == .number, let number = DatabaseNumberText.grouped(raw, locale: locale) { return number }
+        return DatabaseSchema.display(raw, field: self)
+    }
+}
+
 /// Shared by document rows and table cells. Simple values edit in place.
 struct DatabasePropertyValue: View {
     let field: DatabaseField
@@ -185,7 +194,7 @@ struct DatabasePropertyValue: View {
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
             }
             .buttonStyle(.plain).accessibilityLabel(field.name)
-            .accessibilityValue(DatabaseSchema.display(draft.raw, field: field))
+            .accessibilityValue(field.displayValue(draft.raw))
             .accessibilityIdentifier(identifier)
             .popover(isPresented: $showingPicker) {
                 DatabaseValueEditor(field: field, raw: draft.raw, draft: draft, onSave: onSave, onSaveDefinition: onSaveDefinition)
@@ -214,7 +223,7 @@ struct DatabaseValueLabel: View {
                     }
                 }
             }
-        } else { Text(raw.isEmpty ? "Empty" : DatabaseSchema.display(raw, field: field)).font(.subheadline).foregroundStyle(.secondary) }
+        } else { Text(raw.isEmpty ? "Empty" : field.displayValue(raw)).font(.subheadline).foregroundStyle(.secondary) }
     }
 }
 

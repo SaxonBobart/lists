@@ -207,7 +207,7 @@ struct QuickCaptureSheet: View {
             )
 
             if !draft.viewProperties.isEmpty {
-                QuickCaptureViewDefaults(values: $draft.viewProperties)
+                QuickCaptureViewDefaults(values: $draft.viewProperties, endEditing: endEditing)
             }
 
             if draft.selectedType == .event || showsDetails || showsSchedule {
