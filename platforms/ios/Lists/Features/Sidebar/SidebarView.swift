@@ -45,6 +45,7 @@ struct SidebarView: View {
     @State private var newSubListParent: ItemList?
     @State private var showingSettings = false
     @State private var choosingMarkdownFile = false
+    @State private var choosingMarkdownFolder = false
     @State private var editingList: ItemList?
     @State private var movingList: ItemList?
     @State private var captureTarget: CaptureTarget?
@@ -150,6 +151,7 @@ struct SidebarView: View {
             switch request {
             case .newList: showingNewList = true
             case .importMarkdown: choosingMarkdownFile = true
+            case .openMarkdownFolder: choosingMarkdownFolder = true
             case .settings: showingSettings = true
             case .find:
                 splitVisibility = .all
@@ -362,9 +364,14 @@ struct SidebarView: View {
                                 }
                             }
                         }
-                        Button("Import Markdown", systemImage: "square.and.arrow.down") { choosingMarkdownFile = true }
-                            .disabled(moveSession.isActive)
-                            .accessibilityIdentifier("sidebar.import.markdown")
+                        Menu("Markdown", systemImage: "doc.plaintext") {
+                            Button("Open Folder…", systemImage: "folder") { choosingMarkdownFolder = true }
+                                .accessibilityIdentifier("sidebar.markdown.folder")
+                            Button("Import Markdown…", systemImage: "square.and.arrow.down") { choosingMarkdownFile = true }
+                                .accessibilityIdentifier("sidebar.import.markdown")
+                        }
+                        .disabled(moveSession.isActive)
+                        .accessibilityIdentifier("sidebar.markdown")
                         Button("Connect Calendar", systemImage: "calendar.badge.plus") { showingCalendarConnections = true }
                             .disabled(moveSession.isActive)
                             .accessibilityIdentifier("sidebar.calendarconnection")
@@ -421,6 +428,7 @@ struct SidebarView: View {
             EditListsSheet(store: store, autoListPrefs: autoListPrefs)
         }
         .modifier(MarkdownFileImporter(selecting: $choosingMarkdownFile, store: store) { detailItem = $0 })
+        .modifier(MarkdownFolderPicker(selecting: $choosingMarkdownFolder, store: store) { detailItem = $0 })
         .sheet(item: $captureTarget) { target in
             QuickCaptureSheet(
                 store: store,

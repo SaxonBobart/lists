@@ -71,12 +71,17 @@ Indexes and caches can be rebuilt. Use Export Library for a ZIP copy.
 
 To edit elsewhere, open a document and choose **More → Export Markdown**.
 Include details to keep its metadata and revision. After editing, use
-**Home → More → Import Markdown** to compare changes. If the original
+**Home → More → Markdown → Import Markdown** to compare changes. If the original
 is unchanged and the edits are supported, you can update it or add a copy.
 Updates keep a recovery copy in Recently Deleted. You can also import an
 ordinary Markdown file as a standalone note.
 
-The working files remain inside the app sandbox.
+To work directly in a folder, choose **Home → More → Markdown → Open Folder**.
+Open or create a Markdown file, edit its source and choose Save. If another
+editor changed the file, compare both versions before deciding which to keep.
+**Import into Lists** is a separate action.
+
+The Lists library remains inside the app sandbox.
 Display preferences and incoming-calendar connection mappings stay device-local.
 
 ## Build and test

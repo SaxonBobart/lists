@@ -412,7 +412,17 @@ document with details. The latter includes the ordinary YAML header and a
 revision comment. Links remain links. Use Settings → Export Library for a
 complete snapshot with attachments.
 
-Home → More → Import Markdown previews one UTF-8 file up to 4 MiB. Plain
+Home → More → Markdown → Open Folder shows the chosen folder, its
+subfolders and Markdown files. Each folder loads when opened. Files open
+as literal UTF-8 source up to 4 MiB. Save updates only that file. Existing
+comments and unknown YAML remain ordinary text. A changed file opens a
+comparison. You can keep editing, load the other version or save a copy.
+Back returns to the containing folder and offers to save or discard edits.
+Escape on Mac also protects unsaved changes. Restore Previous Text is
+available while the file stays open. Closing the folder ends access.
+
+Home → More → Markdown → Import Markdown previews one UTF-8 file up to 4 MiB.
+Import into Lists from a saved file uses the same review. Plain
 text becomes a note named for its file. Unrecognised or incomplete headers
 stay in the note. A copy has a fresh identity and keeps text, tags, dates
 and values. It starts independently of any parent, completion, series,

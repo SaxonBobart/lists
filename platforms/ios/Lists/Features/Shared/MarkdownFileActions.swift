@@ -104,11 +104,7 @@ struct MarkdownFileImporter: ViewModifier {
             defer { reading = false }
             do {
                 let file = try await PortableMarkdown.readFile(at: url)
-                let match = file.originalID.flatMap(store.item)
-                let list = store.lists.first { $0.id == match?.listId && $0.deletedAt == nil }
-                let fields = list.map { store.databaseFields(in: $0) } ?? []
-                let comparison = try await PortableMarkdown.compareInBackground(file, to: match, fields: fields)
-                review = .init(file: file, match: comparison)
+                review = try await MarkdownImportReview.Request.prepare(file, in: store)
             } catch { self.error = error.localizedDescription }
         }
     }
@@ -117,5 +113,15 @@ struct MarkdownFileImporter: ViewModifier {
         defer { imported = nil }
         guard let imported, let item = store.item(imported), item.deletedAt == nil else { return }
         onOpen(item)
+    }
+}
+
+extension MarkdownImportReview.Request {
+    @MainActor static func prepare(_ file: PortableMarkdown.File, in store: ItemStore) async throws -> Self {
+        let match = file.originalID.flatMap(store.item)
+        let list = store.lists.first { $0.id == match?.listId && $0.deletedAt == nil }
+        let fields = list.map { store.databaseFields(in: $0) } ?? []
+        let comparison = try await PortableMarkdown.compareInBackground(file, to: match, fields: fields)
+        return Self(file: file, match: comparison)
     }
 }

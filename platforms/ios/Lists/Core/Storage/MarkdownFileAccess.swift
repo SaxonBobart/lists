@@ -14,22 +14,27 @@ extension PortableMarkdown {
         var data: Result<Data, Error>?
         NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &error) { file in
             data = Result {
-                let info = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
-                guard info.isRegularFile == true, info.isSymbolicLink != true else { throw Failure.unreadable }
-                guard (info.fileSize ?? 0) <= byteLimit else { throw Failure.tooLarge }
-                let handle = try FileHandle(forReadingFrom: file)
-                defer { try? handle.close() }
-                var bytes = Data()
-                while let chunk = try handle.read(upToCount: min(65_536, byteLimit + 1 - bytes.count)), !chunk.isEmpty {
-                    bytes.append(chunk)
-                    guard bytes.count <= byteLimit else { throw Failure.tooLarge }
-                }
-                return bytes
+                try regularFileBytes(at: file)
             }
         }
         guard error == nil, let data else { throw Failure.unreadable }
         try Task.checkCancellation()
         return try read(data.get(), named: url.lastPathComponent)
+    }
+
+    /// Call within the coordinated accessor, including for the final save check.
+    static func regularFileBytes(at file: URL) throws -> Data {
+        let info = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+        guard info.isRegularFile == true, info.isSymbolicLink != true else { throw Failure.unreadable }
+        guard (info.fileSize ?? 0) <= byteLimit else { throw Failure.tooLarge }
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+        var bytes = Data()
+        while let chunk = try handle.read(upToCount: min(65_536, byteLimit + 1 - bytes.count)), !chunk.isEmpty {
+            bytes.append(chunk)
+            guard bytes.count <= byteLimit else { throw Failure.tooLarge }
+        }
+        return bytes
     }
 
     @concurrent static func compareInBackground(_ file: File, to local: Item?,

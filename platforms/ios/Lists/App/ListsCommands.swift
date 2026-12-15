@@ -58,6 +58,10 @@ struct ListsCommands: Commands {
                 .accessibilityIdentifier("command.library.settings")
         }
         CommandGroup(after: .importExport) {
+            Button("Open Markdown Folder…") { library?.selection = .openMarkdownFolder }
+                .keyboardShortcut("o", modifiers: [.shift, .command])
+                .disabled(!canUseLibrary)
+                .accessibilityIdentifier("command.markdown.folder")
             Button("Import Markdown…") { library?.selection = .importMarkdown }
                 .keyboardShortcut("o")
                 .disabled(!canUseLibrary)
@@ -127,7 +131,7 @@ struct ListsCommands: Commands {
 @Observable
 final class MacMenuRequest {
     enum Selection: Equatable {
-        case newList, importMarkdown, settings, find
+        case newList, importMarkdown, openMarkdownFolder, settings, find
         case show(SmartList)
     }
 

@@ -3,7 +3,7 @@ import Testing
 @testable import Lists
 
 @MainActor @Suite(.serialized)
-struct DatabaseRenderTests {
+struct DatabaseRenderTests: HostedViewTests {
     private func fixture(hooks: ItemStore.MaintenanceTestHooks = .init()) async throws -> (ItemStore, ItemList, Item, URL) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("DatabaseRender-" + UUID().uuidString)
         let files = FileStore(root: root); try await files.ensureRoot()
@@ -677,7 +677,12 @@ struct DatabaseRenderTests {
         #expect(!compact.pinsTitle && compact.titleWidth == 260)
     }
 
-    private func render<V: View>(_ view: V, name: String, width: CGFloat = 393, size: DynamicTypeSize = .large, scheme: ColorScheme = .dark, inspect: (@MainActor (UIHostingController<AnyView>) async throws -> Void)? = nil) async throws {
+}
+
+@MainActor protocol HostedViewTests {}
+
+extension HostedViewTests {
+    func render<V: View>(_ view: V, name: String, width: CGFloat = 393, size: DynamicTypeSize = .large, scheme: ColorScheme = .dark, inspect: (@MainActor (UIHostingController<AnyView>) async throws -> Void)? = nil) async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let previous = scene.windows.first(where: \.isKeyWindow)
         let window = UIWindow(windowScene: scene)

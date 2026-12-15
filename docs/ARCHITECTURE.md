@@ -87,6 +87,15 @@ the live item and field types before and after writing a recovery copy,
 then uses the normal ordered edit and link repair path. The revision detects
 stale snapshots. An update also requires explicit user action.
 
+`MarkdownFolder` uses a session-scoped directory selection. Each operation
+validates the path, scopes access and coordinates one read or write. Save
+compares the original bytes immediately before replacing the file. New
+files use an exclusive create. `MarkdownSource` keeps the encoding marker
+and line endings separate from TextKit's text. The external source editor
+never resolves library attachments or renders embedded content. The picker
+retains the session through sheet dismissal. A dirty or saving document stays
+in that session until it can be closed safely.
+
 `AttachmentStore` confines paths to the library, imports original bytes and
 quarantines recoverable orphan files. Document attachments live under
 `Attachments/`. Collection files live in a list's `.files/` directory, with
