@@ -100,10 +100,19 @@ enum NotesOverview {
             let line = raw.trimmingCharacters(in: .whitespaces)
             if line.isEmpty || (index == 0 && item.type == .note && line == item.title) { continue }
             result.append(line)
-            if result.count >= lines || line.count >= 120 { break }
+            if result.count >= lines || fillsPreview(line, compact: false) { break }
         }
         let text = result.joined(separator: "\n")
         return text.count > 144 ? String(text.prefix(143)) + "…" : text
+    }
+
+    /// Once a complete sentence can stand alone, avoid appending a
+    /// separator or a second paragraph that will usually be truncated.
+    private static func fillsPreview(_ line: String, compact: Bool) -> Bool {
+        let length = line.count
+        if length >= 120 { return true }
+        guard length >= (compact ? 36 : 56), let last = line.last else { return false }
+        return ".!?…。！？".contains(last)
     }
 
     /// Search can match a later paragraph, a table row, a tag or a property.
@@ -156,7 +165,7 @@ enum NotesOverview {
                 }
             }
             parts.append(line)
-            if line.count >= 120 || parts.count == 3 { break }
+            if parts.count == 3 || fillsPreview(line, compact: true) { break }
         }
         return String(parts.joined(separator: " · ").prefix(160))
     }

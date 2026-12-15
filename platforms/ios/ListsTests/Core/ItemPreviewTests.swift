@@ -42,6 +42,23 @@ struct ItemPreviewTests {
         #expect(item.plainTextBody.contains("| Mazda 3 |"))
     }
 
+    @Test func completeSentencesStandAloneWithoutDroppingShortListRowsOrSearchResults() {
+        let introduction = "Allow for delivery charges in the quote."
+        let second = "Ask the driver"
+        var note = Item(type: .note, title: "Estimate",
+                        body: "## Estimate\n\(introduction)\n\n- \(second)", listId: "inbox")
+        #expect(NotesOverview.preview(note, compact: true) == introduction)
+        #expect(NotesOverview.preview(note) == introduction + "\n" + second)
+        let longer = "Allow for delivery charges in the quote before sending it for review."
+        note.body = longer + "\n\n" + second
+        #expect(NotesOverview.preview(note) == longer)
+        #expect(NotesOverview.preview(note, compact: true) == longer)
+        #expect(NotesOverview.matchedExcerpt(in: note, plainText: note.plainTextBody,
+                                             query: "driver", list: nil) == second)
+        note.body = "- Call.\n- Pay.\n- Collect."
+        #expect(NotesOverview.preview(note, compact: true) == "Call. · Pay. · Collect.")
+    }
+
     @Test func excerptsRespectCodeLiteralPipesAndPortableMedia() {
         let body = """
         ![Door](../../Attachments/photo.png)
