@@ -3506,7 +3506,8 @@ public final class ItemStore {
     /// - descendants follow the moved item's list/section so stored data matches
     ///   the visible tree.
     @discardableResult
-    public func applyMoveSync(itemId: UUID, toListId listId: String, parentId: UUID?, sectionOverride: String?? = nil, schedule: Date? = nil, allDay: Bool? = nil) -> Bool {
+    public func applyMoveSync(itemId: UUID, toListId listId: String, parentId: UUID?, sectionOverride: String?? = nil, schedule: Date? = nil,
+                              allDay: Bool? = nil, dateProperty: DatabaseField? = nil) -> Bool {
         var affectedItemIds: Set<UUID> = [itemId]
         if let parentId { affectedItemIds.insert(parentId) }
         guard !conflictsWithItemDeletion(affectedItemIds) else { return false }
@@ -3519,7 +3520,8 @@ public final class ItemStore {
             _ = self?.applyMoveSync(
                 itemId: itemId,
                 toListId: listId,
-                parentId: parentId, sectionOverride: sectionOverride, schedule: schedule, allDay: allDay
+                parentId: parentId, sectionOverride: sectionOverride, schedule: schedule, allDay: allDay,
+                dateProperty: dateProperty
             )
         }) else { return true }
         defer { leaveMutationScope() }
@@ -3554,7 +3556,11 @@ public final class ItemStore {
         moving.parentId = parentId
         moving.section = targetSection
 
-        if let schedule {
+        if let dateProperty {
+            guard let schedule, let destination = lists.first(where: { $0.id == listId }),
+                  let field = databaseFields(in: destination).first(where: { $0.id == dateProperty.id && $0.kind == .date }),
+                  DatabaseSchema.set(ISO8601.string(from: schedule), field: field, in: &moving) else { return false }
+        } else if let schedule {
             let duration = moving.end.flatMap { end in moving.due.map { end.timeIntervalSince($0) } }
             moving.due = schedule
             if let allDay { moving.dueAllDay = allDay }

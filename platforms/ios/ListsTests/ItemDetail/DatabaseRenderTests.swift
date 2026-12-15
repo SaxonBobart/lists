@@ -22,6 +22,27 @@ struct DatabaseRenderTests {
         #expect(DatabaseSchema.set(status.options[1].id.uuidString, field: status, in: &note)); try await store.add(note)
         return (store, list, note, root)
     }
+    @Test func captureFromSavedViewsShowsOnlySuggestedValues() async throws {
+        let (store, list, _, root) = try await fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let status = list.databaseFields[0]
+        let date = DatabaseField(name: "Registration", kind: .date)
+        var updated = list
+        updated.databaseFields.append(date)
+        try await store.updateList(updated)
+        var view = DatabaseView()
+        view.newItemType = "note"
+        view.filters = [.init(field: status.key, operation: "equals", value: "Doing")]
+        try await render(QuickCaptureSheet(store: store, defaultListId: list.id, initialView: view),
+                         name: "capture-filtered", scheme: .light)
+        view.layout = "calendar"
+        view.calendarDate = date.key
+        let day = try #require(ISO8601.date(from: "2026-04-16T10:00:00.000Z"))
+        try await render(QuickCaptureSheet(store: store, defaultListId: list.id,
+            initialSchedule: CalendarCaptureSchedule(start: day, isAllDay: false), initialView: view),
+            name: "capture-property-day", scheme: .dark)
+    }
+
     @Test func savedViewSettingsWorkInLightDarkAndLargeText() async throws {
         let (store, list, _, root) = try await fixture()
         defer { try? FileManager.default.removeItem(at: root) }

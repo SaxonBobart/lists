@@ -37,6 +37,16 @@ struct CalendarEntry: Identifiable, Equatable, Sendable {
     var reminderEnabled: Bool = false
     var alarmEnabled: Bool = false
 
+    /// A property calendar projects a different day onto the original
+    /// document. Only ordinary calendar occurrences carry a schedule to copy.
+    func clipboardItem(from source: Item, dateProperty: DatabaseField?) -> Item {
+        guard dateProperty == nil else { return source }
+        var copy = source
+        copy.due = start
+        copy.end = source.type == .event ? end : nil
+        return copy
+    }
+
     var isProjected: Bool {
         id.source == .projected
     }

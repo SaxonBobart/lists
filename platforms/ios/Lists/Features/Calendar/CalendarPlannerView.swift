@@ -94,7 +94,8 @@ struct CalendarPlannerView: View {
     /// Set when entries are dated by something other than the item's own
     /// schedule (a saved view's date property): moves go here instead of
     /// rewriting the item's due date.
-    var onRescheduleItem: ((UUID, Date) -> Void)? = nil
+    var dateProperty: DatabaseField? = nil
+    var captureView: DatabaseView? = nil
 
     @State private var anchor = Date.now
     @State private var selectedDate = Date.now
@@ -212,8 +213,9 @@ struct CalendarPlannerView: View {
                 store: store,
                 defaultListId: request.listId,
                 defaultSection: request.section,
-                defaultNewItemType: request.type,
+                defaultNewItemType: dateProperty == nil ? request.type : defaultNewItemType,
                 initialSchedule: request.schedule,
+                initialView: captureView,
                 onOpenCreatedItem: { detailItem = $0 }
             )
         }
@@ -299,7 +301,9 @@ struct CalendarPlannerView: View {
     }
 
     private var overdueEntries: [CalendarEntry] {
-        let candidates = Dictionary((items + overdueItems).map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest }).values.filter {
+        // A property date cannot independently make a document overdue.
+        let originals = dateProperty == nil ? items : items.compactMap { store.item($0.id) }
+        let candidates = Dictionary((originals + overdueItems).map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest }).values.filter {
             preferences.includes($0.type) && (!appliesGlobalListVisibility || !preferences.hiddenListIds.contains($0.listId))
         }
         let overdue = ScheduledSmartListSections.split(Array(candidates), showCompleted: false,
@@ -493,7 +497,8 @@ struct CalendarPlannerView: View {
 
     private func commitCalendarMove(on date: Date, preserveTime: Bool, allDay: Bool? = nil) {
         guard let listId = moveDestinationList else { return }
-        moveSession?.commit(toList: listId, date: date, preserveTime: preserveTime, allDay: allDay, store: store, calendar: calendar)
+        moveSession?.commit(toList: listId, date: date, preserveTime: preserveTime, allDay: allDay,
+                            store: store, calendar: calendar, dateProperty: dateProperty)
     }
 
     private var viewKindBinding: Binding<CalendarViewKind> {
@@ -619,7 +624,14 @@ struct CalendarPlannerView: View {
 
     private func reschedule(_ entry: CalendarEntry, start: Date, end: Date) {
         guard entry.isEditableOccurrence, let item = store.item(entry.itemId) else { return }
-        if let onRescheduleItem { onRescheduleItem(item.id, start); return }
+        if let dateProperty {
+            let day = ISO8601.string(from: calendar.startOfDay(for: start))
+            Task {
+                do { try await store.updateDatabaseValue(day, field: dateProperty, itemID: item.id) }
+                catch { mutationError = error.localizedDescription }
+            }
+            return
+        }
         if item.recurrence != nil {
             pendingRecurringChange = PendingRecurringChange(
                 entry: entry,
@@ -796,9 +808,8 @@ struct CalendarPlannerView: View {
     }
 
     private func copy(_ entry: CalendarEntry) {
-        guard var item = store.item(entry.itemId) else { return }
-        item.due = entry.start
-        item.end = item.type == .event ? entry.end : nil
+        guard let source = store.item(entry.itemId) else { return }
+        let item = entry.clipboardItem(from: source, dateProperty: dateProperty)
         Task {
             do { try await ItemClipboard.shared.copy(item, store: store) }
             catch { mutationError = error.localizedDescription }
@@ -846,9 +857,8 @@ struct CalendarPlannerView: View {
     }
 
     private func duplicate(_ entry: CalendarEntry) {
-        guard var item = store.item(entry.itemId) else { return }
-        item.due = entry.start
-        item.end = item.type == .event ? entry.end : nil
+        guard let source = store.item(entry.itemId) else { return }
+        let item = entry.clipboardItem(from: source, dateProperty: dateProperty)
         Task {
             do {
                 let payload = try await ItemClipboard.shared.prepare(item, store: store)

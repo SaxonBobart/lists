@@ -74,7 +74,25 @@ extension DatabaseField {
     }
 }
 
+extension DatabaseView {
+    /// A single required type already determines what a new row will be.
+    /// Creating a scheduled event always takes a separate choice.
+    var requiredEntryType: Item.ItemType? {
+        guard !matchAny || filters.count == 1 else { return nil }
+        let rules = filters.filter { $0.field == "type" }
+        guard rules.count == 1, let rule = rules.first, rule.operation == "equals",
+              let type = Item.ItemType(rawValue: DatabaseSchema.normalized(rule.value)), type != .event else { return nil }
+        return type
+    }
+}
+
 enum DatabaseInlineEntry {
+    struct Property: Identifiable, Equatable, Sendable {
+        let field: DatabaseField
+        var raw: String
+        var id: UUID { field.id }
+    }
+
     struct Context: Equatable {
         let type: Item.ItemType
         let groupBy: String?
@@ -89,15 +107,14 @@ enum DatabaseInlineEntry {
     static func makeItem(title: String, defaultType: Item.ItemType, group: String,
                          view: DatabaseView, list: ItemList, fields: [DatabaseField],
                          items: [Item], now: Date = .now) -> Item {
-        var item = Item(type: defaultType == .note ? .note : .task, title: title, listId: list.id)
+        let type = view.requiredEntryType ?? view.newItemType.flatMap(Item.ItemType.init(rawValue:)) ?? defaultType
+        var item = Item(type: type, title: title, listId: list.id)
         if !view.matchAny || view.filters.count == 1 {
             let rules = Dictionary(grouping: view.filters, by: \.field)
             for rule in view.filters where rule.operation == "equals" && rule.field != view.groupBy
                 && rules[rule.field]?.count == 1 && !rule.value.isEmpty {
                 let value = DatabaseSchema.normalized(rule.value)
                 switch rule.field {
-                case "type":
-                    if let type = Item.ItemType(rawValue: value), type != .event { item.type = type }
                 case "section":
                     let matches = list.sections.filter { DatabaseSchema.normalized($0.name) == value }
                     if matches.count == 1 { item.section = matches[0].id.uuidString }
@@ -117,7 +134,7 @@ enum DatabaseInlineEntry {
         if let key = view.groupBy, !group.isEmpty {
             switch key {
             case "section": item.section = group
-            case "type": if let type = Item.ItemType(rawValue: group) { ItemTypeTransition.apply(type, to: &item) }
+            case "type": if let type = Item.ItemType(rawValue: group) { item.type = type }
             case "priority": if let priority = Item.Priority(rawValue: group) { item.priority = priority }
             case "flag": item.flagged = group == "true"
             case "done" where group == "true":
@@ -130,6 +147,7 @@ enum DatabaseInlineEntry {
                 }
             }
         }
+        EventDefaults.normalize(&item, now: now)
         let section = item.section
         let last = items.lazy.filter {
             $0.listId == list.id && $0.section == section && $0.parentId == nil && $0.deletedAt == nil

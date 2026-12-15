@@ -68,6 +68,7 @@ struct CalendarAgendaEntryRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier(resolvedIdentifier)
         }
         .padding(.vertical, 8)
         .contextMenu {
@@ -78,7 +79,6 @@ struct CalendarAgendaEntryRow: View {
                 }
             }
         }
-        .accessibilityIdentifier(resolvedIdentifier)
     }
 
     private var timeLabel: String {

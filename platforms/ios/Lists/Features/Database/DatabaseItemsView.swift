@@ -49,6 +49,7 @@ private struct DatabaseItemsContent: View {
     @ScaledMetric(relativeTo: .caption) private var errorHeight = 100.0
     @State private var collapsed = Set<UUID>()
     @State private var lingering: [UUID: UUID] = [:]
+    @State private var tableFocus = DatabaseTableFocus()
     @State private var columnFocus: DatabaseColumnFocus?
     @State private var typing: (id: UUID, field: DatabaseField, initial: String)?
     @State private var entryDrafts = DatabaseEntryDrafts()
@@ -98,7 +99,7 @@ private struct DatabaseItemsContent: View {
                    !displayed.contains(where: { $0.id == id }) {
                     Button {
                         outsideViewID = nil
-                        onOpen(item)
+                        openDocument(item)
                     } label: {
                         Label("Added outside this view · Open", systemImage: "arrow.up.forward.square")
                             .font(.subheadline).lineLimit(2).frame(minHeight: 44, alignment: .leading)
@@ -111,7 +112,7 @@ private struct DatabaseItemsContent: View {
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                Button(action: onAdd) {
+                Button { finishCellEdit(); onAdd() } label: {
                     Label("Add with Details", systemImage: "square.and.pencil")
                         .labelStyle(.iconOnly).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
@@ -142,7 +143,7 @@ private struct DatabaseItemsContent: View {
                 return .init(id: row.id.uuidString, title: nil, row: row, minimumHeight: hasError ? rowHeight + errorHeight : nil,
                              childrenExpanded: parents.contains(row.id) ? !collapsed.contains(row.id) : nil)
             }
-            let context = DatabaseInlineEntry.Context(type: newItemType, groupBy: view.groupBy, filters: view.filters,
+            let context = DatabaseInlineEntry.Context(type: view.newItemType.flatMap(Item.ItemType.init(rawValue:)) ?? newItemType, groupBy: view.groupBy, filters: view.filters,
                                                       matchAny: view.matchAny, showCompleted: showCompleted)
             lines.append(.init(id: "add." + group.id, title: nil, row: nil, addGroup: group.id, entryContext: context))
             return lines
@@ -155,7 +156,7 @@ private struct DatabaseItemsContent: View {
             let metrics = DatabaseTableMetrics(viewport: geometry.size.width, preferredTitle: titleWidth,
                                                preferredValues: widths, accessibility: dynamicTypeSize.isAccessibilitySize,
                                                hierarchical: !parents.isEmpty)
-            BoundedDatabaseTable(lines: tableLines(groups), keys: columns, fields: fields, metrics: metrics, reveal: columnFocus,
+            BoundedDatabaseTable(lines: tableLines(groups), keys: columns, fields: fields, metrics: metrics, reveal: columnFocus, focus: tableFocus,
                                  rowHeight: rowHeight, headerHeight: headerHeight,
                                  dynamicTypeSize: dynamicTypeSize, colorScheme: colorScheme) { part in
                 HStack(spacing: 0) {
@@ -190,8 +191,8 @@ private struct DatabaseItemsContent: View {
                     .overlay(alignment: .trailing) { if part == .title && metrics.pinsTitle { columnSeparator } }
                     .overlay(alignment: .bottom) { Divider() }
                     .contentShape(.contextMenuPreview, Rectangle())
-                    .modifier(ItemActionsModifier(item: row.item, store: store, onOpen: { onOpen(row.item) },
-                        onMove: { onMove(row.item) }, onToggle: { toggleCompletion(row) }))
+                    .modifier(ItemActionsModifier(item: row.item, store: store, onOpen: { openDocument(row.item) },
+                        onMove: { finishCellEdit(); onMove(row.item) }, onToggle: { toggleCompletion(row) }))
                 } else if let group = line.addGroup {
                     DatabaseInlineAddRow(groupID: group, draft: entryDrafts.draft(field: view.groupBy, group: group)) { title in
                         try await addInline(title, group: group)
@@ -324,8 +325,8 @@ private struct DatabaseItemsContent: View {
         // Swiping anywhere on the board pages between columns. Keep the
         // ordinary row menu available without installing its swipe actions.
         let card = itemRow(row)
-            .modifier(ItemActionsModifier(item: row.item, store: store, onOpen: { onOpen(row.item) },
-                onMove: { onMove(row.item) }, onToggle: { toggleCompletion(row) }, columnMoves: moves))
+            .modifier(ItemActionsModifier(item: row.item, store: store, onOpen: { openDocument(row.item) },
+                onMove: { finishCellEdit(); onMove(row.item) }, onToggle: { toggleCompletion(row) }, columnMoves: moves))
         if canMove {
             card.draggable(id)
                 .accessibilityActions {
@@ -350,10 +351,20 @@ private struct DatabaseItemsContent: View {
             onToggleCollapse: { toggleChildren(row.id) },
             leadingPadding: board ? 10 : 0, trailingPadding: board ? 12 : 0,
             verticalPadding: board ? 12 : 5,
-            onShowDetail: onOpen, onMoveItem: { onMove(row.item) },
+            onShowDetail: onOpen, onMoveItem: { finishCellEdit(); onMove(row.item) },
             enablesSwipeActions: !board, enablesHierarchySwipeActions: false)
             .opacity(row.isContext ? 0.65 : 1)
             .accessibilityIdentifier("database.item.\(row.id.uuidString.lowercased())")
+    }
+
+    private func finishCellEdit() {
+        tableFocus.finish()
+        typing = nil
+    }
+
+    private func openDocument(_ item: Item) {
+        finishCellEdit()
+        onOpen(store.item(item.id) ?? item)
     }
 
     private func toggleChildren(_ id: UUID) {
@@ -377,9 +388,9 @@ private struct DatabaseItemsContent: View {
     @ViewBuilder private func cell(_ row: DatabaseQuery.Row, key: String) -> some View {
         if key == "title" {
             HStack(spacing: 8) {
-                ItemRowLeadingControl(item: row.item, onToggle: { toggleCompletion(row) }, onShowDetail: { onOpen(row.item) },
-                    onEditEventTime: { editing = Cell(itemID: row.id, key: "date") })
-                Button { onOpen(row.item) } label: {
+                ItemRowLeadingControl(item: row.item, onToggle: { toggleCompletion(row) }, onShowDetail: { openDocument(row.item) },
+                    onEditEventTime: { finishCellEdit(); editing = Cell(itemID: row.id, key: "date") })
+                Button { openDocument(row.item) } label: {
                     Text(row.item.title.isEmpty ? "Untitled" : row.item.title).lineLimit(2).fixedSize(horizontal: false, vertical: true).foregroundStyle(.primary)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }.buttonStyle(.plain).accessibilityIdentifier("database.open.\(row.id.uuidString.lowercased())")
@@ -431,7 +442,7 @@ private struct DatabaseItemsContent: View {
                 .accessibilityLabel(key == "flag" ? "Flag" : "Completion")
                 .accessibilityIdentifier("database.cell." + row.id.uuidString.lowercased() + "." + key)
         } else {
-            Button { editing = Cell(itemID: row.id, key: key) } label: {
+            Button { finishCellEdit(); editing = Cell(itemID: row.id, key: key) } label: {
                 Text(display(key, item: row.item)).lineLimit(2)
                     .foregroundStyle(key == "date" && row.item.isOverdue() ? Color.red : Color.secondary)
                     .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

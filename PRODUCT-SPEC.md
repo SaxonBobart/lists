@@ -273,6 +273,11 @@ unknown YAML survive binding and renaming. Cross-list moves carry type/options
 so a destination can reconstruct fields without changing values.
 
 Named views retain visible columns, All/Any filters, ordered sorts and grouping.
+New Items lets each view start with a note, task or event, or follow Settings.
+A single required note or task filter supplies the type. Choosing a date on
+the ordinary schedule calendar retains the selected slot and capture type.
+The full capture sheet shows editable values suggested by the view. Pasting
+keeps existing categories and properties unless explicitly changed.
 The editor summarizes these settings and shows how many items match. In
 Properties people order or hide fields. Title stays first. Saved List and
 Columns rows show the chosen values beneath the title in that order, omitting
@@ -314,10 +319,12 @@ uses the first select/status field if present. Empty columns remain available
 for adding and moving items. Subitems follow their root. Each saved column ends with the same
 inline New Item line, which sets that column's value. Drag a card or hold it
 and choose Move to Column to change that value. Swipe across cards to scroll
-the board. A saved Calendar view can place items by a date property
-instead of the item date ("Place items by"): items appear all-day on the day it
-holds, items without a value are left off, and moving one on the calendar
-changes only that property. Group changes do not manufacture list sections. Regular section-based Columns retains its existing
+the board. A saved Calendar view can place items by a date property.
+Items with a value appear all day on that date, once, without simulated
+reminders or repeats. Adding, pasting or moving onto a day sets that property.
+The actual schedule stays separate. Copying uses the original document.
+A missing date field offers Edit View. Group changes do not manufacture
+list sections. Regular section-based Columns retains its existing
 interaction model. Deleting a view never deletes items or values. Formula,
 relation, rollup and remote collaboration features are not included.
 

@@ -38,17 +38,22 @@ struct QuickCaptureSheet: View {
         defaultSection: String? = nil,
         defaultNewItemType: Item.ItemType = .task,
         initialSchedule: CalendarCaptureSchedule? = nil,
+        initialView: DatabaseView? = nil,
         pasteOnOpen: Bool = false,
         onOpenCreatedItem: @escaping (Item) -> Void = { _ in }
     ) {
         self.store = store
-        self.initialSchedule = initialSchedule
         self.pasteOnOpen = pasteOnOpen
         self.onOpenCreatedItem = onOpenCreatedItem
-        let initial = QuickCaptureDraft.newItem(
-            type: defaultNewItemType, listID: defaultListId,
-            section: defaultSection, schedule: initialSchedule
-        )
+        let initial: QuickCaptureDraft
+        if let initialView, let list = store.lists.first(where: { $0.id == defaultListId }) {
+            initial = .forView(initialView, list: list, fields: store.databaseFields(in: list),
+                defaultType: defaultNewItemType, section: defaultSection, schedule: initialSchedule)
+        } else {
+            initial = .newItem(type: defaultNewItemType, listID: defaultListId,
+                section: defaultSection, schedule: initialSchedule)
+        }
+        self.initialSchedule = initial.hasDate ? initialSchedule : nil
         _draft = State(initialValue: initial)
         _initialDraft = State(initialValue: initial)
     }
@@ -201,6 +206,10 @@ struct QuickCaptureSheet: View {
                 onFormat: { session in withFormAnimation { formatSession = session } }
             )
 
+            if !draft.viewProperties.isEmpty {
+                QuickCaptureViewDefaults(values: $draft.viewProperties)
+            }
+
             if draft.selectedType == .event || showsDetails || showsSchedule {
                 ItemScheduleFields(store: store, draft: $draft, expandedPicker: $expandedPicker,
                                    showsDetails: showsDetails, idPrefix: "quickcapture", endEditing: endEditing)
@@ -339,7 +348,7 @@ struct QuickCaptureSheet: View {
                 listId: draft.listId, section: draft.section, schedule: initialSchedule
             ))
             guard let item = copies.first else { return }
-            var next = QuickCaptureDraft.pasted(item)
+            var next = QuickCaptureDraft.pasted(item, placement: initialDraft)
             if let source = originals.first, source.listId != item.listId {
                 next.listId = source.listId
                 next.move(to: item.listId, items: store.items, lists: store.lists, fileNames: store.documentFileNamesById)
@@ -369,7 +378,8 @@ struct QuickCaptureSheet: View {
                 try await editingSession.attachments.importReferenced(in: item, store: store)
                 if let clipboardPayload {
                     savedItem = try await ItemClipboard.shared.paste(clipboardPayload,
-                        into: .init(listId: item.listId, section: item.section), store: store, editedRoot: item)
+                        into: .init(listId: item.listId, section: item.section), store: store, editedRoot: item,
+                        propertyEdits: draft.viewProperties)
                 } else { try await store.add(item) }
                 pendingDismiss = true
                 isSaving = false

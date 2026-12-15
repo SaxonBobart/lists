@@ -37,6 +37,37 @@ import UIKit
         #expect(saved.frontmatterExtensions["custom_source"]?.trimmingCharacters(in: .whitespacesAndNewlines) == "manual")
     }
 
+    @Test func pastingOntoAPropertyDayPreservesScheduleAndExistingValues() async throws {
+        let store = try await store()
+        let transfer = ItemClipboard()
+        let when = Date(timeIntervalSince1970: 1_800_000_000)
+        let date = DatabaseField(name: "Registration", kind: .date)
+        let status = DatabaseField(name: "Status", kind: .select, options: [.init(name: "New"), .init(name: "Called")])
+        var source = Item(type: .event, title: "Service", listId: ItemList.inboxId,
+                          due: when, end: when.addingTimeInterval(3600))
+        source.customProperties = [.init(name: "Mileage", value: "12500")]
+        #expect(DatabaseSchema.set(status.options[1].id.uuidString, field: status, in: &source))
+        #expect(DatabaseSchema.set(ISO8601.string(from: when), field: date, in: &source))
+        let payload = try await transfer.prepare(source, store: store)
+        let chosenDay = ISO8601.string(from: Calendar.current.startOfDay(for: when.addingTimeInterval(86400)))
+        let placement = QuickCaptureDraft(viewProperties: [
+            .init(field: date, raw: chosenDay), .init(field: status, raw: status.options[0].id.uuidString)
+        ])
+        var draft = try QuickCaptureDraft.pasted(payload.items()[0], placement: placement)
+        #expect(draft.viewProperties.last?.raw == status.options[1].id.uuidString)
+        let pasted = try await transfer.paste(payload, into: .init(listId: source.listId), store: store,
+                                               editedRoot: draft.makeItem(), propertyEdits: draft.viewProperties)
+        #expect(pasted.due == source.due && pasted.end == source.end)
+        #expect(pasted.customProperties.first == source.customProperties.first)
+        #expect(DatabaseSchema.property(status, in: pasted) == DatabaseSchema.property(status, in: source))
+        #expect(DatabaseSchema.property(date, in: pasted)?.value == chosenDay)
+        draft.viewProperties[1].raw = ""
+        let cleared = try await transfer.paste(payload, into: .init(listId: source.listId), store: store,
+                                                editedRoot: draft.makeItem(), propertyEdits: draft.viewProperties)
+        #expect(DatabaseSchema.property(status, in: cleared) == nil)
+        #expect(DatabaseSchema.property(date, in: cleared)?.value == chosenDay)
+    }
+
     @Test func copiesKeepRepeatAndMetadataButRemapHierarchy() throws {
         let start = Date(timeIntervalSince1970: 1_800_000_000)
         let root = Item(type: .event, title: "Meeting", body: "**Notes**", listId: "inbox", tags: ["work"],

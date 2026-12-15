@@ -3,6 +3,65 @@ import Testing
 @testable import Lists
 
 struct QuickCaptureDraftTests {
+    @Test func propertyCalendarPutsTheChosenDayOnlyInItsNamedField() throws {
+        let date = try #require(ISO8601.date(from: "2026-03-08T11:30:00.000Z"))
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
+        let expiry = DatabaseField(name: "Registration", kind: .date)
+        let status = DatabaseField(name: "Status", kind: .select, options: [.init(name: "Shortlist")])
+        var saved = DatabaseView()
+        saved.layout = "calendar"
+        saved.calendarDate = expiry.key
+        saved.filters = [.init(field: status.key, operation: "equals", value: "Shortlist")]
+        saved.newItemType = "note"
+        let schedule = CalendarCaptureSchedule(start: date, isAllDay: false)
+        let draft = QuickCaptureDraft.forView(saved, list: .makeInbox(), fields: [expiry, status],
+            defaultType: .task, section: nil, schedule: schedule, now: date, calendar: calendar)
+        #expect(draft.selectedType == .note)
+        #expect(!draft.hasDate && !draft.hasTime && !draft.hasReminder && !draft.hasAlarm)
+        #expect(!draft.hasChanges(from: draft))
+        var edited = draft
+        let statusIndex = try #require(edited.viewProperties.firstIndex { $0.field.id == status.id })
+        edited.viewProperties[statusIndex].raw = ""
+        #expect(edited.hasChanges(from: draft))
+        #expect(DatabaseSchema.property(status, in: edited.makeItem()) == nil)
+        let item = draft.makeItem()
+        #expect(item.due == nil && item.end == nil && item.reminder == nil && item.triggers == nil)
+        #expect(DatabaseSchema.property(status, in: item)?.value == status.options[0].id.uuidString)
+        #expect(DatabaseQuery.matches(item, view: saved, list: .makeInbox(), fields: [expiry, status]))
+        let projected = DatabaseQuery.calendarProjection([item], dateField: expiry, calendar: calendar)
+        #expect(projected.first?.due == calendar.startOfDay(for: date))
+        #expect(projected.first?.id == item.id)
+        edited.selectType(.task)
+        edited.remind(at: date)
+        #expect(edited.makeItem().due == date)
+        #expect(DatabaseSchema.property(expiry, in: edited.makeItem())?.value == DatabaseSchema.property(expiry, in: item)?.value)
+    }
+
+    @Test func normalCalendarRetainsItsScheduleAndTableHonoursExplicitEntryType() throws {
+        let date = try #require(ISO8601.date(from: "2026-05-20T09:00:00.000Z"))
+        let schedule = CalendarCaptureSchedule(start: date, isAllDay: false)
+        var view = DatabaseView()
+        view.layout = "calendar"
+        view.newItemType = "note"
+        let scheduled = QuickCaptureDraft.forView(view, list: .makeInbox(), fields: [], defaultType: .event,
+            section: nil, schedule: schedule)
+        #expect(scheduled.viewProperties.isEmpty && scheduled.selectedType == .event)
+        #expect(scheduled.makeItem().due == date)
+        view.layout = "table"
+        func row() -> Item {
+            DatabaseInlineEntry.makeItem(title: "Typed", defaultType: .task, group: "", view: view,
+                list: .makeInbox(), fields: [], items: [], now: date)
+        }
+        #expect(row().type == .note)
+        view.newItemType = "event"
+        #expect(row().type == .event && row().due == EventDefaults.defaultStart(now: date))
+        view.newItemType = "future_kind"
+        #expect(row().type == .task)
+        view.filters = [.init(field: "type", operation: "equals", value: "note")]
+        #expect(row().type == .note)
+    }
+
     @Test func legacyUrgentTriggerDecodesAsAlarm() throws {
         let json = #"{"urgent":{"enabled":true}}"#.data(using: .utf8)!
 

@@ -437,6 +437,46 @@ struct ItemMoveSessionTests {
         #expect(store.item(child.id)?.section == nil)
     }
 
+    @Test func propertyCalendarMovesKeepTheOriginalScheduleAndLocalParent() async throws {
+        let store = try await seededStore()
+        let day = Calendar.current.startOfDay(for: .now)
+        let start = day.addingTimeInterval(9 * 3600)
+        let field = DatabaseField(name: "Renewal", kind: .date)
+        let parent = Item(type: .note, title: "Project", listId: "A")
+        let child = Item(type: .event, title: "Contract", listId: "A", parentId: parent.id, due: start,
+                         end: start.addingTimeInterval(5400), reminder: Reminder(enabled: true))
+        try await store.add(parent)
+        try await store.add(child)
+        try await store.saveDatabaseFields([field], in: "A")
+        let session = ItemMoveSession()
+        session.begin(item: child)
+        let chosen = start.addingTimeInterval(210000)
+        session.commit(toList: "A", date: chosen, preserveTime: true, store: store, dateProperty: field)
+        #expect(!session.isActive)
+        try await store.flushPendingWrites()
+        let updated = try #require(store.item(child.id))
+        #expect(updated.parentId == child.parentId)
+        #expect(updated.due == child.due && updated.end == child.end)
+        #expect(updated.reminder == child.reminder && !updated.dueAllDay)
+        #expect(DatabaseSchema.property(field, in: updated)?.value == ISO8601.string(from: Calendar.current.startOfDay(for: chosen)))
+
+        session.begin(item: updated)
+        let missing = DatabaseField(name: "Missing", kind: .date)
+        session.commit(toList: "B", date: day, preserveTime: true, store: store, dateProperty: missing)
+        #expect(session.isActive && session.failure != nil)
+        #expect(store.item(child.id) == updated)
+        session.dismissFailure()
+        let expiry = DatabaseField(name: "Expires", kind: .date)
+        try await store.saveDatabaseFields([expiry], in: "B")
+        session.commit(toList: "B", date: day, preserveTime: true, store: store, dateProperty: expiry)
+        #expect(!session.isActive)
+        try await store.flushPendingWrites()
+        let moved = try #require(store.item(child.id))
+        #expect(moved.parentId == nil && moved.listId == "B")
+        #expect(moved.due == child.due && moved.end == child.end && moved.reminder == child.reminder)
+        #expect(DatabaseSchema.property(expiry, in: moved)?.value == ISO8601.string(from: day))
+    }
+
     @Test func calendarDestinationKeepsTimeAndEventDuration() async throws {
         let store = try await seededStore()
         let day = Calendar.current.startOfDay(for: .now)

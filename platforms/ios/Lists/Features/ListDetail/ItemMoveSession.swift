@@ -92,9 +92,20 @@ final class ItemMoveSession {
         if store.applyMoveSync(itemId: moving.id, toListId: listId, parentId: nil, sectionOverride: .some(section)) { cancel() }
     }
 
-    func commit(toList listId: String, date: Date, preserveTime: Bool, allDay: Bool? = nil, store: ItemStore, calendar: Calendar = .current) {
+    func commit(toList listId: String, date: Date, preserveTime: Bool, allDay: Bool? = nil,
+                store: ItemStore, calendar: Calendar = .current, dateProperty: DatabaseField? = nil) {
         if movingFileID != nil { failure = "Choose a list or a document destination for this file."; return }
         guard let moving = movingItem(in: store) else { cancel(); return }
+        if let dateProperty {
+            let parent = moving.listId == listId ? moving.parentId : nil
+            if store.applyMoveSync(itemId: moving.id, toListId: listId, parentId: parent,
+                                   schedule: calendar.startOfDay(for: date), dateProperty: dateProperty) {
+                cancel()
+            } else {
+                failure = "This date property is no longer available."
+            }
+            return
+        }
         var start = date
         if preserveTime, let due = moving.due {
             let time = calendar.dateComponents([.hour, .minute, .second], from: due)

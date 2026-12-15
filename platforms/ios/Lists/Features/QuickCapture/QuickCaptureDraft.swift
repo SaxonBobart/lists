@@ -5,6 +5,7 @@ struct QuickCaptureDraft: Equatable {
     var title: String = ""
     var tags: [String] = []
     var notes: String = ""
+    var viewProperties: [DatabaseInlineEntry.Property] = []
 
     var hasDate: Bool = false
     var due: Date = ReminderPreferences.defaultTime()
@@ -55,7 +56,7 @@ struct QuickCaptureDraft: Equatable {
         )
     }
 
-    static func pasted(_ item: Item) -> Self {
+    static func pasted(_ item: Item, placement: Self? = nil) -> Self {
         let start = item.due ?? ReminderPreferences.defaultTime()
         let parts = item.recurrence.map { RRuleParts.splitUntil(from: $0.rrule) }
         let until = parts?.until.flatMap { ScheduleFormatting.parseUntil($0) }
@@ -65,8 +66,22 @@ struct QuickCaptureDraft: Equatable {
         let early = item.reminder?.early.map { early in
             EarlyReminderPreset.allCases.first { $0.value == early } ?? .custom
         } ?? .none
+        // A date selected in the property calendar is a placement, just
+        // like pasting into a time slot. Keep any existing categories and
+        // leave unrecognised property values entirely untouched.
+        var properties: [DatabaseInlineEntry.Property] = []
+        if let placement, placement.listId == item.listId, !item.hasCustomPropertyStorageConflict {
+            properties = placement.viewProperties.compactMap { suggestion in
+                let field = suggestion.field
+                guard field.kind != .date, let existing = DatabaseSchema.property(field, in: item) else {
+                    return suggestion
+                }
+                guard DatabaseSchema.decode(existing.value, field: field) != nil else { return nil }
+                return .init(field: field, raw: existing.value)
+            }
+        }
         return Self(
-            selectedType: item.type, title: item.title, tags: item.tags, notes: item.body,
+            selectedType: item.type, title: item.title, tags: item.tags, notes: item.body, viewProperties: properties,
             hasDate: item.due != nil, due: start, hasTime: item.due != nil && !item.dueAllDay,
             hasReminder: item.reminder?.enabled == true,
             hasAlarm: item.triggers?.alarm?.enabled == true, dueTimeZone: item.dueTimeZone,
@@ -324,6 +339,9 @@ struct QuickCaptureDraft: Equatable {
             triggers: resolved.triggers
         )
 
+        for value in viewProperties {
+            _ = DatabaseSchema.set(value.raw, field: value.field, in: &item)
+        }
         item.body = notes
         if selectedType == .event {
             item.end = endDate

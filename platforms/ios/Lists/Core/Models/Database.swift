@@ -69,6 +69,8 @@ public struct DatabaseView: Codable, Equatable, Hashable, Identifiable, Sendable
     /// Calendar layout only: the key of a custom date property whose values
     /// place items on the calendar. `nil` uses each item's own date.
     public var calendarDate: String? = nil
+    /// Optional preference for this view. Keep unknown values portable.
+    public var newItemType: String? = nil
 }
 
 enum DatabaseValue: Equatable {
@@ -205,6 +207,9 @@ enum DatabaseQuery {
             copy.dueTimeZone = nil
             copy.end = nil
             copy.recurrence = nil
+            copy.recurrenceOccurrences = []
+            copy.reminder = nil
+            copy.triggers = nil
             return copy
         }
     }

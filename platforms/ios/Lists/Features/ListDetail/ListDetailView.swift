@@ -165,6 +165,16 @@ struct ListDetailView: View {
                     // Each tab starts at its own top instead of inheriting
                     // the previous view's scroll position.
                     .id(selectedDatabaseView?.id)
+                } else if effectiveViewMode == .calendar, let saved = selectedDatabaseView,
+                          saved.calendarDate != nil, calendarDateField == nil {
+                    ContentUnavailableView {
+                        Label("Date Property Unavailable", systemImage: "calendar.badge.exclamationmark")
+                    } description: {
+                        Text("Choose another date property for this view.")
+                    } actions: {
+                        Button("Edit View") { editingSavedView = saved }
+                            .accessibilityIdentifier("database.calendar.edit")
+                    }
                 } else if effectiveViewMode == .calendar {
                     VStack(spacing: 0) {
                         CalendarPlannerView(
@@ -183,14 +193,8 @@ struct ListDetailView: View {
                             defaultNewItemType: effectiveDefaultNewItemType,
                             moveSession: moveSession,
                             documentLinkSession: documentLinkSession,
-                            onRescheduleItem: calendarDateField.map { field in
-                                { id, date in
-                                    Task {
-                                        do { try await store.updateDatabaseValue(ISO8601.string(from: date), field: field, itemID: id) }
-                                        catch { rowMutationError = error.localizedDescription }
-                                    }
-                                }
-                            }
+                            dateProperty: calendarDateField,
+                            captureView: selectedDatabaseView
                         )
                     }
                 } else {
@@ -392,6 +396,7 @@ struct ListDetailView: View {
                 defaultListId: target.listId,
                 defaultSection: target.section,
                 defaultNewItemType: effectiveDefaultNewItemType,
+                initialView: selectedDatabaseView,
                 onOpenCreatedItem: { detailItem = $0 }
             )
         }

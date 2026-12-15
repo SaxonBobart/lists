@@ -49,6 +49,23 @@ struct DatabaseViewEditor: View {
                         guard layout == "columns", view.groupBy == nil else { return }
                         view.groupBy = fields.first { $0.kind == .select }?.key ?? (list.sections.isEmpty ? "type" : "section")
                     }
+                    if !calendar || view.calendarDate != nil {
+                        if let type = view.requiredEntryType {
+                            LabeledContent("New Items", value: type.documentDisplayName)
+                                .accessibilityHint("Set by the Type filter")
+                        } else {
+                            Picker("New Items", selection: $view.newItemType) {
+                                Text("Use Settings").tag(String?.none)
+                                ForEach(Item.ItemType.allCases, id: \.self) { type in
+                                    Label(type.documentDisplayName, systemImage: type.documentGlyph).tag(Optional(type.rawValue))
+                                }
+                                if let raw = view.newItemType, Item.ItemType(rawValue: raw) == nil {
+                                    Text(raw).tag(Optional(raw))
+                                }
+                            }
+                            .accessibilityIdentifier("database.view.new.type")
+                        }
+                    }
                 }
                 Section {
                     if calendar {

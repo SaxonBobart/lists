@@ -270,6 +270,8 @@ struct DatabaseTests {
         let due = try #require(calendar.date(from: DateComponents(year: 2026, month: 10, day: 28, hour: 14)))
         var placed = Item(type: .event, title: "Placed", listId: "l")
         placed.due = due; placed.dueAllDay = false; placed.end = due.addingTimeInterval(3600)
+        placed.reminder = Reminder(enabled: true)
+        placed.triggers = Triggers(alarm: TriggerToggle(enabled: true))
         #expect(DatabaseSchema.set(ISO8601.string(from: shootDay), field: shoot, in: &placed))
         let unplaced = Item(type: .task, title: "No shoot", listId: "l")
 
@@ -280,15 +282,22 @@ struct DatabaseTests {
         #expect(copy.due == calendar.startOfDay(for: shootDay))
         #expect(copy.dueAllDay == true && copy.end == nil && copy.recurrence == nil)
         #expect(placed.due == due && placed.end != nil)
+        #expect(copy.reminder == nil && copy.triggers == nil && copy.recurrenceOccurrences.isEmpty)
+        let entry = try #require(CalendarProjection.currentEntry(for: copy, calendar: calendar))
+        #expect(!entry.alarmEnabled && !entry.reminderEnabled)
+        #expect(entry.clipboardItem(from: placed, dateProperty: shoot) == placed)
+        #expect(entry.clipboardItem(from: placed, dateProperty: nil).due == copy.due)
         #expect(DatabaseQuery.calendarProjection([placed], dateField: DatabaseField(name: "Notes"), calendar: calendar).isEmpty)
 
         var view = DatabaseView(); view.layout = "calendar"; view.calendarDate = shoot.key
+        view.newItemType = "note"
         let decoded = try YAMLDecoder().decode(DatabaseView.self, from: YAMLEncoder().encode(view))
-        #expect(decoded.calendarDate == shoot.key)
+        #expect(decoded.calendarDate == shoot.key && decoded.newItemType == "note")
         // Views saved before this setting existed still load.
         var legacy = try YAMLEncoder().encode(DatabaseView())
         legacy = legacy.split(separator: "\n").filter { !$0.hasPrefix("calendarDate") }.joined(separator: "\n")
-        #expect(try YAMLDecoder().decode(DatabaseView.self, from: legacy).calendarDate == nil)
+        let old = try YAMLDecoder().decode(DatabaseView.self, from: legacy)
+        #expect(old.calendarDate == nil && old.newItemType == nil)
     }
     @Test func tableFollowsListOrderUnlessTheViewSorts() {
         let list = ItemList.makeInbox()

@@ -164,7 +164,8 @@ struct ItemClipboardPayload: Codable, Sendable {
 
     @discardableResult
     func paste(_ payload: ItemClipboardPayload? = nil, into destination: ItemPasteDestination,
-               store: ItemStore, editedRoot: Item? = nil) async throws -> Item {
+               store: ItemStore, editedRoot: Item? = nil,
+               propertyEdits: [DatabaseInlineEntry.Property] = []) async throws -> Item {
         guard !busy else { throw Failure.busy }
         busy = true
         defer { busy = false }
@@ -179,6 +180,12 @@ struct ItemClipboardPayload: Codable, Sendable {
             editedRoot.customProperties = root.customProperties
             editedRoot.frontmatterExtensions = root.frontmatterExtensions
             editedRoot.hasCustomPropertyStorageConflict = root.hasCustomPropertyStorageConflict
+            for edit in propertyEdits {
+                if DatabaseSchema.property(edit.field, in: root)?.value == edit.raw { continue }
+                guard DatabaseSchema.set(edit.raw, field: edit.field, in: &editedRoot) else {
+                    throw Failure.invalidContents
+                }
+            }
             if let recurrence = root.recurrence, recurrence.rrule == editedRoot.recurrence?.rrule {
                 editedRoot.recurrence?.excludedDates = recurrence.excludedDates
             }

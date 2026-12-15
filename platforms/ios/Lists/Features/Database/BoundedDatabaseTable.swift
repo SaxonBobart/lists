@@ -81,12 +81,20 @@ struct DatabaseColumnFocus: Equatable {
     let key: String
 }
 
+/// Limit dismissal to the table being left. Presenting a document while
+/// the field is first responder can otherwise restore its keyboard on Back.
+@MainActor final class DatabaseTableFocus {
+    weak var collection: UICollectionView?
+    func finish() { collection?.endEditing(true) }
+}
+
 struct BoundedDatabaseTable<Header: View, RowContent: View>: UIViewControllerRepresentable {
     let lines: [DatabaseTableLine]
     let keys: [String]
     let fields: [DatabaseField]
     let metrics: DatabaseTableMetrics
     let reveal: DatabaseColumnFocus?
+    let focus: DatabaseTableFocus
     let rowHeight: CGFloat
     let headerHeight: CGFloat
     let dynamicTypeSize: DynamicTypeSize
@@ -105,6 +113,7 @@ struct BoundedDatabaseTable<Header: View, RowContent: View>: UIViewControllerRep
         collection.keyboardDismissMode = .interactive
         collection.contentInsetAdjustmentBehavior = .never
         collection.accessibilityIdentifier = "database.table.scroll"
+        focus.collection = collection
         context.coordinator.attach(collection)
         return controller
     }
