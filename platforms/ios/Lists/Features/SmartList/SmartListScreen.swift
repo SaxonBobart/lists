@@ -509,7 +509,7 @@ struct SmartListScreen: View {
 }
 
 
-/// Today respects its chosen view. A direct Calendar opening previews the
+/// Today always shows its list. A direct Calendar opening previews the
 /// dated projection and leaves the Scheduled pin's preference untouched.
 struct LibraryPageView: View {
     let page: LibraryPage
@@ -523,8 +523,7 @@ struct LibraryPageView: View {
         switch page {
         case .today:
             TodayView(store: store, defaultNewItemType: defaultNewItemType,
-                      calendarPreferences: calendarPreferences, moveSession: moveSession,
-                      documentLinkSession: documentLinkSession)
+                      moveSession: moveSession, documentLinkSession: documentLinkSession)
         case .calendar:
             SmartListScreen(store: store, smartList: .scheduled, defaultNewItemType: defaultNewItemType,
                             calendarPreferences: calendarPreferences, moveSession: moveSession,

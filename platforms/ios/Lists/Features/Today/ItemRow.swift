@@ -49,6 +49,7 @@ struct ItemRow: View {
     var showMetadata: Bool = true
     var noteSort: ListViewPreferences.SortMode? = nil
     var noteQuery = ""
+    var todayListName: String?
     /// A saved list or board can choose the values underneath a title.
     /// Ordinary rows continue to show the system metadata and body preview.
     struct PropertyLine: Identifiable {
@@ -379,7 +380,7 @@ struct ItemRow: View {
                                 .accessibilityElement(children: .combine)
                             }
                         } else {
-                            ItemMetaLine(item: item, isOverdue: isOverdue)
+                            ItemMetaLine(item: item, isOverdue: isOverdue, todayListName: todayListName)
                         }
                         if propertyLines?.isEmpty != false && !bodyPreview.isEmpty {
                             highlightedText(bodyPreview)

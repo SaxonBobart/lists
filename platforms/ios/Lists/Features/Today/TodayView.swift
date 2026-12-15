@@ -3,7 +3,6 @@ import SwiftUI
 struct TodayView: View {
     let store: ItemStore
     let defaultNewItemType: Item.ItemType
-    let calendarPreferences: CalendarPreferences
     let moveSession: ItemMoveSession
     let documentLinkSession: DocumentLinkSession
 
@@ -20,75 +19,63 @@ struct TodayView: View {
     private let smartList: SmartList = .today
     private var prefsKey: String { "smart:\(smartList.rawValue)" }
     private var tint: Color { ListsTokens.smartColor(smartList) }
-    private var bottomContentInset: CGFloat {
-        isDestinationModeActive ? 0 : 96
-    }
+    @Environment(\.scenePhase) private var phase
+    @State private var date = Date.now
 
     var body: some View {
-        calendarScopedContent.modifier(CalendarMenuScope())
-    }
-
-    private var calendarScopedContent: some View {
-        ZStack(alignment: .bottomTrailing) {
-                Color(.systemBackground).ignoresSafeArea()
-
-                if effectiveViewMode == .calendar {
-                    CalendarPlannerView(
-                        store: store,
-                        items: calendarItems,
-                        preferences: calendarPreferences,
-                        surfaceKey: prefsKey,
-                        tint: tint,
-                        defaultListId: captureListID,
-                        defaultSection: nil,
-                        defaultNewItemType: defaultNewItemType,
-                        moveSession: moveSession,
-                        documentLinkSession: documentLinkSession
-                    )
-                } else if snapshotGroups.isEmpty {
-                    TodayEmptyView()
-                } else {
-                    SmartListCollectionView(
-                        store: store,
-                        moveSession: moveSession,
-                        documentLinkSession: documentLinkSession,
-                        prefs: prefs,
-                        groups: snapshotGroups,
-                        onToggleItem: { toggleAndLinger($0) },
-                        onSoftDeleteItem: { id in
-                            Task {
-                                do {
-                                    try await store.softDelete(id)
-                                } catch {
-                                    rowMutationError = error.localizedDescription
-                                }
+        let groups = snapshotGroups
+        ZStack {
+            Color(.systemBackground).ignoresSafeArea()
+            if groups.isEmpty {
+                TodayEmptyView()
+            } else {
+                SmartListCollectionView(
+                    store: store,
+                    moveSession: moveSession,
+                    documentLinkSession: documentLinkSession,
+                    prefs: prefs,
+                    groups: groups,
+                    showsTodaySource: true,
+                    onToggleItem: { toggleAndLinger($0) },
+                    onSoftDeleteItem: { id in
+                        Task {
+                            do {
+                                try await store.softDelete(id)
+                            } catch {
+                                rowMutationError = error.localizedDescription
                             }
-                        },
-                        onMutationFailure: { rowMutationError = $0 },
-                        onShowItemDetail: openOrLink,
-                        bottomContentInset: bottomContentInset
-                    )
-                    // Full-bleed so rows scroll under the glass nav bar; the
-                    // controller is auto-tracked for large-title collapse.
-                    .ignoresSafeArea()
-                }
-
-                if !isDestinationModeActive && effectiveViewMode != .calendar {
-                    FloatingAddButton(
-                        tint: tint,
-                        action: {
-                            if let id = captureListID {
-                                captureTarget = CaptureTarget(listId: id, section: nil)
-                            }
-                        },
-                        isInteracting: $fabIsInteracting
-                    )
-                    .opacity(captureListID == nil ? 0.4 : 1)
-                    .allowsHitTesting(captureListID != nil)
-                    .bottomControlPlacement()
-                }
+                        }
+                    },
+                    onMutationFailure: { rowMutationError = $0 },
+                    onShowItemDetail: openOrLink
+                )
+                .ignoresSafeArea(.container, edges: .top)
             }
+        }
+        .safeAreaBar(edge: .bottom, spacing: 0) {
+            if !isDestinationModeActive {
+                FloatingAddButton(
+                    tint: tint,
+                    action: {
+                        if let id = captureListID {
+                            captureTarget = CaptureTarget(listId: id, section: nil)
+                        }
+                    },
+                    isInteracting: $fabIsInteracting
+                )
+                .opacity(captureListID == nil ? 0.4 : 1)
+                .allowsHitTesting(captureListID != nil)
+                .bottomControlPlacement()
+            }
+        }
         .navigationTitle("Today")
+        .navigationSubtitle(Text(date.formatted(.dateTime.weekday(.wide).day().month(.wide))))
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            date = .now
+        }
+        .onChange(of: phase) { _, phase in
+            if phase == .active { date = .now }
+        }
         .navigationBarTitleDisplayMode(.large)
         .navigationBarTitleColor(tint)
         .tint(tint)
@@ -121,44 +108,27 @@ struct TodayView: View {
     // MARK: - Snapshot
 
     private var snapshotGroups: [SmartListGroup] {
+        let visible = store.items(for: smartList, showCompleted: prefs.showCompleted(for: prefsKey),
+                                  lingering: lingeringIds)
+            .sortedBy(prefs.sort(for: prefsKey), direction: prefs.sortDirection(for: prefsKey))
+        return Self.groups(for: TodaySmartListSections.split(visible, lingering: lingeringIds),
+                           showingOverdue: prefs.showOverdue(for: prefsKey))
+    }
+
+    static func groups(for sections: TodaySmartListSections, showingOverdue: Bool) -> [SmartListGroup] {
         var groups: [SmartListGroup] = []
-        if prefs.showOverdue(for: prefsKey), !overdue.isEmpty {
+        if showingOverdue && !sections.overdue.isEmpty {
             var rows: [SmartListRow] = [.sectionTitle(id: "today.overdue", text: "Overdue", isOverdue: true)]
-            rows.append(contentsOf: overdue.map { .item(id: $0.id, indent: 0) })
+            rows.append(contentsOf: sections.overdue.map { .item(id: $0.id, indent: 0) })
             groups.append(SmartListGroup(id: "today.overdue", rows: rows))
         }
-        if !todayItems.isEmpty {
-            var rows: [SmartListRow] = [.sectionTitle(id: "today.today", text: "Today", isOverdue: false)]
-            rows.append(contentsOf: todayItems.map { .item(id: $0.id, indent: 0) })
+        if !sections.today.isEmpty {
+            var rows: [SmartListRow] = []
+            if !groups.isEmpty { rows.append(.sectionTitle(id: "today.today", text: "Today", isOverdue: false)) }
+            rows.append(contentsOf: sections.today.map { .item(id: $0.id, indent: 0) })
             groups.append(SmartListGroup(id: "today.today", rows: rows))
         }
         return groups
-    }
-
-    // MARK: - Sectioning
-
-    private var sections: TodaySmartListSections {
-        TodaySmartListSections.split(visibleItems, lingering: lingeringIds)
-    }
-
-    private var rawVisible: [Item] {
-        store.items(
-            for: smartList,
-            showCompleted: prefs.showCompleted(for: prefsKey),
-            lingering: lingeringIds
-        )
-    }
-
-    private var effectiveViewMode: ListViewPreferences.ViewMode {
-        .list
-    }
-
-    private var calendarItems: [Item] {
-        store.items.filter {
-            $0.deletedAt == nil
-
-                && smartList.matches($0, includeCompleted: true)
-        }
     }
 
     private var isDestinationModeActive: Bool {
@@ -183,26 +153,6 @@ struct TodayView: View {
         documentLinkSession.begin(source: source)
     }
 
-    /// Apply the user's sort within each section. "Manual" preserves the
-    /// store's by-due ordering (the default for Today).
-    private var visibleItems: [Item] {
-        applySort(rawVisible)
-    }
-
-    private var overdue: [Item] {
-        sections.overdue
-    }
-
-    private var todayItems: [Item] {
-        sections.today
-    }
-
-    // MARK: - Sort + menu
-
-    private func applySort(_ items: [Item]) -> [Item] {
-        items.sortedBy(prefs.sort(for: prefsKey), direction: prefs.sortDirection(for: prefsKey))
-    }
-
     @ViewBuilder
     private var todayMenu: some View {
         Menu {
@@ -216,12 +166,10 @@ struct TodayView: View {
                 )
             }
             .accessibilityIdentifier("today.menu.showCompleted")
-            if effectiveViewMode != .calendar {
-                Toggle(isOn: showOverdueBinding) {
-                    Label("Show Overdue", systemImage: "exclamationmark.triangle")
-                }
-                .accessibilityIdentifier("today.menu.showOverdue")
+            Toggle(isOn: showOverdueBinding) {
+                Label("Show Overdue", systemImage: "exclamationmark.triangle")
             }
+            .accessibilityIdentifier("today.menu.showOverdue")
         } label: {
             Label("View Options", systemImage: "ellipsis")
                 .labelStyle(.iconOnly)
@@ -233,13 +181,6 @@ struct TodayView: View {
         Binding(
             get: { prefs.showCompleted(for: prefsKey) },
             set: { prefs.setShowCompleted($0, for: prefsKey) }
-        )
-    }
-
-    private var viewModeBinding: Binding<ListViewPreferences.ViewMode> {
-        Binding(
-            get: { effectiveViewMode },
-            set: { prefs.setViewMode($0, for: prefsKey) }
         )
     }
 

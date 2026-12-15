@@ -127,4 +127,71 @@ struct SmartListEventTests {
         #expect(!store.items(for: .all).contains { $0.id == past.id })
         #expect(store.items(for: .all, showPastEvents: true).contains { $0.id == past.id })
     }
+
+    @Test @MainActor func todayOnlyNamesSectionsWhenTheyDistinguishOverdueFromToday() {
+        let today = event(startingDaysAgo: 0)
+        let overdue = event(startingDaysAgo: 1, completable: true)
+        let sections = TodaySmartListSections.split([today, overdue])
+        let single = TodayView.groups(for: sections, showingOverdue: false)
+        #expect(single.map(\.rows) == [[.item(id: today.id, indent: 0)]])
+        let groups = TodayView.groups(for: sections, showingOverdue: true)
+        #expect(groups.map(\.rows) == [
+            [.sectionTitle(id: "today.overdue", text: "Overdue", isOverdue: true), .item(id: overdue.id, indent: 0)],
+            [.sectionTitle(id: "today.today", text: "Today", isOverdue: false), .item(id: today.id, indent: 0)]
+        ])
+    }
+
+    @Test @MainActor func todayShowsTimesWithoutRepeatingTheDay() throws {
+        let today = cal.startOfDay(for: .now)
+        let time = try #require(cal.date(bySettingHour: 11, minute: 15, second: 0, of: today))
+        var task = Item(type: .task, title: "Inspect", listId: "cars", due: time)
+        task.dueAllDay = true
+        #expect(ItemFactChips.dateString(for: task, inToday: true, now: today) == nil)
+        #expect(ItemFactChips.dateString(for: task, now: today) == "Today")
+        #expect(ItemFactChips.alertTime(for: task, now: today) == nil)
+        task.reminder = Reminder(enabled: true)
+        let fire = try #require(NotificationScheduler.effectiveFireDate(for: task))
+        #expect(ItemFactChips.alertTime(for: task, now: today) == fire.formatted(date: .omitted, time: .shortened))
+        task.dueAllDay = false
+        #expect(ItemFactChips.dateString(for: task, inToday: true, now: today) == time.formatted(date: .omitted, time: .shortened))
+        #expect(ItemFactChips.alertTime(for: task, now: today) == nil)
+        task.due = cal.date(byAdding: .day, value: -1, to: today)
+        task.dueAllDay = true
+        #expect(ItemFactChips.dateString(for: task, inToday: true, now: today) == "Yesterday")
+    }
+
+    @Test @MainActor func passedAlertDoesNotImplyDeliveryOrRepeatTheDueTime() throws {
+        let due = try #require(cal.date(bySettingHour: 10, minute: 15, second: 0, of: .now))
+        var item = Item(type: .task, title: "Book", listId: "inbox", due: due,
+                        dueAllDay: false, reminder: .init(enabled: true))
+        let upcoming = ItemFactChips.todayReminder(for: item, now: due.addingTimeInterval(-1))
+        #expect(!upcoming.passed && upcoming.text == nil)
+        let passed = ItemFactChips.todayReminder(for: item, now: due)
+        #expect(passed.passed && passed.text == "Reminder passed")
+        item.reminder?.early = .init(value: 15, unit: .minute)
+        let earlier = due.addingTimeInterval(-900).formatted(date: .omitted, time: .shortened)
+        #expect(ItemFactChips.todayReminder(for: item, now: due).text == "Reminder passed · \(earlier)")
+        let later = due.addingTimeInterval(600)
+        let laterTime = later.formatted(date: .omitted, time: .shortened)
+        let snooze = Reminder.Snooze(item: item, until: later)
+        item.reminder?.snooze = snooze
+        #expect(ItemFactChips.todayReminder(for: item, now: due).text == "Snoozed until \(laterTime)")
+        #expect(ItemFactChips.todayReminder(for: item, now: later).text == "Reminder passed · \(laterTime)")
+        item.done = true
+        #expect(!ItemFactChips.todayReminder(for: item, now: later).passed)
+    }
+
+    @Test @MainActor func eventRowsDescribeTheLastIncludedDayAndKeepOvernightTimes() throws {
+        let today = cal.startOfDay(for: .now)
+        let next = try #require(cal.date(byAdding: .day, value: 1, to: today))
+        var item = Item(type: .event, title: "Inspection", listId: "cars", due: today, end: next)
+        item.dueAllDay = true
+        #expect(ItemFactChips.dateString(for: item, inToday: true, now: today) == "All day")
+        #expect(ItemFactChips.endString(for: item, now: today) == nil)
+        item.end = EventDefaults.exclusiveEnd(through: next)
+        #expect(ItemFactChips.endString(for: item, now: today) == "Tomorrow")
+        item.dueAllDay = false
+        item.end = next
+        #expect(ItemFactChips.endString(for: item, now: today) == "Tomorrow, \(next.formatted(date: .omitted, time: .shortened))")
+    }
 }

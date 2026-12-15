@@ -7,6 +7,7 @@ import SwiftUI
 struct ItemMetaLine: View {
     let item: Item
     let isOverdue: Bool
+    var todayListName: String?
 
     var body: some View {
         let hasDateMeta = ItemFactChips.hasFacts(for: item)
@@ -14,7 +15,7 @@ struct ItemMetaLine: View {
         if hasDateMeta || hasTags {
             VStack(alignment: .leading, spacing: 2) {
                 if hasDateMeta {
-                    ItemFactChips(item: item, isOverdue: isOverdue)
+                    ItemFactChips(item: item, isOverdue: isOverdue, todayListName: todayListName)
                 }
                 if hasTags {
                     Text(item.tags.map { "#\($0)" }.joined(separator: " "))

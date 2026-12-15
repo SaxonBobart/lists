@@ -55,6 +55,7 @@ struct SmartListCollectionView: UIViewControllerRepresentable {
     let groups: [SmartListGroup]
     var noteSort: ListViewPreferences.SortMode? = nil
     var noteQuery = ""
+    var showsTodaySource = false
     let onToggleItem: (Item) -> Void
     let onSoftDeleteItem: (UUID) -> Void
     let onMutationFailure: (String) -> Void
@@ -194,6 +195,7 @@ extension SmartListCollectionView {
                         showMetadata: !isLinkMode,
                         noteSort: parent.noteSort,
                         noteQuery: parent.noteQuery,
+                        todayListName: parent.showsTodaySource ? store.lists.first { $0.id == item.listId }?.name : nil,
                         inSelectMode: false,
                         isSelected: false,
                         onSelectToggle: {},

@@ -174,6 +174,13 @@ Scheduled, Flagged, Reminders, Alarms, Completed, All, and Tags can switch betwe
 but never Columns. Today and Search are list-only. A query's visual grouping is derived and must not be
 mistaken for durable list sections.
 
+Today shows the weekday and date once in the navigation bar. Name the
+Today section only when it follows Overdue. Keep the list of origin and
+any specific time on the row. Show the alert time when a bell alone would
+leave it unclear. A passed alert is labelled without implying that a
+notification was delivered. Overdue items retain their date. All-day ranges end on
+the last included day even though the stored end is exclusive.
+
 Calendar is a local projection over the same Markdown documents, not a second
 database or an external calendar account. Scheduled is the single global dated
 smart list and switches between List and Calendar; a calendar opened from a
