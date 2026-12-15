@@ -469,6 +469,15 @@ open Today (⌘1), Calendar (⌘2) or a new task (⌘N), note (⇧⌘N) or event
 Opening from a document keeps its place on Back. A request waits for a sheet
 or move to finish. A link can open a blank draft and cannot save it.
 
+### Widgets and controls
+
+The small widget shows the current month and opens Calendar. When the
+background is removed or the text needs more space, the date takes priority.
+The medium widget adds Today and blank task, note and event drafts. Lock
+Screen date widgets open Today. The three Control Center actions each open a
+blank draft after authentication. Settings → Siri & Widgets leads to the
+app's Shortcuts page. Shared displays never receive names, counts or notes.
+
 ## Shared item actions and clipboard
 
 Whole-item menus share Details, Flag/Unflag, and Delete in a native three-action

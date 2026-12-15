@@ -15,6 +15,8 @@ struct ListsApp: App {
     init() {
         let shortcuts = ShortcutLibrary(library: library)
         AppDependencyManager.shared.add(dependency: shortcuts)
+        let routes = ListsRouteHandler { [library] route in library.openings.open(route.url) }
+        AppDependencyManager.shared.add(dependency: routes)
     }
 
     var body: some Scene {

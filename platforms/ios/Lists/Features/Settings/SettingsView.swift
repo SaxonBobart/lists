@@ -137,6 +137,9 @@ struct SettingsView: View {
                 selection: $autoListPrefs.defaultCaptureListId
             )
             .accessibilityIdentifier("settings.defaultCaptureList")
+            SettingsNavigationRow(destination: SettingsDestination.shortcuts, icon: "square.stack.3d.up",
+                                  label: "Siri & Widgets")
+                .accessibilityIdentifier("settings.shortcuts")
         }
     }
 
@@ -250,6 +253,8 @@ struct SettingsView: View {
     @ViewBuilder
     private func destination(for dest: SettingsDestination) -> some View {
         switch dest {
+        case .shortcuts:
+            ShortcutsSettingsView()
         case .calendar:
             CalendarSettingsView(store: store, preferences: calendarPreferences)
         case .exportLibrary:
@@ -337,6 +342,7 @@ struct SettingsView: View {
 }
 
 enum SettingsDestination: Hashable, Sendable {
+    case shortcuts
     case calendar
     case exportLibrary
     case rebuildCache
