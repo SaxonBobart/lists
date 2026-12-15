@@ -448,6 +448,18 @@ fields. Both **Add** and **Add and Open** save one document. Replacing a changed
 with a copied item requires confirmation. Pasted edits preserve custom fields,
 unknown frontmatter, and exclusions for an unchanged recurrence rule.
 
+### Shortcuts and Siri
+
+Add Task, Add Reminder, Save Note and Add Event require authentication.
+Each uses the chosen list or the current capture default and returns a local
+link to the new document. List choices include their parent path. An explicit
+destination that disappeared fails instead of silently filing elsewhere.
+
+Add Task can set a due date without an alert. Add Reminder requires a future
+time and notification access. If delivery is quiet, summarized or unconfirmed,
+the response says so. Save Note preserves the supplied Markdown. Timed events default
+to one hour. All-day events include the chosen last day.
+
 ## Shared item actions and clipboard
 
 Whole-item menus share Details, Flag/Unflag, and Delete in a native three-action

@@ -7,7 +7,12 @@ target. Other clients and a shared cross-platform core are deferred.
 ## Runtime and storage
 
 `ListsLibrary` shares one bootstrap task and one `ItemStore` rooted at
-app-private `Documents/Lists/` between `ListsApp` and notification actions.
+app-private `Documents/Lists/` between the UI, notification actions and App Intents.
+The app registers `ShortcutLibrary` in `AppDependencyManager` during startup.
+Intent handlers use `QuickCaptureDraft` and the ordered store writer.
+The destination query resolves stable list IDs against the live hierarchy.
+Add Reminder verifies the current revision in the system queue.
+
 `LibraryOpenings` holds the latest pending destination until the foreground
 scene can present it. A presented document can follow the link in its stack.
 An alert completion carries a digest of the version that was scheduled.

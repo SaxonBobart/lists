@@ -1,3 +1,4 @@
+import AppIntents
 import OSLog
 import SwiftUI
 import UIKit
@@ -10,6 +11,11 @@ struct ListsApp: App {
     @State private var pendingWriteFlusher = PendingWriteFlusher()
     @UIApplicationDelegateAdaptor private var notificationDelegate: ListsNotificationDelegate
     private let library = ListsLibrary.shared
+
+    init() {
+        let shortcuts = ShortcutLibrary(library: library)
+        AppDependencyManager.shared.add(dependency: shortcuts)
+    }
 
     var body: some Scene {
         WindowGroup {
