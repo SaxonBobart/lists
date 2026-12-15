@@ -61,6 +61,51 @@ enum NotesOverview {
         return [SmartListGroup(id: "notes", rows: items.map { .item(id: $0.id, indent: 0) })]
     }
 
+    /// Plain row labels are also spoken by VoiceOver. Keep them close to
+    /// the visible excerpt and leave complete rows available to search.
+    static func preview(_ item: Item, compact: Bool = false, lines: Int = 2) -> String {
+        guard !item.body.isEmpty else { return "" }
+        let prefix = item.body.prefix(4096)
+        let shortened = prefix.endIndex != item.body.endIndex
+        var source = String(prefix)
+        // Avoid exposing the beginning of a long link destination.
+        if shortened, let newline = source.lastIndex(where: \.isNewline),
+           source[..<newline].contains(where: { !$0.isWhitespace }) {
+            source.removeSubrange(source.index(after: newline)...)
+        }
+        if source.contains("|") {
+            let originalLength = source.utf16.count
+            let text = NSMutableString(string: source)
+            for table in MarkdownTableParser.tables(in: source).reversed() {
+                let truncated = shortened && NSMaxRange(table.fullRange) == originalLength
+                let count = table.bodyRows.count
+                let cells = table.header.cells.map(\.text).filter { !$0.isEmpty }
+                var parts = ["Table"]
+                if !truncated && count > 0 {
+                    parts.append(count == 1 ? "1 row" : "\(count.formatted()) rows")
+                }
+                if !cells.isEmpty {
+                    parts.append(cells.prefix(3).joined(separator: ", ") + (cells.count > 3 ? "…" : ""))
+                }
+                text.replaceCharacters(in: table.fullRange, with: parts.joined(separator: " · ") + "\n")
+            }
+            source = text as String
+        }
+        var preview = item
+        preview.body = MarkdownMediaReference.listPreviewSource(in: source)
+        let stripped = preview.plainTextBody
+        if compact { return excerpt(title: item.title, plainText: stripped) }
+        var result = [String]()
+        for (index, raw) in stripped.split(whereSeparator: \.isNewline).enumerated() {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty || (index == 0 && item.type == .note && line == item.title) { continue }
+            result.append(line)
+            if result.count >= lines || line.count >= 120 { break }
+        }
+        let text = result.joined(separator: "\n")
+        return text.count > 144 ? String(text.prefix(143)) + "…" : text
+    }
+
     /// Search can match a later paragraph, a table row, a tag or a property.
     /// Keep the match near the start of the preview even in a long paragraph.
     static func matchedExcerpt(in note: Item, plainText: String, query: String, list: ItemList?) -> String? {

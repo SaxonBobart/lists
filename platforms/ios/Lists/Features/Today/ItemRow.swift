@@ -309,16 +309,15 @@ struct ItemRow: View {
     }
 
     private var rowBodyPreview: String {
-        var preview = item
-        preview.body = MarkdownMediaReference.listPreviewSource(in: item.body)
-        let text = preview.plainTextBody
-        guard noteSort != nil else { return text }
-        if !noteQuery.isEmpty,
-           let match = NotesOverview.matchedExcerpt(in: item, plainText: text, query: noteQuery,
-                                                    list: store.lists.first { $0.id == item.listId }) {
-            return match
+        if noteSort != nil && !noteQuery.isEmpty {
+            var searchable = item
+            searchable.body = MarkdownMediaReference.listPreviewSource(in: item.body)
+            if let match = NotesOverview.matchedExcerpt(in: item, plainText: searchable.plainTextBody, query: noteQuery,
+                                                        list: store.lists.first { $0.id == item.listId }) {
+                return match
+            }
         }
-        return NotesOverview.excerpt(title: item.title, plainText: text)
+        return NotesOverview.preview(item, compact: noteSort != nil)
     }
 
     private func highlightedText(_ text: String) -> Text {

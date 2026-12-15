@@ -238,8 +238,9 @@ struct RecentlyDeletedView: View {
                     .lineLimit(2)
                     .alignmentGuide(.titleCenterDeleted) { d in d[VerticalAlignment.center] }
 
-                if !item.body.isEmpty {
-                    Text(item.plainTextBody)
+                let preview = NotesOverview.preview(item, lines: 1)
+                if !preview.isEmpty {
+                    Text(preview)
                         .font(ListsTypography.subheadline)
                         .foregroundStyle(ListsTokens.Foreground.secondary)
                         .lineLimit(1)

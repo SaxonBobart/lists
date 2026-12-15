@@ -79,8 +79,9 @@ struct InlineItemEditor: View {
                     }
                 }
                 #endif
-                if !liveItem.plainTextBody.isEmpty {
-                    Text(liveItem.plainTextBody)
+                let preview = NotesOverview.preview(liveItem)
+                if !preview.isEmpty {
+                    Text(preview)
                         .font(ListsTypography.subheadline)
                         .foregroundStyle(ListsTokens.Foreground.secondary)
                         .lineLimit(2)

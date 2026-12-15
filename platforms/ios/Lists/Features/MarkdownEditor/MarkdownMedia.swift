@@ -61,6 +61,7 @@ struct MarkdownMediaReference: Identifiable, Equatable {
         return max(52, max(1, width) * ratio + 8)
     }
     static func references(in source: String) -> [Self] {
+        guard source.contains("Attachments/") else { return [] }
         let ns = source as NSString
         let codeRanges = MarkdownFenceSyntax.blocks(in: source).map(\.fullRange)
             + MarkdownSyntax.inlineSpans(in: source).filter { $0.kind == .code }.map(\.fullRange)
