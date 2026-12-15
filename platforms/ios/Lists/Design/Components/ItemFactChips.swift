@@ -155,6 +155,7 @@ struct ItemFactChips: View {
         if let rrule = item.recurrence?.rrule {
             HStack(spacing: 3) {
                 Image(systemName: "repeat")
+                    .accessibilityHidden(true)
                 Text(RepeatPreset.summary(forRRule: rrule))
                     .lineLimit(1)
                     .fixedSize()
@@ -168,6 +169,7 @@ struct ItemFactChips: View {
                 .lineLimit(1)
                 .fixedSize()
                 .foregroundStyle(priorityColor)
+                .accessibilityLabel("Priority, \(item.priority.displayName)")
         }
     }
 
@@ -207,6 +209,7 @@ struct ItemFactChips: View {
         if item.triggers?.alarm?.enabled == true {
             Image(systemName: "alarm.waves.left.and.right")
                 .foregroundStyle(ListsTokens.Semantic.danger)
+                .accessibilityLabel("Alarm")
         }
     }
 
@@ -214,6 +217,7 @@ struct ItemFactChips: View {
         if item.flagged {
             Image(systemName: "flag.fill")
                 .foregroundStyle(ListsTokens.Semantic.warning)
+                .accessibilityLabel("Flagged")
         }
     }
 
