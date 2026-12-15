@@ -86,10 +86,13 @@ struct ListDeletionTests {
         independent.deletedAt = Date.now.addingTimeInterval(-60)
         try await store.add(contained)
         try await store.add(independent)
+        #expect(RecentlyDeletedView.Category.initial(in: store) == .items)
         try await store.softDeleteList("A")
+        #expect(RecentlyDeletedView.Category.initial(in: store) == .lists)
         #expect(store.recentlyDeletedListRoots.map(\.id) == ["A"])
         #expect(store.recentlyDeletedItemRoots.map(\.id) == [independent.id])
         try await store.restoreList("A")
+        #expect(RecentlyDeletedView.Category.initial(in: store) == .items)
         #expect(store.recentlyDeletedListRoots.isEmpty)
         #expect(store.recentlyDeletedItemRoots.map(\.id) == [independent.id])
     }

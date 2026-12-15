@@ -99,6 +99,7 @@ public final class ItemStore {
 
     public private(set) var lists: [ItemList] = []
     public private(set) var standaloneFiles: [StandaloneFile] = []
+    private(set) var recentlyDeletedFiles: [StandaloneFile] = []
     public private(set) var items: [Item] = [] {
         didSet { itemsById = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new }) }
     }
@@ -212,6 +213,7 @@ public final class ItemStore {
 
     private enum RetainedSynchronousWrite {
         case itemUpdate(id: UUID, sourceListId: String?)
+        case cancelInlineDraft(Item)
         case itemReorder(listId: String, targetIndexes: [UUID: Int])
         case itemSoftDelete(
             rootId: UUID,
@@ -369,6 +371,11 @@ public final class ItemStore {
     private func leaveMutationScope() {
         precondition(activeMutationScopes > 0)
         activeMutationScopes -= 1
+        if activeMutationScopes == 0, !waitingInlineCancellations.isEmpty {
+            let waiting = waitingInlineCancellations
+            waitingInlineCancellations.removeAll()
+            for (id, initial) in waiting { _ = discardBlankInlineRow(id, initial: initial) }
+        }
         guard activeMutationScopes == 0,
               maintenanceAccessRequested,
               !maintenanceHasExclusiveAccess else { return }
@@ -1144,6 +1151,28 @@ public final class ItemStore {
                 pendingSynchronousWrites[context] = current
             }
 
+        case .cancelInlineDraft(let draft):
+            let id = draft.id
+            if item(id) == nil {
+                guard try await store.pendingRestore() == nil else { throw RestoreError.pendingRestoreMustFinish }
+                let preserved = try await store.cancelInlineDraft(draft)
+                let name = await store.documentFileName(for: id)
+                if item(id) == nil {
+                    durableItemListIds[id] = preserved?.listId
+                    documentFileNamesById[id] = name
+                    latestItemFieldIntent[id] = nil
+                    if let preserved {
+                        items.append(preserved)
+                        await scheduler.schedule(preserved)
+                    } else {
+                        await scheduler.cancel(id)
+                    }
+                }
+            }
+            if pendingSynchronousWrites[context]?.generation == generation {
+                pendingSynchronousWrites.removeValue(forKey: context)?.retryTask?.cancel()
+            }
+
         case .itemReorder(let listId, let targetIndexes):
             for (id, targetIndex) in targetIndexes.sorted(by: {
                 $0.key.uuidString < $1.key.uuidString
@@ -1872,6 +1901,7 @@ public final class ItemStore {
             uniqueKeysWithValues: items.map { ($0.id, $0.listId) }
         )
         self.standaloneFiles = try await store.loadStandaloneFiles()
+        self.recentlyDeletedFiles = (try? await store.deletedStandaloneFiles()) ?? []
         self.documentFileNamesById = await store.documentFileNames()
         self.latestItemFieldIntent.removeAll()
         self.latestListFieldIntent.removeAll()
@@ -1992,6 +2022,7 @@ public final class ItemStore {
         self.lists = loaded.lists.map(\.list)
         self.items = loaded.lists.flatMap(\.items)
         self.standaloneFiles = try await store.loadStandaloneFiles()
+        self.recentlyDeletedFiles = (try? await store.deletedStandaloneFiles()) ?? []
         self.durableItemListIds = Dictionary(
             uniqueKeysWithValues: items.map { ($0.id, $0.listId) }
         )
@@ -2166,9 +2197,7 @@ public final class ItemStore {
     public func deleteStandaloneFile(_ file: StandaloneFile) async throws -> StandaloneFile {
         try await withMutationScope { [self] in
             guard !conflictsWithListDeletion([file.listID]) else { throw MutationConflictError.listDeletionInProgress }
-            let deleted = try await enqueueWrite("trash file") { try await self.store.deleteStandaloneFile(file) }
-            standaloneFiles.removeAll { $0.id == file.id }
-            return deleted
+            return try await trashStandaloneFile(file, context: "trash file")
         }
     }
 
@@ -2178,6 +2207,7 @@ public final class ItemStore {
             let restored = try await enqueueWrite("restore file") { try await self.store.restoreStandaloneFile(file) }
             standaloneFiles.removeAll { $0.id == file.id }
             standaloneFiles.append(restored)
+            recentlyDeletedFiles.removeAll { $0.id == file.id }
         }
     }
 
@@ -2194,8 +2224,7 @@ public final class ItemStore {
             let path = DocumentMarkdownIndex.attachmentDestination(attachment.relativePath, from: destination, lists: lists)
             destination.body += (destination.body.isEmpty ? "" : "\n\n") + "[\(DocumentMarkdownLinkBuilder.escapedLabel(file.fileName))](\(path))"
             try await updateUngated(destination)
-            _ = try await enqueueWrite("archive moved collection file") { try await self.store.deleteStandaloneFile(file) }
-            standaloneFiles.removeAll { $0.id == file.id }
+            _ = try await trashStandaloneFile(file, context: "archive moved collection file")
         }
     }
 
@@ -2207,8 +2236,7 @@ public final class ItemStore {
             // Undo removes only the placement created by this action. A file
             // subsequently moved by the user keeps its new placement.
             if let active = standaloneFiles.first(where: { $0.id == file.id }), active.listID == file.listID, active.section == file.section {
-                _ = try await enqueueWrite("undo attachment placement") { try await self.store.deleteStandaloneFile(active) }
-                standaloneFiles.removeAll { $0.id == active.id }
+                _ = try await trashStandaloneFile(active, context: "undo attachment placement")
             }
         }
     }
@@ -2250,15 +2278,27 @@ public final class ItemStore {
             document.body = Self.removingAttachment(path, from: document.body)
             try await updateUngated(document)
             if toRecentlyDeleted {
-                let deleted = try await enqueueWrite("trash unlinked attachment") { try await self.store.deleteStandaloneFile(file) }
-                standaloneFiles.removeAll { $0.id == file.id }
-                return deleted
+                return try await trashStandaloneFile(file, context: "trash unlinked attachment")
             }
             return file
         }
     }
 
-    public func deletedStandaloneFiles() async throws -> [StandaloneFile] { try await store.deletedStandaloneFiles() }
+    public func deletedStandaloneFiles() async throws -> [StandaloneFile] {
+        let before = recentlyDeletedFiles
+        let deleted = try await store.deletedStandaloneFiles()
+        // A trash or restore can publish while this disk snapshot is in flight.
+        if recentlyDeletedFiles == before { recentlyDeletedFiles = deleted }
+        return recentlyDeletedFiles
+    }
+
+    private func trashStandaloneFile(_ file: StandaloneFile, context: String) async throws -> StandaloneFile {
+        let deleted = try await enqueueWrite(context) { try await self.store.deleteStandaloneFile(file) }
+        standaloneFiles.removeAll { $0.id == file.id }
+        recentlyDeletedFiles.removeAll { $0.id == deleted.id }
+        recentlyDeletedFiles.append(deleted)
+        return deleted
+    }
 
     /// Maintenance entry point, intentionally separate from ordinary edits.
     /// Callers can show the quarantined paths before choosing whether to
@@ -3314,6 +3354,7 @@ public final class ItemStore {
     /// its title. A pre-existing untitled document is still a real document.
     /// Dropping the plus can reorder or nest a new row before editing begins.
     @ObservationIgnored private var inlineCreations: [UUID: Item] = [:]
+    @ObservationIgnored private var waitingInlineCancellations: [UUID: Item] = [:]
 
     @discardableResult
     func finishInlineCreation(_ id: UUID, cancelIfUnchanged: Bool) -> Bool {
@@ -3324,19 +3365,33 @@ public final class ItemStore {
 
     private func discardBlankInlineRow(_ id: UUID, initial: Item) -> Bool {
         guard let row = item(id), row.deletedAt == nil, row.title.isEmpty,
-              !items.contains(where: { $0.parentId == id && $0.deletedAt == nil }) else { return false }
+              !items.contains(where: { $0.parentId == id }) else { return false }
         var expected = initial
         expected.sortIndex = row.sortIndex
         expected.parentId = row.parentId
         expected.section = row.section
         expected.modifiedAt = row.modifiedAt
         guard expected == row else { return false }
+        // A pending async edit or child insertion must finish before a
+        // blank title can be taken as a cancellation.
+        if activeMutationScopes > 0 {
+            waitingInlineCancellations[id] = initial
+            return true
+        }
         guard beginSynchronousMutation(deferring: { [weak self] in
             _ = self?.discardBlankInlineRow(id, initial: initial)
         }) else { return true }
         defer { leaveMutationScope() }
-        applySoftDeleteSync(id)
-        return item(id)?.deletedAt != nil
+        guard !isBootstrapping, loadIssues.isEmpty, !hasPendingRestoreRecovery, pendingRestoreCleanup == nil,
+              lists.contains(where: { $0.id == row.listId && $0.deletedAt == nil }),
+              !conflictsWithItemDeletion([id]), !conflictsWithListDeletion([row.listId]) else { return false }
+
+        // Retire only this editor's untouched shell. Reusing the write
+        // context makes an earlier queued insertion or retry obsolete.
+        items.removeAll { $0.id == id }
+        documentFileNamesById[id] = nil
+        registerSynchronousWrite(.cancelInlineDraft(initial), context: "update \(id)")
+        return true
     }
 
     /// A deleted item needs no further text flush.

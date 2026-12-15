@@ -612,6 +612,38 @@ public actor FileStore {
         return try FrontmatterCodec.decode(content)
     }
 
+    /// An inline editor can close after its empty shell has reached disk.
+    /// Only consider the exact file written by this store. A different
+    /// version belongs to the user, even if its title is still empty.
+    func cancelInlineDraft(_ draft: Item) throws -> Item? {
+        guard let url = itemPathById[draft.id] else { return nil }
+        guard draft.title.isEmpty, draft.body.isEmpty, draft.deletedAt == nil,
+              url.standardizedFileURL.resolvingSymlinksInPath().path == url.standardizedFileURL.path,
+              url.standardizedFileURL.path.hasPrefix(root.path + "/"),
+              url.deletingLastPathComponent().standardizedFileURL.path == pathById[draft.listId]?.standardizedFileURL.path
+        else { throw CocoaError(.fileWriteNoPermission) }
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            itemPathById[draft.id] = nil
+            return nil
+        }
+        let bytes = try Data(contentsOf: url)
+        guard let source = String(data: bytes, encoding: .utf8) else { throw CocoaError(.fileReadCorruptFile) }
+        let saved = try FrontmatterCodec.decode(source)
+        guard saved.id == draft.id, saved.listId == draft.listId else { throw CocoaError(.fileReadCorruptFile) }
+
+        // A drag can have persisted its placement before or after the
+        // first write. Only its placement and modification time may differ.
+        var expected = draft
+        expected.parentId = saved.parentId
+        expected.section = saved.section
+        expected.sortIndex = saved.sortIndex
+        expected.modifiedAt = saved.modifiedAt
+        guard try Data(FrontmatterCodec.encode(expected).utf8) == bytes else { return saved }
+        try FileManager.default.removeItem(at: url)
+        itemPathById[draft.id] = nil
+        return nil
+    }
+
     public func deleteItem(_ item: Item) throws {
         // An unmapped list id must not abort the delete — the file would
         // silently resurrect on the next launch ("I deleted it and it came

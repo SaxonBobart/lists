@@ -28,7 +28,29 @@ struct RecentlyDeletedView: View {
 
     let store: ItemStore
 
-    @State private var selectedTab = 0
+    enum Category: Hashable {
+        case lists, items, files
+
+        /// Start on the latest deletion once. Restoring the last row in
+        /// this tab shouldn't move the person to a different tab.
+        @MainActor static func initial(in store: ItemStore) -> Self {
+            if case .list = store.pendingRestoreCleanup { return .lists }
+            if case .item = store.pendingRestoreCleanup { return .items }
+            let latest: [(Self, Date?)] = [
+                (.lists, store.recentlyDeletedListRoots.first?.deletedAt),
+                (.items, store.recentlyDeletedItemRoots.first?.deletedAt),
+                (.files, store.recentlyDeletedFiles.compactMap(\.deletedAt).max())
+            ]
+            return latest.max { ($0.1 ?? .distantPast) < ($1.1 ?? .distantPast) }?.0 ?? .lists
+        }
+    }
+
+    init(store: ItemStore) {
+        self.store = store
+        _selectedTab = State(initialValue: Category.initial(in: store))
+    }
+
+    @State private var selectedTab: Category
     @State private var pendingPurgeItem: Item?
     @State private var pendingPurgeList: ItemList?
     @State private var activeOperation: Operation?
@@ -36,15 +58,15 @@ struct RecentlyDeletedView: View {
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            Tab("Lists", systemImage: "list.bullet.rectangle", value: 0) {
+            Tab("Lists", systemImage: "list.bullet.rectangle", value: Category.lists) {
                 deletedContent(showLists: true)
                     .accessibilityIdentifier("recently.deleted.lists")
             }
-            Tab("Items", systemImage: "doc.text", value: 1) {
+            Tab("Items", systemImage: "doc.text", value: Category.items) {
                 deletedContent(showLists: false)
                     .accessibilityIdentifier("recently.deleted.items")
             }
-            Tab("Files", systemImage: "doc", value: 2) {
+            Tab("Files", systemImage: "doc", value: Category.files) {
                 DeletedStandaloneFilesView(store: store)
             }
         }
@@ -70,9 +92,9 @@ struct RecentlyDeletedView: View {
                 let count = store.allItemDescendantIds(of: item.id).count
                 if count > 0 {
                     let noun = count == 1 ? "sub-item" : "sub-items"
-                    Text("\"\(item.title)\" and \(count) \(noun) cannot be restored.")
+                    Text("\"\(title(of: item))\" and \(count) \(noun) cannot be restored.")
                 } else {
-                    Text("\"\(item.title)\" cannot be restored.")
+                    Text("\"\(title(of: item))\" cannot be restored.")
                 }
             }
         }
@@ -109,6 +131,10 @@ struct RecentlyDeletedView: View {
                 Text(operationFailure.message)
             }
         }
+    }
+
+    private func title(of item: Item) -> String {
+        item.title.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? "Untitled"
     }
 
     private func deletedContent(showLists: Bool) -> some View {
@@ -206,14 +232,14 @@ struct RecentlyDeletedView: View {
                 .alignmentGuide(.titleCenterDeleted) { d in d[VerticalAlignment.center] }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(item.title)
+                Text(title(of: item))
                     .font(ListsTypography.body)
                     .foregroundStyle(ListsTokens.Foreground.primary)
                     .lineLimit(2)
                     .alignmentGuide(.titleCenterDeleted) { d in d[VerticalAlignment.center] }
 
                 if !item.body.isEmpty {
-                    Text(item.body.trimmingCharacters(in: .whitespacesAndNewlines))
+                    Text(item.plainTextBody)
                         .font(ListsTypography.subheadline)
                         .foregroundStyle(ListsTokens.Foreground.secondary)
                         .lineLimit(1)
@@ -397,7 +423,9 @@ private extension VerticalAlignment {
 
 private struct DeletedStandaloneFilesView: View {
     let store: ItemStore
-    @State private var files: [StandaloneFile] = []
+    private var files: [StandaloneFile] {
+        store.recentlyDeletedFiles.sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
+    }
     @State private var failure: String?
     @State private var restoring = false
     var body: some View {
@@ -420,13 +448,14 @@ private struct DeletedStandaloneFilesView: View {
                 }
                 .contextMenu {
                     Button("Restore", systemImage: "arrow.uturn.backward") { restore(file) }
+                        .accessibilityIdentifier("recently.deleted.file.\(file.accessibilityIdentifier).menu.restore")
                 }
             }
         }
         .disabled(restoring)
         .accessibilityIdentifier("recently.deleted.files")
         .task {
-            do { files = try await store.deletedStandaloneFiles() }
+            do { _ = try await store.deletedStandaloneFiles() }
             catch { failure = error.localizedDescription }
         }
         .alert("Unable to Restore File", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
@@ -436,7 +465,7 @@ private struct DeletedStandaloneFilesView: View {
     private func restore(_ file: StandaloneFile) {
         restoring = true
         Task {
-            do { try await store.restoreStandaloneFile(file); files.removeAll { $0.id == file.id } }
+            do { try await store.restoreStandaloneFile(file) }
             catch { failure = error.localizedDescription }
             restoring = false
         }

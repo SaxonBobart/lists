@@ -73,12 +73,65 @@ struct InlineEditControllerTests {
 
         #expect(endedId == id)
         #expect(didShowDetail == false)
-        #expect(store.item(id)?.deletedAt != nil)
+        #expect(store.item(id) == nil && store.recentlyDeletedItemRoots.isEmpty)
 
         try await store.flushPendingWrites()
         let reloaded = ItemStore(store: FileStore(root: root))
         try await reloaded.bootstrap()
-        #expect(reloaded.item(id)?.deletedAt != nil)
+        #expect(reloaded.item(id) == nil && reloaded.recentlyDeletedItemRoots.isEmpty)
+    }
+
+    @Test func afterTheDragHasReachedDiskEmptyDraftLeavesNoTrashOrFile() async throws {
+        let (store, root) = try await seededStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let parent = Item(type: .note, title: "Trip", listId: "A")
+        try await store.add(parent)
+        let existing = Item(type: .task, title: "Pack", listId: "A", parentId: parent.id)
+        try await store.add(existing)
+        let id = store.addInlineItem(type: .task, listId: "A", section: nil)
+        try await store.flushPendingWrites()
+        var placed = try #require(store.item(id))
+        placed.parentId = parent.id
+        placed.sortIndex = 4
+        #expect(store.applyUpdateSync(placed))
+        try await store.flushPendingWrites()
+        let name = try #require(store.documentFileNamesById[id])
+        let url = root.appendingPathComponent("Alpha").appendingPathComponent(name)
+        #expect(FileManager.default.fileExists(atPath: url.path))
+
+        let controller = InlineEditController(itemId: id, store: store)
+        controller.requestShowDetail()
+        #expect(store.item(id) == nil && store.recentlyDeletedItemRoots.isEmpty)
+        try await store.flushPendingWrites()
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+        let reloaded = ItemStore(store: FileStore(root: root), scheduler: TestStore.SilentScheduler())
+        try await reloaded.bootstrap()
+        #expect(reloaded.item(id) == nil && reloaded.recentlyDeletedItemRoots.isEmpty)
+        #expect(reloaded.item(existing.id)?.parentId == parent.id && reloaded.item(parent.id)?.title == "Trip")
+    }
+
+    @Test func changedFileAndDescendantsSurviveBlankDraftCancellation() async throws {
+        let (store, root) = try await seededStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let changed = store.addInlineItem(type: .task, listId: "A", section: nil)
+        let parent = store.addInlineItem(type: .note, listId: "A", section: nil)
+        let child = Item(type: .task, title: "Keep me", listId: "A", parentId: parent)
+        try await store.add(child)
+        try await store.flushPendingWrites()
+        var document = try #require(store.item(changed))
+        document.body = "Text from a different editor\n"
+        let name = try #require(store.documentFileNamesById[changed])
+        let url = root.appendingPathComponent("Alpha").appendingPathComponent(name)
+        let bytes = try Data(FrontmatterCodec.encode(document).utf8)
+        try bytes.write(to: url, options: .atomic)
+
+        InlineEditController(itemId: changed, store: store).requestShowDetail()
+        InlineEditController(itemId: parent, store: store).requestShowDetail()
+        try await store.flushPendingWrites()
+        #expect(try Data(contentsOf: url) == bytes)
+        #expect(store.item(changed)?.body == document.body)
+        #expect(store.item(parent) != nil && store.item(child.id)?.parentId == parent)
+        #expect(store.recentlyDeletedItemRoots.isEmpty)
     }
 
     @Test func closingInlineTitleLeavesTheCurrentTagsAndAlertIntact() async throws {

@@ -758,7 +758,7 @@ struct SidebarView: View {
     }
 
     private var deletedCount: Int {
-        store.recentlyDeletedItemRoots.count + store.recentlyDeletedListRoots.count
+        store.recentlyDeletedItemRoots.count + store.recentlyDeletedListRoots.count + store.recentlyDeletedFiles.count
     }
 
     /// Tint passed to the FAB. `nil` = neutral Liquid Glass (default on

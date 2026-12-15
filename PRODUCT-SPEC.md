@@ -453,11 +453,16 @@ Tasks, Notes, and Events are the supported item types. Document metadata remains
 
 ## Recently Deleted
 
-Recently Deleted uses a grey accent and native Lists and Items tabs. Whole-list deletions keep their
-sub-lists and contents together in Lists; separately deleted items appear in Items.
-An item deleted before its list remains a separate entry. Deleted item subtrees stay
-together under their root. Each tab has its own empty state. Restore, confirmed
-permanent deletion, recovery retry, and the existing 30-day retention remain available.
+Recently Deleted uses a grey accent and native Lists, Items and Files tabs.
+Home counts entries in all three tabs. Opening Recently Deleted selects
+the most recent deletion or an unfinished recovery. Restoring an entry
+keeps the selected tab in place.
+
+Whole-list deletions keep their sub-lists and contents together in Lists.
+An item deleted before its list remains a separate entry in Items. Deleted
+item subtrees stay together under their root. Untitled documents display
+as Untitled. Lists and items support restore, confirmed permanent deletion,
+recovery retry and 30-day retention. Files supports restoring individual files.
 
 ## Quick Capture
 
@@ -687,8 +692,9 @@ Behavior worth preserving:
 - An open page saves only the text and properties you change. A newer date,
   completion or other unrelated edit survives typing, changing a flag and
   opening or closing the page.
-- Leaving a new, untouched inline row blank cancels it. Clearing a saved
-  title inline keeps the previous title, the document and its children.
+- Leaving a new, untouched inline row blank cancels it without adding a
+  Recently Deleted entry. An edit, alert or child protects the document.
+  Clearing a saved title inline keeps the previous title and its children.
 - During inline row editing, the trailing affordance for these types is a
   **document glyph** ("open as a page"); the open-the-page actions are labeled
   **"Open"**.

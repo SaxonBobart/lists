@@ -379,6 +379,39 @@ struct StoreConcurrencyTests {
     }
 
     @Test(.timeLimit(.minutes(1)))
+    func blankDraftCancellationWaitsForAnUnpublishedChild() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("ListsInlineGate-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let gate = ReloadGate()
+        let store = ItemStore(
+            store: FileStore(root: root),
+            scheduler: NoopNotificationScheduler(),
+            maintenanceTestHooks: ItemStore.MaintenanceTestHooks(
+                mutationWriteCommitted: { await gate.pauseAfterMutationWrite() }
+            )
+        )
+        try await store.bootstrap()
+        let parent = store.addInlineItem(type: .task, listId: ItemList.inboxId, section: nil)
+        let unrelated = store.addInlineItem(type: .note, listId: ItemList.inboxId, section: nil)
+        try await store.flushPendingWrites()
+        let child = Item(type: .note, title: "New text", listId: ItemList.inboxId, parentId: parent)
+        async let write: Void = store.add(child)
+        await gate.waitUntilMutationWriteIsCommitted()
+        #expect(store.item(child.id) == nil)
+        #expect(store.finishInlineCreation(parent, cancelIfUnchanged: true))
+        #expect(store.finishInlineCreation(unrelated, cancelIfUnchanged: true))
+        gate.finishMutation()
+        try await write
+        try await store.flushPendingWrites()
+        #expect(store.item(parent) != nil && store.item(child.id)?.parentId == parent)
+        #expect(store.item(unrelated) == nil && store.recentlyDeletedItemRoots.isEmpty)
+        let cold = try await FileStore(root: root).loadAll().lists.flatMap(\.items)
+        #expect(cold.contains { $0.id == parent && $0.deletedAt == nil })
+        #expect(cold.contains { $0.id == child.id && $0.parentId == parent })
+        #expect(!cold.contains { $0.id == unrelated })
+    }
+
+    @Test(.timeLimit(.minutes(1)))
     func reloadWaitsForPostWriteMutationContinuationBeforeLoading() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("ListsConcReloadScope-\(UUID().uuidString)")
