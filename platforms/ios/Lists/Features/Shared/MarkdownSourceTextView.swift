@@ -7,6 +7,9 @@ struct MarkdownSourceTextView: UIViewRepresentable {
     @Binding var text: String
     let focus: Focus
     var readOnly = false
+    var identifier = "markdown.source.text"
+    var label = String(localized: "Markdown source")
+    var insets = UIEdgeInsets(top: 16, left: 15, bottom: 32, right: 15)
 
     @MainActor final class Focus {
         weak var view: UITextView?
@@ -32,7 +35,7 @@ struct MarkdownSourceTextView: UIViewRepresentable {
         let view = UITextView()
         view.backgroundColor = .clear
         view.textColor = .label
-        view.textContainerInset = .init(top: 16, left: 15, bottom: 32, right: 15)
+        view.textContainerInset = insets
         view.autocapitalizationType = .none
         view.autocorrectionType = .no
         view.spellCheckingType = .no
@@ -47,8 +50,8 @@ struct MarkdownSourceTextView: UIViewRepresentable {
         view.font = UIFontMetrics(forTextStyle: .body).scaledFont(
             for: .monospacedSystemFont(ofSize: 15, weight: .regular))
         view.adjustsFontForContentSizeCategory = true
-        view.accessibilityIdentifier = "markdown.source.text"
-        view.accessibilityLabel = String(localized: "Markdown source")
+        view.accessibilityIdentifier = identifier
+        view.accessibilityLabel = label
         view.isEditable = !readOnly
         view.text = text
         view.delegate = context.coordinator

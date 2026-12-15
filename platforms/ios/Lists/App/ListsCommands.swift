@@ -66,6 +66,9 @@ struct ListsCommands: Commands {
                 .keyboardShortcut("o")
                 .disabled(!canUseLibrary)
                 .accessibilityIdentifier("command.markdown.import")
+            Button("New List from Table…") { library?.selection = .importTable }
+                .disabled(!canUseLibrary)
+                .accessibilityIdentifier("command.table.import")
         }
         #endif
         CommandGroup(replacing: .newItem) {
@@ -131,7 +134,7 @@ struct ListsCommands: Commands {
 @Observable
 final class MacMenuRequest {
     enum Selection: Equatable {
-        case newList, importMarkdown, openMarkdownFolder, settings, find
+        case newList, importMarkdown, importTable, openMarkdownFolder, settings, find
         case show(SmartList)
     }
 

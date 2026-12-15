@@ -44,6 +44,8 @@ struct SidebarView: View {
     @State private var showingNewList = false
     @State private var newSubListParent: ItemList?
     @State private var showingSettings = false
+    @State private var importingTable = false
+    @State private var importedTable: ItemList?
     @State private var choosingMarkdownFile = false
     @State private var choosingMarkdownFolder = false
     @State private var editingList: ItemList?
@@ -153,6 +155,7 @@ struct SidebarView: View {
             guard !isDestinationModeActive else { return }
             switch request {
             case .newList: showingNewList = true
+            case .importTable: importingTable = true
             case .importMarkdown: choosingMarkdownFile = true
             case .openMarkdownFolder: choosingMarkdownFolder = true
             case .settings: showingSettings = true
@@ -222,6 +225,14 @@ struct SidebarView: View {
                     }
             }
         }
+    }
+
+    private func openImportedTable() {
+        defer { importedTable = nil }
+        guard let list = importedTable, let view = list.databaseViews.first,
+              store.lists.contains(where: { $0.id == list.id && $0.deletedAt == nil }) else { return }
+        listViewPrefs.selectSavedView(view.id, for: list.id)
+        select(.list(list.id))
     }
 
     private func select(_ destination: SidebarSelection) {
@@ -367,14 +378,16 @@ struct SidebarView: View {
                                 }
                             }
                         }
-                        Menu("Markdown", systemImage: "doc.plaintext") {
+                        Menu("Files", systemImage: "folder") {
                             Button("Open Folder…", systemImage: "folder") { choosingMarkdownFolder = true }
                                 .accessibilityIdentifier("sidebar.markdown.folder")
                             Button("Import Markdown…", systemImage: "square.and.arrow.down") { choosingMarkdownFile = true }
                                 .accessibilityIdentifier("sidebar.import.markdown")
+                            Button("New List from Table…", systemImage: "tablecells") { importingTable = true }
+                                .accessibilityIdentifier("sidebar.import.table")
                         }
                         .disabled(moveSession.isActive)
-                        .accessibilityIdentifier("sidebar.markdown")
+                        .accessibilityIdentifier("sidebar.files")
                         Button("Connect Calendar", systemImage: "calendar.badge.plus") { showingCalendarConnections = true }
                             .disabled(moveSession.isActive)
                             .accessibilityIdentifier("sidebar.calendarconnection")
@@ -429,6 +442,9 @@ struct SidebarView: View {
         }
         .sheet(isPresented: $showingEditLists) {
             EditListsSheet(store: store, autoListPrefs: autoListPrefs)
+        }
+        .sheet(isPresented: $importingTable, onDismiss: openImportedTable) {
+            DatabaseTableImportSheet(store: store) { importedTable = $0 }
         }
         .modifier(MarkdownFileImporter(selecting: $choosingMarkdownFile, store: store) { detailItem = $0 })
         .modifier(MarkdownFolderPicker(selecting: $choosingMarkdownFolder, store: store) { detailItem = $0 })

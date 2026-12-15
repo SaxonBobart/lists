@@ -359,6 +359,18 @@ the local calendar day. Timed entries use ISO 8601. If a spreadsheet
 could read a value as a formula, Lists asks before adding a leading
 apostrophe to that text in the CSV. The original is unchanged.
 
+Home → More → Files → New List from Table accepts a CSV, a tab-separated
+table or a single Markdown table from a file or pasted text. Use UTF-8,
+unique headings and up to 1,000 rows, 40 columns and 4 MiB. Review the
+title column and properties before creation. Each row becomes a separate
+note in a new list with a saved Table view. The original file stays intact.
+
+Text is the default, including for numbers with leading zeros. Choose
+Number, Date (YYYY-MM-DD), URL, Checkbox or Select to interpret a column,
+or Skip to omit it. Columns named Due or Type still describe the row.
+They cannot schedule reminders or change a note into another item type.
+An invalid value or unreadable row stops the import before anything appears.
+
 Each Table group ends with an inline New Item line. Return or the checkmark
 adds the confirmed title to that group and keeps the line ready for the next.
 While a property is being typed, valid changes save immediately. The row keeps
@@ -449,7 +461,7 @@ document with details. The latter includes the ordinary YAML header and a
 revision comment. Links remain links. Use Settings → Library Transfer for a
 complete snapshot with attachments.
 
-Home → More → Markdown → Open Folder shows the chosen folder, its
+Home → More → Files → Open Folder shows the chosen folder, its
 subfolders and Markdown files. Each folder loads when opened. Files open
 as literal UTF-8 source up to 4 MiB. Save updates only that file. Existing
 comments and unknown YAML remain ordinary text. A changed file opens a
@@ -458,7 +470,7 @@ Back returns to the containing folder and offers to save or discard edits.
 Escape on Mac also protects unsaved changes. Restore Previous Text is
 available while the file stays open. Closing the folder ends access.
 
-Home → More → Markdown → Import Markdown previews one UTF-8 file up to 4 MiB.
+Home → More → Files → Import Markdown previews one UTF-8 file up to 4 MiB.
 Import into Lists from a saved file uses the same review. Plain
 text becomes a note named for its file. Unrecognised or incomplete headers
 stay in the note. A copy has a fresh identity and keeps text, tags, dates

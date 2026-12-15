@@ -23,6 +23,8 @@ is required. A dated
 - Lists can nest. A simple list opens directly to its items. Add typed
   properties and use saved List, Table, Columns and Calendar views with
   filters and sorts. Show empty sections too when grouping by section.
+  Start a new list from a CSV, spreadsheet selection or Markdown table in
+  **Home → More → Files → New List from Table**. Each row becomes a note.
   Tap the Table item count to copy the results as Markdown or save a CSV.
 - New libraries start with an empty Inbox. Home pins Today, Scheduled,
   Reminders, Notes, Flagged and All. The More menu includes unpinned views
@@ -88,12 +90,12 @@ to 128 MiB with up to 32 MiB of document text and metadata.
 
 To edit elsewhere, open a document and choose **More → Export Markdown**.
 Include details to keep its metadata and revision. After editing, use
-**Home → More → Markdown → Import Markdown** to compare changes. If the original
+**Home → More → Files → Import Markdown** to compare changes. If the original
 is unchanged and the edits are supported, you can update it or add a copy.
 Updates keep a recovery copy in Recently Deleted. You can also import an
 ordinary Markdown file as a standalone note.
 
-To work directly in a folder, choose **Home → More → Markdown → Open Folder**.
+To work directly in a folder, choose **Home → More → Files → Open Folder**.
 Open or create a Markdown file, edit its source and choose Save. If another
 editor changed the file, compare both versions before deciding which to keep.
 **Import into Lists** is a separate action.

@@ -217,6 +217,13 @@ existing collection bridge. Destination mode falls back to existing move targets
 The selected named view is local preference; definitions and view configuration
 travel in `.list.yml`. No remote database or duplicate item store is introduced.
 
+`DatabaseTableOutput` flattens the on-screen matches and columns for export.
+`DatabaseTableInput` shares the editor’s quoting and pipe rules. It prepares
+fresh note and field IDs from an explicit column review. `ItemStore.addTable`
+reserves the identities while a separate file store writes and decodes
+a staging folder on the same volume. One move publishes the new folder
+before the list and note arrays change. Existing files stay in place.
+
 CalendarConnections has an injectable event-source boundary. The production
 adapter only reads EventKit; tests drive the same refresh/ledger/merge loop with
 source fixtures. Errors are isolated by connection. All four month layouts

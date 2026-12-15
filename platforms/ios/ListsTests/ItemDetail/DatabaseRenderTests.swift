@@ -442,6 +442,59 @@ struct DatabaseRenderTests: HostedViewTests {
         #expect(DatabaseSchema.property(number, in: saved)?.value == "42")
     }
 
+    @Test func changingARowKeepsReviewChoicesOnlyForTheSamePastedColumns() throws {
+        let first = try DatabaseTableInput(source: "Model,Cost,Year\nMetro,18K,2020")
+        let draft = TableImportDraft(table: first)
+        draft.selection.name = "Shortlist"
+        draft.selection.title = 2
+        draft.selection.columns = [nil, .number, .text]
+        let corrected = try DatabaseTableInput(source: "Model,Cost,Year\nMetro,18000,2020")
+        let next = TableImportDraft(table: corrected, revising: draft)
+        #expect(next.selection == draft.selection)
+        #expect(next.table.rows[0][1] == "18000")
+        let reordered = try DatabaseTableInput(source: "Cost,Model,Year\n18000,Metro,2020")
+        #expect(TableImportDraft(table: reordered, revising: draft).selection == reordered.selection())
+        let file = TableImportDraft(table: corrected, fileName: "Inventory", revising: draft)
+        #expect(file.selection == corrected.selection(named: "Inventory"))
+        #expect(TableImportDraft(table: corrected, revising: file).selection == corrected.selection())
+        let tsv = try DatabaseTableInput(source: "Model\tCost\tYear\nMetro\t18000\t2020")
+        #expect(TableImportDraft(table: tsv, revising: draft).selection == tsv.selection())
+    }
+
+    @Test func tableImportSheetKeepsRawCharactersAndReviewIsReadOnly() async throws {
+        let (store, _, _, root) = try await fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let originalItems = store.items
+        let originalLists = store.lists
+        let source = "Model,Year,Status,Price\nYaris,2018,Shortlist,12000\nFocus,2017,Viewed,9600\nSwift,2016,New,11000"
+        var created: ItemList?
+        let sheet = DatabaseTableImportSheet(store: store) { created = $0 }
+        try await render(sheet, name: "table-import-empty", scheme: .light)
+        try await render(sheet, name: "table-import-filled") { host in
+            @MainActor func find(_ view: UIView) -> UITextView? {
+                if let input = view as? UITextView, input.accessibilityIdentifier == "table.import.source" { return input }
+                for child in view.subviews { if let input = find(child) { return input } }
+                return nil
+            }
+            let input = try #require(find(host.view))
+            #expect(input.isEditable && input.text.isEmpty)
+            #expect(input.smartQuotesType == .no && input.smartDashesType == .no && input.autocorrectionType == .no)
+            #expect(input.becomeFirstResponder())
+            input.insertText(source)
+            input.resignFirstResponder()
+            try await Task.sleep(for: .milliseconds(250))
+            #expect(input.text == source)
+        }
+        let table = try DatabaseTableInput(source: source)
+        let review = NavigationStack {
+            DatabaseTableReview(store: store, draft: TableImportDraft(table: table, fileName: "Cars")) { created = $0 }
+        }
+        try await render(review, name: "table-import-review", scheme: .light)
+        try await render(review, name: "table-import-review-large", width: 375, height: 724, size: .accessibility2)
+        #expect(created == nil)
+        #expect(store.items == originalItems && store.lists == originalLists)
+    }
+
     @Test func liveValueDraftValidatesRetainsFailuresAndSavesRapidChangesInOrder() async {
         let field = DatabaseField(name: "Estimate", kind: .number)
         let draft = DatabaseValueDraft(raw: "")
