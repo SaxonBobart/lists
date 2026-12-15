@@ -105,6 +105,7 @@ struct TodayView: View {
                 defaultListId: target.listId,
                 defaultSection: target.section,
                 defaultNewItemType: defaultNewItemType,
+                initialSmartList: .today,
                 onOpenCreatedItem: { detailItem = $0 }
             )
         }

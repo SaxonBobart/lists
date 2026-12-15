@@ -15,6 +15,7 @@ struct QuickCaptureSheet: View {
     @State private var formatSession: MarkdownFormatPanelSession?
 
     private let pasteOnOpen: Bool
+    private let offersSchedulePresets: Bool
     @State private var didPasteOnOpen = false
     @State private var confirmReplacement = false
     @State private var clipboardPayload: ItemClipboardPayload?
@@ -38,12 +39,15 @@ struct QuickCaptureSheet: View {
         defaultSection: String? = nil,
         defaultNewItemType: Item.ItemType = .task,
         initialSchedule: CalendarCaptureSchedule? = nil,
+        initialSmartList: SmartList? = nil,
         initialView: DatabaseView? = nil,
         pasteOnOpen: Bool = false,
         onOpenCreatedItem: @escaping (Item) -> Void = { _ in }
     ) {
         self.store = store
         self.pasteOnOpen = pasteOnOpen
+        offersSchedulePresets = initialSchedule == nil && initialView == nil
+            && (initialSmartList == .reminders || initialSmartList == .alarms || initialSmartList == .today || initialSmartList == .scheduled)
         self.onOpenCreatedItem = onOpenCreatedItem
         let initial: QuickCaptureDraft
         if let initialView, let list = store.lists.first(where: { $0.id == defaultListId }) {
@@ -51,7 +55,7 @@ struct QuickCaptureSheet: View {
                 defaultType: defaultNewItemType, section: defaultSection, schedule: initialSchedule)
         } else {
             initial = .newItem(type: defaultNewItemType, listID: defaultListId,
-                section: defaultSection, schedule: initialSchedule)
+                section: defaultSection, schedule: initialSchedule, smartList: initialSmartList)
         }
         self.initialSchedule = initial.hasDate ? initialSchedule : nil
         _draft = State(initialValue: initial)
@@ -213,30 +217,16 @@ struct QuickCaptureSheet: View {
             if draft.selectedType == .event || showsDetails || showsSchedule {
                 ItemScheduleFields(store: store, draft: $draft, expandedPicker: $expandedPicker,
                                    showsDetails: showsDetails, idPrefix: "quickcapture", endEditing: endEditing)
-            } else if draft.hasDate, let schedule = ScheduleSummary(draft.makeItem()) {
-                Section {
-                    ScheduleSummaryButton(summary: schedule, identifier: "quickcapture.schedule") {
-                        endEditing()
-                        withFormAnimation { showsSchedule = true }
+            } else if draft.hasDate {
+                let item = draft.makeItem()
+                let fire = draft.hasReminder ? NotificationScheduler.effectiveFireDate(for: item) : nil
+                ReminderTimeline(fire: fire) { now in
+                    if let schedule = ScheduleSummary(item, now: now) {
+                        compactSchedule(schedule)
                     }
-                } footer: {
-                    if draft.hasReminder && !schedule.isPastReminder { ReminderDeliveryNotice(store: store) }
                 }
             } else if draft.selectedType == .task {
-                QuickCaptureReminderMenu { date in
-                    withFormAnimation {
-                        draft.remind(at: date)
-                        expandedPicker = .none
-                    }
-                } onChooseDate: { withReminder in
-                    endEditing()
-                    withFormAnimation {
-                        showsSchedule = true
-                        if withReminder { draft.setReminderEnabled(true) }
-                        else { draft.setDateEnabled(true) }
-                        expandedPicker = .date
-                    }
-                }
+                Section { reminderMenu() }
             }
 
             Section {
@@ -292,6 +282,44 @@ struct QuickCaptureSheet: View {
         .scrollDismissesKeyboard(.interactively)
         .scrollContentBackground(.hidden)
         .background(Color(.systemGroupedBackground))
+    }
+
+    private func compactSchedule(_ schedule: ScheduleSummary) -> some View {
+        Section {
+            if offersSchedulePresets && clipboardPayload == nil && schedule.snooze == nil &&
+                schedule.repeats == nil && draft.earlyPreset == .none && !schedule.isPastReminder &&
+                draft.hasReminder == draft.hasTime {
+                reminderMenu(summary: schedule)
+            } else {
+                ScheduleSummaryButton(summary: schedule, identifier: "quickcapture.schedule") {
+                    endEditing()
+                    withFormAnimation { showsSchedule = true }
+                }
+            }
+        } footer: {
+            if draft.hasReminder {
+                ScheduleDeliveryFooter(store: store, isAlarm: schedule.isAlarm,
+                                       pastReminder: schedule.isPastReminder, idPrefix: "quickcapture")
+            }
+        }
+    }
+
+    private func reminderMenu(summary: ScheduleSummary? = nil) -> some View {
+        QuickCaptureReminderMenu(summary: summary) { date in
+            withFormAnimation {
+                draft.remind(at: date)
+                expandedPicker = .none
+            }
+        } onChooseDate: { withReminder in
+            endEditing()
+            withFormAnimation {
+                showsSchedule = true
+                draft.setReminderEnabled(withReminder)
+                draft.setDateEnabled(true)
+                draft.setTimeEnabled(withReminder)
+                expandedPicker = .date
+            }
+        }
     }
 
     private var activeLists: [ItemList] {

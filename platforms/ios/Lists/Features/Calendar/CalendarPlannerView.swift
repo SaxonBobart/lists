@@ -96,6 +96,7 @@ struct CalendarPlannerView: View {
     /// rewriting the item's due date.
     var dateProperty: DatabaseField? = nil
     var captureView: DatabaseView? = nil
+    var captureSmartList: SmartList? = nil
 
     @Namespace private var monthTransition
     @State private var openingFromYear = false
@@ -218,6 +219,7 @@ struct CalendarPlannerView: View {
                 defaultSection: request.section,
                 defaultNewItemType: dateProperty == nil ? request.type : defaultNewItemType,
                 initialSchedule: request.schedule,
+                initialSmartList: captureSmartList,
                 initialView: captureView,
                 onOpenCreatedItem: { detailItem = $0 }
             )

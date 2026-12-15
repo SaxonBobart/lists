@@ -39,14 +39,16 @@ struct QuickCaptureDraft: Equatable {
         listID: String,
         section: String?,
         schedule: CalendarCaptureSchedule?,
+        smartList: SmartList? = nil,
         now: Date = .now
     ) -> Self {
-        let start = schedule?.start ?? (type == .event
+        let selectedType: Item.ItemType = smartList == .notes ? .note : type
+        let start = schedule?.start ?? (selectedType == .event
             ? EventDefaults.defaultStart(now: now)
             : ReminderPreferences.defaultTime(on: now))
         let allDay = schedule?.isAllDay ?? false
-        return Self(
-            selectedType: type,
+        var draft = Self(
+            selectedType: selectedType,
             hasDate: schedule != nil,
             due: start,
             hasTime: schedule?.isAllDay == false,
@@ -56,6 +58,37 @@ struct QuickCaptureDraft: Equatable {
             endDate: schedule?.end ?? EventDefaults.defaultEnd(for: start, allDay: allDay),
             allDay: allDay
         )
+
+        // Apply a query's defaults only to a new draft, exactly once. Pasting,
+        // changing the destination or removing an alert must not reapply them.
+        switch smartList {
+        case .today, .scheduled:
+            if schedule == nil {
+                if selectedType == .event {
+                    // The next whole hour can be tomorrow.
+                    if smartList == .today && !Calendar.current.isDate(start, inSameDayAs: now) {
+                        draft.moveStart(to: Calendar.current.dateInterval(of: .minute, for: now)?.start ?? now)
+                    }
+                    draft.keepEventSchedule()
+                } else {
+                    draft.setDateEnabled(true)
+                }
+            }
+        case .reminders, .alarms:
+            if schedule == nil {
+                draft.remind(at: now.addingTimeInterval(3600))
+            } else if smartList == .alarms && allDay && selectedType != .event {
+                draft.remind(at: ReminderPreferences.defaultTime(on: start))
+            } else {
+                draft.setReminderEnabled(true, now: now)
+            }
+            if smartList == .alarms { draft.setAlarmEnabled(true, now: now) }
+        case .flagged:
+            draft.flagged = true
+        case .notes, .completed, .tags, .all, nil:
+            break
+        }
+        return draft
     }
 
     static func editingSchedule(of item: Item) -> Self {

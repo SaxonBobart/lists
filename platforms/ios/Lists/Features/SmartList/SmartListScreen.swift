@@ -40,6 +40,11 @@ struct SmartListScreen: View {
         isDestinationModeActive || smartList == .notes ? 0 : 96
     }
 
+    private var scrollEdges: Edge.Set {
+        guard smartList == .notes else { return .all }
+        return noteSearchActive ? [] : .top
+    }
+
     var body: some View {
         let groups = effectiveViewMode == .calendar ? [] : snapshotGroups
         if smartList == .notes {
@@ -102,7 +107,8 @@ struct SmartListScreen: View {
                         defaultNewItemType: defaultNewItemType,
                         appliesGlobalListVisibility: smartList == .scheduled,
                         moveSession: moveSession,
-                        documentLinkSession: documentLinkSession
+                        documentLinkSession: documentLinkSession,
+                        captureSmartList: smartList
                     )
                 } else if groups.isEmpty && isFiltering {
                     ContentUnavailableView.search(text: noteQuery)
@@ -137,7 +143,7 @@ struct SmartListScreen: View {
                     )
                     // Full-bleed so rows scroll under the glass nav bar; the
                     // controller is auto-tracked for large-title collapse.
-                    .ignoresSafeArea(.container, edges: smartList == .notes ? .top : .all)
+                    .ignoresSafeArea(smartList == .notes ? .container : .all, edges: scrollEdges)
                 }
 
                 if smartList != .notes { addControl }
@@ -178,7 +184,8 @@ struct SmartListScreen: View {
                 store: store,
                 defaultListId: target.listId,
                 defaultSection: target.section,
-                defaultNewItemType: smartList == .notes ? .note : defaultNewItemType,
+                defaultNewItemType: defaultNewItemType,
+                initialSmartList: smartList,
                 onOpenCreatedItem: { detailItem = $0 }
             )
         }

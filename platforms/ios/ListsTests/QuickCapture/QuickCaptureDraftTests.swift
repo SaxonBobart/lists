@@ -3,6 +3,76 @@ import Testing
 @testable import Lists
 
 struct QuickCaptureDraftTests {
+    @Test func freshCaptureBelongsToItsStartingQueryWithoutTouchingAnOrdinaryDraft() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        for type in Item.ItemType.allCases {
+            for smart in [SmartList.today, .scheduled, .notes, .reminders, .alarms, .flagged] {
+                var draft = QuickCaptureDraft.newItem(type: type, listID: "garage", section: "Next", schedule: nil,
+                                                      smartList: smart, now: now)
+                let initial = draft
+                #expect(!draft.hasChanges(from: initial))
+                draft.title = "Pick up keys"
+                let item = draft.makeItem()
+                #expect(draft.hasChanges(from: initial))
+                #expect(item.type == (smart == .notes ? .note : type))
+                #expect(item.section == "Next" && item.listId == "garage")
+                #expect(smart.matches(item, now: now))
+                #expect(item.flagged == (smart == .flagged))
+                #expect((item.triggers?.alarm?.enabled == true) == (smart == .alarms))
+                if smart == .reminders || smart == .alarms {
+                    #expect(item.due == now.addingTimeInterval(3600))
+                    #expect(NotificationScheduler.singleReminderFireDate(for: item, now: now) == item.due)
+                    draft.setReminderEnabled(false)
+                    #expect(draft.makeItem().reminder == nil)
+                    #expect(draft.makeItem().triggers == nil)
+                } else {
+                    #expect(item.reminder == nil)
+                    #expect(NotificationScheduler.singleReminderFireDate(for: item, now: now) == nil)
+                }
+                if smart == .today || smart == .scheduled {
+                    #expect(item.dueAllDay == (type != .event))
+                }
+            }
+        }
+        for smart in [SmartList.all, .completed, .tags] {
+            let plain = QuickCaptureDraft.newItem(type: .task, listID: "garage", section: nil, schedule: nil,
+                                                  smartList: smart, now: now).makeItem()
+            #expect(plain.due == nil && !plain.flagged && !plain.done)
+            #expect(plain.reminder == nil && plain.triggers == nil)
+        }
+    }
+
+    @Test func lateTodayAndCalendarSlotsKeepTheirDayAndDuration() throws {
+        let clock = Calendar.current
+        let now = try #require(clock.date(bySettingHour: 23, minute: 57, second: 42, of: .now))
+        let today = QuickCaptureDraft.newItem(type: .event, listID: "trip", section: nil,
+                                              schedule: nil, smartList: .today, now: now).makeItem()
+        #expect(SmartList.today.matches(today, now: now))
+        #expect(today.end == today.due?.addingTimeInterval(3600))
+
+        let start = now.addingTimeInterval(86400)
+        let slot = CalendarCaptureSchedule(start: start, end: start.addingTimeInterval(5400), isAllDay: false)
+        for smart in [SmartList.flagged, .today, .alarms, .reminders, .scheduled] {
+            let item = QuickCaptureDraft.newItem(type: .event, listID: "trip", section: nil,
+                                                 schedule: slot, smartList: smart, now: now).makeItem()
+            #expect(item.due == slot.start)
+            #expect(item.end == slot.end)
+            #expect(!item.dueAllDay)
+            #expect(item.flagged == (smart == .flagged))
+            #expect((item.reminder?.enabled == true) == (smart == .alarms || smart == .reminders))
+        }
+        let day = clock.startOfDay(for: start)
+        let placement = CalendarCaptureSchedule(start: day, end: nil, isAllDay: true)
+        let reminder = QuickCaptureDraft.newItem(type: .task, listID: "trip", section: nil,
+                                                schedule: placement, smartList: .reminders, now: now).makeItem()
+        #expect(reminder.dueAllDay && reminder.due == day)
+        #expect(NotificationScheduler.effectiveFireDate(for: reminder) == ReminderPreferences.defaultTime(on: day))
+        let alarm = QuickCaptureDraft.newItem(type: .task, listID: "trip", section: nil,
+                                               schedule: placement, smartList: .alarms, now: now).makeItem()
+        #expect(!alarm.dueAllDay && alarm.due == ReminderPreferences.defaultTime(on: day))
+        #expect(SmartList.alarms.matches(alarm, now: now))
+    }
+
     @Test func propertyCalendarPutsTheChosenDayOnlyInItsNamedField() throws {
         let date = try #require(ISO8601.date(from: "2026-03-08T11:30:00.000Z"))
         var calendar = Calendar(identifier: .gregorian)

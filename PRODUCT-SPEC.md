@@ -436,6 +436,14 @@ a reminder sets an explicit alert and shows the time after any early offset.
 Past reminder times show a warning. Event starts with its span, All Day and
 Reminder. Moving the start keeps the duration.
 
+From Today and Scheduled, a new task or note starts with today's date and
+no alert. From Reminders and Alarms the draft shows an alert one hour
+ahead. A calendar slot supplies its own day and time. Alarms requires a
+time and explains regular notification delivery. Flagged starts flagged
+and Notes starts a note. These defaults are editable. They apply only to
+the initial blank draft and never override a copied item's own settings.
+Cancelling an untouched draft needs no confirmation.
+
 Note starts with a title and the live Markdown body. Return moves into the
 visible body. A multiline title paste puts the following paragraphs before
 existing notes. A body-only note uses up to 72 characters of its first

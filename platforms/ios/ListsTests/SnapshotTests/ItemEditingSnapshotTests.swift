@@ -244,6 +244,19 @@ import XCTest
                                             traits: SnapshotEnvironment.fixedDarkTraits))
     }
 
+    func testReminderMenuAtAccessibilitySize() throws {
+        let now = day.addingTimeInterval(23 * 3600)
+        let initial = QuickCaptureDraft.newItem(type: .task, listID: ItemList.inboxId, section: nil,
+                                                schedule: nil, smartList: .reminders, now: now)
+        let summary = try XCTUnwrap(ScheduleSummary(initial.makeItem(), now: now))
+        let menu = QuickCaptureReminderMenu(summary: summary, onRemind: { _ in }, onChooseDate: { _ in })
+            .padding(.horizontal, 28)
+            .dynamicTypeSize(.accessibility2)
+            .background(Color(.systemBackground))
+        assertSnapshot(of: menu, as: .image(layout: .fixed(width: 320, height: 294),
+                                            traits: SnapshotEnvironment.fixedLightTraits))
+    }
+
     func testCaptureTitleReturnAndMultilinePasteInMountedForm() async throws {
         let store = try await TestStore.seeded()
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)

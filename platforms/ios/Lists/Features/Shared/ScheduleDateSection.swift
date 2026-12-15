@@ -55,15 +55,8 @@ struct ScheduleDateSection: View {
                 .accessibilityIdentifier("\(idPrefix).alarm")
             }
         } footer: {
-            if hasAlarm {
-                Text("Adds this item to Alarms. It uses a regular notification.")
-            }
-            if pastReminder {
-                Text("This reminder time has passed. Choose a later time to get a notification.")
-                    .foregroundStyle(.primary)
-                    .accessibilityIdentifier("\(idPrefix).reminder.past")
-            } else if hasReminder {
-                ReminderDeliveryNotice(store: store)
+            if hasAlarm || hasReminder {
+                ScheduleDeliveryFooter(store: store, isAlarm: hasAlarm, pastReminder: pastReminder, idPrefix: idPrefix)
             }
         }
     }
@@ -137,5 +130,31 @@ struct ScheduleDateSection: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("\(idPrefix).timezone")
         }
+    }
+}
+
+/// A Form section renders one footer. Keep the alarm explanation and
+/// the actual delivery status together so neither can hide the other.
+struct ScheduleDeliveryFooter: View {
+    let store: ItemStore
+    let isAlarm: Bool
+    let pastReminder: Bool
+    let idPrefix: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if isAlarm {
+                Text("Adds this item to Alarms. It uses a regular notification.")
+                    .accessibilityIdentifier("\(idPrefix).alarm.explanation")
+            }
+            if pastReminder {
+                Text("This reminder time has passed. Choose a later time to get a notification.")
+                    .foregroundStyle(.primary)
+                    .accessibilityIdentifier("\(idPrefix).reminder.past")
+            } else {
+                ReminderDeliveryNotice(store: store)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
