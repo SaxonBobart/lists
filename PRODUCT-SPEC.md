@@ -528,6 +528,21 @@ the text on the watch for review. Choose a new time for an expired
 reminder or explicitly save it as a task. Quiet, summarized and
 unconfirmed alerts stay visible in Changes.
 
+### Apple TV
+
+Choose a device on Apple TV. In Lists on iPhone or iPad, check that the
+numbers match. Choose one list, review the preview and tap Show. The
+preview includes up to 50 open top-level tasks and events, with their
+section, flag and start or due date where present. For lists with saved
+filters, the first filter and its sort apply by default. Choose another
+filter or All Open Items in the preview. Include Note Titles is off by
+default and turns off again when you change filters.
+
+Select a row with the remote to read a long title. The display stays
+read-only and changes to the original list never expand the preview.
+Stop from either screen. Putting either app in the background ends
+the session. A lost connection clears the display after a short timeout.
+
 ### Widgets and controls
 
 The small widget shows the current month and opens Calendar. When the
@@ -536,7 +551,7 @@ The medium widget adds Today and blank task, note and event drafts. At a
 distance, the visionOS widget simplifies to the date. Lock
 Screen date widgets open Today. The three iOS Control Center actions each open a
 blank draft after authentication. Settings → Siri & Widgets leads to the
-app's Shortcuts page. Shared displays never receive names, counts or notes.
+app's Shortcuts page. Widgets never receive item titles, counts or notes.
 
 ## Shared item actions and clipboard
 

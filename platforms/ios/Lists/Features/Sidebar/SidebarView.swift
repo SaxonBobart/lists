@@ -141,6 +141,9 @@ struct SidebarView: View {
         .modifier(LibraryPresentation(store: store, choosingDestination: isDestinationModeActive,
                                       beginMove: beginMove, beginLink: beginDocumentLink,
                                       openPage: { select(.page($0)) }))
+        #if os(iOS) && !targetEnvironment(macCatalyst)
+        .modifier(TelevisionPresentation(store: store, enabled: !isDestinationModeActive))
+        #endif
         #if targetEnvironment(macCatalyst)
         .environment(menuRequest)
         .focusedSceneValue(\.libraryMenuActions, isDestinationModeActive ? nil : menuRequest)

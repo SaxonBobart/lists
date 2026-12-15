@@ -1,0 +1,17 @@
+{
+  "layers": [
+    {
+      "filename": "Tray.imagestacklayer"
+    },
+    {
+      "filename": "Cards.imagestacklayer"
+    },
+    {
+      "filename": "Background.imagestacklayer"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

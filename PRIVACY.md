@@ -39,6 +39,14 @@ timestamps, IDs and digests to prevent duplicate changes. Receipts older
 than 30 days are removed as new requests arrive. An offline watch can
 still show the last summary after something changes on the phone.
 
+Apple TV uses Apple's device picker and an encrypted local connection.
+Only after you choose a list and tap Show on iPhone or iPad does Lists
+send the preview to the TV. Anyone in the room can see the list name,
+visible titles, section names, dates, flags and any count of extra items.
+Note titles are optional. The preview excludes document bodies, identifiers,
+attachments and nested items. Lists on Apple TV keeps the preview in memory
+until you stop, leave the app or the connection ends.
+
 ## Permissions
 
 Lists requests permissions when you explicitly use a relevant feature:

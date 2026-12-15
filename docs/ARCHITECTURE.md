@@ -28,6 +28,13 @@ mutating the main library. It retains receipts for 30 days and refuses
 older replays. A capture uses its command ID as document ID. A completion
 checks the full revision inside the ordered write.
 
+`ListsTV` uses DeviceDiscoveryUI and a Network application service.
+It shares `Core/Television` with iPhone and iPad. The listener accepts one
+connection at a time. A foreground window claims the request and presents a
+fixed preview after any active editing. Only local approval for the current
+request can send that preview. The receiver accepts a single bounded list,
+acknowledges it and clears it on disconnect. Neither side persists a session.
+
 ## Runtime and storage
 
 `ListsLibrary` shares one bootstrap task and one `ItemStore` rooted at

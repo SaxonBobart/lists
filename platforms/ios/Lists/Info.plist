@@ -33,6 +33,16 @@
 	<string>1</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSApplicationServices</key>
+	<dict>
+		<key>Advertises</key>
+		<array>
+			<dict>
+				<key>NSApplicationServiceIdentifier</key>
+				<string>Lists-Room-Display</string>
+			</dict>
+		</array>
+	</dict>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Import your calendar events into Lists. Changes in Lists are never sent back to Apple Calendar.</string>
 	<key>NSCameraUsageDescription</key>

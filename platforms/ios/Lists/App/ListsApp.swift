@@ -15,6 +15,7 @@ struct ListsApp: App {
     init() {
         #if os(iOS) && !targetEnvironment(macCatalyst)
         PhoneWatchSession.shared.start()
+        TelevisionSharing.shared.start(onLaunch: true)
         #endif
         let shortcuts = ShortcutLibrary(library: library)
         AppDependencyManager.shared.add(dependency: shortcuts)
@@ -39,7 +40,12 @@ struct ListsApp: App {
                 }
                 .onChange(of: scenePhase) { _, phase in
                     #if os(iOS) && !targetEnvironment(macCatalyst)
-                    if phase == .active { PhoneWatchSession.shared.publishSoon() }
+                    if phase == .active {
+                        PhoneWatchSession.shared.publishSoon()
+                        TelevisionSharing.shared.start()
+                    } else if phase == .background {
+                        TelevisionSharing.shared.stopDisplaying()
+                    }
                     #endif
                     guard phase == .inactive else { return }
                     pendingWriteFlusher.flush(store: library.store)

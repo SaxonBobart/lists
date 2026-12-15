@@ -124,6 +124,7 @@ extension EnvironmentValues {
 /// checks the actual window it was mounted in, including on an external
 /// screen. Waiting ends as soon as the request changes or the view leaves.
 struct WhenFrontmost: UIViewRepresentable {
+    var waitForTextInput = false
     var perform: @MainActor () -> Void
     func makeUIView(context: Context) -> Observer {
         let view = Observer()
@@ -131,10 +132,14 @@ struct WhenFrontmost: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ view: Observer, context: Context) { view.perform = perform }
+    func updateUIView(_ view: Observer, context: Context) {
+        view.waitForTextInput = waitForTextInput
+        view.perform = perform
+    }
     static func dismantleUIView(_ view: Observer, coordinator: ()) { view.cancel() }
 
     final class Observer: UIView {
+        var waitForTextInput = false
         var perform: (@MainActor () -> Void)?
         private var delivery: Task<Void, Never>?
 
@@ -159,7 +164,12 @@ struct WhenFrontmost: UIViewRepresentable {
             while let presented = top.presentedViewController { top = presented }
             guard !top.isBeingPresented, !top.isBeingDismissed, top.transitionCoordinator == nil,
                   let visible = top.viewIfLoaded else { return false }
-            return isDescendant(of: visible)
+            return isDescendant(of: visible) && (!waitForTextInput || !hasTextInput(visible))
+        }
+
+        private func hasTextInput(_ view: UIView) -> Bool {
+            if view.isFirstResponder, view is UITextInput { return true }
+            return view.subviews.contains { hasTextInput($0) }
         }
 
         func cancel() { delivery?.cancel(); delivery = nil }

@@ -32,6 +32,9 @@ and specified in [PRODUCT-SPEC](../PRODUCT-SPEC.md).
 - On a paired Apple Watch and iPhone, test a cold phone launch, offline
   captures, delayed receipts, voice input, wrist-down privacy and switching
   watches. Confirm a duplicate completion leaves the next occurrence open.
+- Use an Apple TV and an iPhone or iPad on the same network. Check picker
+  eligibility, matching numbers, cancellation, note title opt-in, remote
+  navigation, interrupted connections and clearing the screen on exit.
 - Review Markdown round trips with external editors. Change both copies
   between export and import and verify that recovery preserves each one.
 

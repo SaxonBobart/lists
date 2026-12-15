@@ -5,6 +5,7 @@ options:
     iOS: "26.0"
     visionOS: "26.0"
     watchOS: "26.0"
+    tvOS: "26.0"
   developmentLanguage: en
   createIntermediateGroups: true
   groupSortPosition: top
@@ -51,6 +52,9 @@ targets:
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
+        NSApplicationServices:
+          Advertises:
+            - NSApplicationServiceIdentifier: Lists-Room-Display
         NSCalendarsFullAccessUsageDescription: Import your calendar events into Lists. Changes in Lists are never sent back to Apple Calendar.
         NSCameraUsageDescription: Add photos, videos, and scanned documents to your notes.
         NSMicrophoneUsageDescription: Record audio and video sound for your documents.
@@ -95,6 +99,34 @@ targets:
       configs:
         Debug:
           ENABLE_TESTABILITY: YES
+
+  ListsTV:
+    type: application
+    platform: tvOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: ListsTV
+      - path: Lists/Core/Television
+    info:
+      path: ListsTV/Info.plist
+      properties:
+        CFBundleDisplayName: Lists
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen: {}
+        NSApplicationServices:
+          Browses:
+            - NSApplicationServiceIdentifier: Lists-Room-Display
+              NSApplicationServiceUsageDescription: Choose an iPhone or iPad to show a list on this TV.
+              NSApplicationServicePlatformSupport: [iOS, iPadOS]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(LISTS_BUNDLE_ID)"
+        TARGETED_DEVICE_FAMILY: "3"
+        ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
+        SWIFT_EMIT_LOC_STRINGS: YES
+        GENERATE_INFOPLIST_FILE: NO
 
   ListsWatch:
     type: application
@@ -185,6 +217,18 @@ targets:
         DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
 
 schemes:
+  ListsTV:
+    build:
+      targets:
+        ListsTV: all
+    run:
+      config: Debug
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release
   ListsWatch:
     build:
       targets:
