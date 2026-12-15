@@ -40,9 +40,9 @@ import UniformTypeIdentifiers
         path.append(.directory(components))
     }
 
-    func open(_ document: MarkdownFolder.Document) {
+    func open(_ document: MarkdownFolder.Document, created: Bool = false) {
         guard document.folderID == folder.id, currentDirectory == document.directory, draft == nil else { return }
-        draft = MarkdownSourceDraft(document)
+        draft = MarkdownSourceDraft(document, focusOnOpen: created)
         path.append(.file)
     }
 
@@ -123,6 +123,10 @@ struct MarkdownFolderBrowser: View {
                 }
         }
         .interactiveDismissDisabled(session.draft?.protected == true)
+        #if targetEnvironment(macCatalyst)
+        .frame(idealWidth: 700, idealHeight: 590)
+        .presentationSizing(.fitted)
+        #endif
     }
 
     private func level(_ path: [String]) -> some View {
@@ -134,7 +138,7 @@ struct MarkdownFolderBrowser: View {
 private struct MarkdownDirectoryView: View {
     let folder: MarkdownFolder
     let path: [String]
-    let onOpen: (MarkdownFolder.Document) -> Void
+    let onOpen: (MarkdownFolder.Document, Bool) -> Void
     let onCreatedFolder: ([String]) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
@@ -304,7 +308,7 @@ private struct MarkdownDirectoryView: View {
                 } else {
                     file = try await folder.read(in: path, name: name)
                 }
-                onOpen(file)
+                onOpen(file, creating)
             } catch {
                 self.error = error.localizedDescription
                 refresh = UUID()

@@ -117,6 +117,38 @@ struct MarkdownFolderRenderTests: HostedViewTests {
         #expect(session.draft == nil)
     }
 
+    @Test func onlyANewlyCreatedFileRequestsTheKeyboardOnce() async throws {
+        let (root, folder, _) = try await fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let session = MarkdownFolderSession(folder: folder)
+        let store = try await TestStore.seeded()
+        let page = try await folder.create(in: [], proposedName: "Guide", bytes: Data())
+        session.open(page, created: true)
+        let draft = try #require(session.draft)
+        try await render(NavigationStack {
+            MarkdownSourceEditor(folder: folder, draft: draft, store: store, onClose: {}) { _ in Issue.record("Unexpected import") }
+        }, name: "folder-new-file") { host in
+            let input = try #require(Self.source(in: host.view))
+            #expect(input.isFirstResponder)
+            #expect(!draft.focusOnOpen)
+            input.insertText("# Weekend\n\n- [ ] Check train times")
+            #expect(draft.changed && draft.text == "# Weekend\n\n- [ ] Check train times")
+            input.resignFirstResponder()
+        }
+        let untouched = try await folder.read(in: [], name: page.name)
+        #expect(untouched.source.text.isEmpty)
+        session.closeFile()
+        session.open(untouched)
+        let reopened = try #require(session.draft)
+        #expect(!reopened.focusOnOpen)
+        try await render(NavigationStack {
+            MarkdownSourceEditor(folder: folder, draft: reopened, store: store, onClose: {}) { _ in Issue.record("Unexpected import") }
+        }, name: "folder-reopen") { host in
+            let input = try #require(Self.source(in: host.view))
+            #expect(!input.isFirstResponder)
+        }
+    }
+
     @Test func versionReviewInitiallyShowsTheReadOnlyFolderFile() async throws {
         let (root, _, page) = try await fixture()
         defer { try? FileManager.default.removeItem(at: root) }

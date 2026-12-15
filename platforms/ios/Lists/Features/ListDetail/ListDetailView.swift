@@ -306,11 +306,11 @@ struct ListDetailView: View {
             if !documentLinkSession.isActive && (inSelectMode || editingItemId == nil) {
                 if !inSelectMode && effectiveViewMode != .calendar {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button { showingFileImporter = true } label: {
-                            Image(systemName: "doc.badge.plus").accessibilityLabel("Add Files")
-                        }
-                        .disabled(moveSession.isActive || isImportingFiles)
-                        .accessibilityIdentifier("list.files.import")
+                        Button("Add Files", systemImage: "doc.badge.plus") { showingFileImporter = true }
+                            .labelStyle(.iconOnly)
+                            .help("Add Files")
+                            .disabled(moveSession.isActive || isImportingFiles)
+                            .accessibilityIdentifier("list.files.import")
                     }
                 }
                 if !inSelectMode && !childLists.isEmpty {

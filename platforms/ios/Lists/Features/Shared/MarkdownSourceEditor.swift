@@ -9,7 +9,10 @@ import SwiftUI
     var comparing: MarkdownFolder.Document?
     var error: String?
 
-    init(_ document: MarkdownFolder.Document) {
+    var focusOnOpen: Bool
+
+    init(_ document: MarkdownFolder.Document, focusOnOpen: Bool = false) {
+        self.focusOnOpen = focusOnOpen
         self.document = document
         text = document.source.text
     }
@@ -45,6 +48,13 @@ struct MarkdownSourceEditor: View {
             }
             .accessibilityAction(.escape, requestClose)
             .toolbar { controls }
+            .task {
+                guard draft.focusOnOpen else { return }
+                await Task.yield()
+                guard !Task.isCancelled, let view = focus.view, view.window != nil else { return }
+                draft.focusOnOpen = false
+                view.becomeFirstResponder()
+            }
             .overlay { if draft.working { ProgressView().padding().floatingSurface(in: .rect(cornerRadius: 18)) } }
             .confirmationDialog("Save changes to \(draft.document.name)?", isPresented: $draft.closing, titleVisibility: .visible) {
                 Button("Save") { save(close: true) }.accessibilityIdentifier("markdown.source.close.save")
