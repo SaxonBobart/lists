@@ -323,6 +323,25 @@ struct EditorCompletionTests {
         view.undoManager?.undo()
         #expect(view.text == "Original")
     }
+    @Test @MainActor func rendererStaysOnTheBundledOfflinePage() throws {
+        let root = try #require(Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "EditorRenderers"))
+        #expect(MarkdownSyntaxRenderer.permitsNavigation(to: root, mainFrame: true))
+        #expect(!MarkdownSyntaxRenderer.permitsNavigation(to: root, mainFrame: false))
+        #expect(!MarkdownSyntaxRenderer.permitsNavigation(to: root.deletingLastPathComponent().appendingPathComponent("other.html"), mainFrame: true))
+        #expect(!MarkdownSyntaxRenderer.permitsNavigation(to: URL(string: "https://example.org"), mainFrame: true))
+        #expect(!MarkdownSyntaxRenderer.permitsNavigation(to: URL(string: "data:text/html,hello"), mainFrame: true))
+        #expect(!MarkdownSyntaxRenderer.permitsNavigation(to: nil, mainFrame: true))
+        let page = try String(contentsOf: root, encoding: .utf8)
+        let policy = try #require(page.components(separatedBy: #"Content-Security-Policy" content=""#).dropFirst().first?
+            .split(separator: "\"").first)
+        let directives = Set(policy.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) })
+        for directive in ["default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "font-src 'self'",
+                          "img-src data:", "connect-src 'none'", "frame-src 'none'", "worker-src 'none'",
+                          "form-action 'none'", "base-uri 'none'"] {
+            #expect(directives.contains(directive))
+        }
+    }
+
     @Test @MainActor func bundledRendererProducesEquationAndDiagramImages() async throws {
         let renderer = MarkdownSyntaxRenderer.shared
         for (source, kind) in [("x^2 + y^2 = z^2", "inline"), ("graph TD\n A-->B", "diagram")] {

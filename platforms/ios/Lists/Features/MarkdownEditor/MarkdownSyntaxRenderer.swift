@@ -69,6 +69,15 @@ enum MarkdownSyntaxRenderState {
     private var pending: Set<String> = []
     static let didRender = Notification.Name("ListsMarkdownSyntaxRendered")
 
+    private static var rendererPage: URL? {
+        Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "EditorRenderers")
+    }
+
+    static func permitsNavigation(to url: URL?, mainFrame: Bool) -> Bool {
+        guard mainFrame, let url, url.isFileURL, let page = rendererPage else { return false }
+        return url.standardizedFileURL == page.standardizedFileURL
+    }
+
     override init() {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
@@ -77,7 +86,7 @@ enum MarkdownSyntaxRenderState {
         webView.isOpaque = false; webView.backgroundColor = .clear
         webView.scrollView.isScrollEnabled = false; webView.navigationDelegate = self
         cache.totalCostLimit = 32 * 1024 * 1024
-        if let url = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "EditorRenderers") {
+        if let url = Self.rendererPage {
             webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         } else { loadError = CocoaError(.fileNoSuchFile) }
     }
@@ -85,7 +94,8 @@ enum MarkdownSyntaxRenderState {
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { loadError = error }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { loadError = error }
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
-        navigationAction.request.url?.isFileURL == true ? .allow : .cancel
+        Self.permitsNavigation(to: navigationAction.request.url,
+                               mainFrame: navigationAction.targetFrame?.isMainFrame == true) ? .allow : .cancel
     }
     func key(_ span: MarkdownRenderedSource, width: CGFloat, fontSize: CGFloat, dark: Bool) -> String { "\(span.kind)|\(Int(width))|\(fontSize)|\(dark)|\(span.source)" }
     func result(_ span: MarkdownRenderedSource, width: CGFloat, fontSize: CGFloat, dark: Bool, coalescingID: String? = nil) -> MarkdownRenderedImage? {

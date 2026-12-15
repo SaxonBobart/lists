@@ -66,8 +66,10 @@ keeps the imported documents in Lists.
 ## Links and rendering
 
 Markdown rendering, syntax highlighting, equations and diagrams use bundled
-offline resources. Lists does not fetch remote image/link previews or website
-metadata. Opening an external link uses the system and the destination website or app,
+offline resources. The Mac app includes the outgoing network capability
+so WebKit can start its rendering processes. The renderer opens only its
+bundled page, restricts scripts to local resources and blocks network
+requests. Lists does not fetch remote image/link previews or website metadata. Opening an external link uses the system and the destination website or app,
 whose privacy policy then applies.
 
 ## Deleting data
