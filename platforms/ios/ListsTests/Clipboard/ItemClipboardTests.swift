@@ -10,6 +10,33 @@ import UIKit
         try await store.bootstrap()
         return store
     }
+    @Test func editingAPastedDocumentKeepsCustomPropertiesAndExceptionsOnDisk() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("EditedPaste-\(UUID())")
+        let store = ItemStore(store: FileStore(root: folder))
+        try await store.bootstrap()
+        let original = ItemClipboard()
+        var item = Item(type: .task, title: "Service", body: "Keep the receipt.", listId: ItemList.inboxId,
+                        due: Date(timeIntervalSince1970: 1_800_000_000),
+                        recurrence: Recurrence(rrule: "FREQ=YEARLY", excludedDates: ["2028-01-15T08:00:00.000Z"]))
+        item.customProperties = [.init(name: "Odometer", value: "12345")]
+        item.frontmatterExtensions = ["custom_source": "manual"]
+        let payload = try await original.prepare(item, store: store)
+        var draft = try QuickCaptureDraft.pasted(payload.items()[0])
+        draft.title = "Annual service"
+        draft.notes += "\n- [ ] Check tyres"
+        let pasted = try await original.paste(payload, into: .init(listId: item.listId),
+                                              store: store, editedRoot: draft.makeItem())
+        let reopened = ItemStore(store: FileStore(root: folder))
+        try await reopened.bootstrap()
+        let saved = try #require(reopened.item(pasted.id))
+        #expect(saved.id != item.id)
+        #expect(saved.title == draft.title)
+        #expect(saved.body == draft.notes + "\n")
+        #expect(saved.recurrence == item.recurrence)
+        #expect(saved.customProperties == item.customProperties)
+        #expect(saved.frontmatterExtensions["custom_source"]?.trimmingCharacters(in: .whitespacesAndNewlines) == "manual")
+    }
+
     @Test func copiesKeepRepeatAndMetadataButRemapHierarchy() throws {
         let start = Date(timeIntervalSince1970: 1_800_000_000)
         let root = Item(type: .event, title: "Meeting", body: "**Notes**", listId: "inbox", tags: ["work"],

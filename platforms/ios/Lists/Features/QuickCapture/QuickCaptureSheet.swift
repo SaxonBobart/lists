@@ -1,75 +1,35 @@
 import SwiftUI
 
-/// Bottom sheet for adding a new item. Tasks, notes, and events share the
-/// Date/Time + Repeat/Early Reminder + Details layout.
+/// One draft survives type changes. The common actions for each type are
+/// visible immediately, with the rest of the form behind Details.
 struct QuickCaptureSheet: View {
     let store: ItemStore
-    let defaultListId: String
-    let defaultSection: String?
-    let defaultNewItemType: Item.ItemType
     let initialSchedule: CalendarCaptureSchedule?
-    var onOpenCreatedItem: (Item) -> Void = { _ in }
+    let onOpenCreatedItem: (Item) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @FocusState private var titleFocused: Bool
+    @State private var bridge = DocumentFocusBridge()
+    @State private var formatSession: MarkdownFormatPanelSession?
 
     private let pasteOnOpen: Bool
     @State private var didPasteOnOpen = false
+    @State private var confirmReplacement = false
     @State private var clipboardPayload: ItemClipboardPayload?
-    @State private var clipboardBody = ""
-    @State private var pastedScheduleState: (hasDate: Bool, hasTime: Bool, hasReminder: Bool)?
-    @State private var selectedType: Item.ItemType
-    @State private var title: String = ""
-    @State private var tags: [String] = []
+    @State private var draft: QuickCaptureDraft
+    @State private var initialDraft: QuickCaptureDraft
+    @State private var showsDetails = false
 
-    // Date and Time
-    @State private var hasDate: Bool = false
-    @State private var due: Date = Self.defaultDue()
-    @State private var hasTime: Bool = false
-    @State private var hasReminder: Bool = false
-    @State private var hasAlarm: Bool = false
-    @State private var dueTimeZone: String? = nil
-
-    /// Which inline picker is currently visible. Separated from `hasDate` /
-    /// `hasTime` so the user can collapse the picker without disabling the
-    /// row — tapping the row label flips this; the switch flips enable state.
     private enum ExpandedPicker { case none, date, time }
     @State private var expandedPicker: ExpandedPicker = .none
-
-    // Repeat + Early Reminder
-    @State private var repeatPreset: RepeatPreset = .never
-    @State private var customRRule: String? = nil
-    @State private var endRepeatOn: Bool = false
-    @State private var endRepeatDate: Date = Self.defaultEndRepeat()
-    @State private var earlyPreset: EarlyReminderPreset = .none
-    @State private var customEarly: EarlyReminder? = nil
-
-    // Details
-    @State private var flagged: Bool = false
-    @State private var priority: Item.Priority = .none
-    @State private var section: String? = nil
-    @State private var listId: String
-    // Event-only fields (start + end + completable)
-    @State private var endDate: Date = Self.defaultDue().addingTimeInterval(3600)
-    @State private var completable: Bool = false
-    /// All-day event toggle. Mirrors the editor: when on, the Starts/Ends pills
-    /// drop their time component (`displayedComponents` becomes `[.date]`).
-    @State private var allDay: Bool = false
-
-    // Sub-sheet presentation
     @State private var showRepeatCustom = false
     @State private var showEarlyCustom = false
     @State private var showTimeZonePicker = false
     @State private var showSectionPicker = false
     @State private var showDiscardConfirm = false
-    @State private var initialDraft: QuickCaptureDraft?
     @State private var isSaving = false
     @State private var showSaveError = false
     @State private var saveErrorMessage = ""
-    /// Set to true just before calling `dismiss()` from the Discard button so
-    /// the `SheetDismissInterceptor` allows the dismissal to go through even
-    /// while the form is still dirty.
     @State private var pendingDismiss = false
     @State private var itemToOpenAfterDismiss: Item?
 
@@ -83,32 +43,18 @@ struct QuickCaptureSheet: View {
         onOpenCreatedItem: @escaping (Item) -> Void = { _ in }
     ) {
         self.store = store
-        self.defaultListId = defaultListId
-        self.defaultSection = defaultSection
-        self.defaultNewItemType = defaultNewItemType
         self.initialSchedule = initialSchedule
         self.pasteOnOpen = pasteOnOpen
         self.onOpenCreatedItem = onOpenCreatedItem
-        _listId = State(initialValue: defaultListId)
-        let initialType = defaultNewItemType
-        _selectedType = State(initialValue: initialType)
-        _repeatPreset = State(initialValue: .never)
-        _section = State(initialValue: defaultSection)
-        if let schedule = initialSchedule {
-            _due = State(initialValue: schedule.start)
-            _hasDate = State(initialValue: true)
-            _hasTime = State(initialValue: !schedule.isAllDay)
-            _allDay = State(initialValue: schedule.isAllDay)
-            _endDate = State(
-                initialValue: schedule.end
-                    ?? EventDefaults.defaultEnd(
-                        for: schedule.start,
-                        allDay: schedule.isAllDay
-                    )
-            )
-            _dueTimeZone = State(initialValue: TimeZone.current.identifier)
-        }
+        let initial = QuickCaptureDraft.newItem(
+            type: defaultNewItemType, listID: defaultListId,
+            section: defaultSection, schedule: initialSchedule
+        )
+        _draft = State(initialValue: initial)
+        _initialDraft = State(initialValue: initial)
     }
+
+    private var isDirty: Bool { draft.hasChanges(from: initialDraft) }
 
     var body: some View {
         NavigationStack {
@@ -120,344 +66,289 @@ struct QuickCaptureSheet: View {
                 }
                 .disabled(isSaving)
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    pickerInset.disabled(isSaving)
+                    QuickCaptureTypePicker(selection: Binding(
+                        get: { draft.selectedType },
+                        set: { type in
+                            expandedPicker = .none
+                            draft.selectType(type)
+                        }
+                    ))
+                    .glassEffect()
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .disabled(isSaving)
                 }
                 .background {
-                    // While the discard popover is open we drop the modal
-                    // flag so the popover's natural tap-outside dismiss
-                    // works — otherwise the sheet's `isModalInPresentation`
-                    // bleeds into the popover and traps the user.
                     SheetDismissInterceptor(
-                        preventDismiss: isSaving
-                            || (isDirty && !showDiscardConfirm && !pendingDismiss),
-                        onAttempt: {
-                            if !isSaving { showDiscardConfirm = true }
-                        }
+                        preventDismiss: isSaving || (isDirty && !showDiscardConfirm && !pendingDismiss),
+                        onAttempt: { if !isSaving { showDiscardConfirm = true } }
                     )
                 }
                 .navigationTitle("New Item")
                 .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        if isDirty {
-                            showDiscardConfirm = true
-                        } else {
-                            dismiss()
+                .toolbar { toolbar }
+                .task {
+                    await Task.yield()
+                    guard !Task.isCancelled else { return }
+                    bridge.focusTitle()
+                }
+                .onAppear {
+                    if pasteOnOpen && !didPasteOnOpen {
+                        didPasteOnOpen = true
+                        pasteIntoDraft()
+                    }
+                }
+                .overlay(alignment: .bottom) {
+                    if let formatSession {
+                        MarkdownFormatPanelOverlay(session: formatSession) {
+                            withFormAnimation { self.formatSession = nil }
                         }
-                    } label: {
-                        Image(systemName: "xmark")
-                            .accessibilityLabel("Cancel")
-                    }
-                    .tint(Color.primary)
-                    .disabled(isSaving)
-                    .accessibilityIdentifier("quickcapture.cancel")
-                    .popover(isPresented: $showDiscardConfirm) {
-                        QuickCaptureDiscardPopover(
-                            title: "Are you sure you want to discard this new item?",
-                            onDiscard: discardChanges
-                        )
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    if ItemClipboard.shared.canPaste {
-                        Button("Paste", systemImage: "doc.on.clipboard", action: pasteIntoDraft)
-                            .accessibilityIdentifier("quickcapture.paste")
-                            .disabled(isSaving)
+                .sheet(isPresented: $showRepeatCustom) {
+                    CustomRepeatSheet(initialRRule: draft.customRRule, startDate: draft.due) { rule in
+                        draft.customRRule = rule
+                        draft.repeatPreset = .custom
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        add(openCreatedItem: true)
-                    } label: {
-                        Image(systemName: openCreatedItemIcon)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(.white)
-                            .accessibilityLabel(openCreatedItemLabel)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.circle)
-                    .tint(ListsTokens.documentAccent)
-                    .disabled(trimmedTitle.isEmpty || isSaving)
-                    .accessibilityIdentifier("quickcapture.save.and.open.notes")
-                }
-                ToolbarSpacer(.fixed, placement: .topBarTrailing)
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        add(openCreatedItem: false)
-                    } label: {
-                        Image(systemName: "checkmark")
-                            .fontWeight(.semibold)
-                            .foregroundStyle(.white)
-                            .accessibilityLabel("Add")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.circle)
-                    .tint(ListsTokens.accent)
-                    .disabled(trimmedTitle.isEmpty || isSaving)
-                    .accessibilityIdentifier("quickcapture.save")
-                }
-            }
-            .defaultFocus($titleFocused, true)
-            .task {
-                // Request keyboard focus after the presented field joins the hierarchy.
-                // defaultFocus alone does not activate the keyboard on iPhone.
-                await Task.yield()
-                guard !Task.isCancelled else { return }
-                titleFocused = true
-            }
-            .onAppear {
-                if initialDraft == nil { initialDraft = draft }
-                if pasteOnOpen && !didPasteOnOpen { didPasteOnOpen = true; pasteIntoDraft() }
-            }
-            .onChange(of: selectedType) { _, newValue in
-                // Events always carry a start + end (like the editor). Seed a
-                // sensible end if the carried-over value isn't after the start.
-                if newValue == .event, endDate <= due {
-                    endDate = due.addingTimeInterval(3600)
-                }
-            }
-            .onChange(of: hasDate) { oldValue, newValue in
-                if pastedScheduleState?.hasDate == newValue { return }
-                pastedScheduleState = nil
-                withFormAnimation {
-                    if newValue && !oldValue {
-                        if !hasReminder { hasReminder = true }
-                        // Only auto-expand the calendar when Time isn't also
-                        // being turned on — otherwise the Time cascade wants
-                        // the time wheel and we'd clobber it here.
-                        if !hasTime { expandedPicker = .date }
-                    } else if oldValue && !newValue {
-                        hasTime = false
-                        hasReminder = false
-                        earlyPreset = .none
-                        customEarly = nil
-                        hasAlarm = false
-                        expandedPicker = .none
+                .sheet(isPresented: $showEarlyCustom) {
+                    EarlyReminderCustomSheet(
+                        initialValue: draft.customEarly?.value ?? 5,
+                        initialUnit: draft.customEarly?.unit ?? .minute
+                    ) { value, unit in
+                        draft.customEarly = EarlyReminder(value: value, unit: unit)
+                        draft.earlyPreset = .custom
                     }
                 }
-            }
-            .onChange(of: hasTime) { oldValue, newValue in
-                if pastedScheduleState?.hasTime == newValue { return }
-                pastedScheduleState = nil
-                withFormAnimation {
-                    if newValue && !oldValue {
-                        if !hasDate { hasDate = true }
-                        if !hasReminder { hasReminder = true }
-                        expandedPicker = .time
-                    } else if oldValue && !newValue {
-                        hasAlarm = false
-                        expandedPicker = .none
-                    }
+                .sheet(isPresented: $showTimeZonePicker) {
+                    TimeZonePickerSheet(identifier: $draft.dueTimeZone)
                 }
-            }
-            .onChange(of: hasReminder) { _, newValue in
-                if pastedScheduleState?.hasReminder == newValue { return }
-                pastedScheduleState = nil
-                withFormAnimation {
-                    if newValue {
-                        if !hasDate { hasDate = true }
-                        // Reminder does NOT auto-enable Time — date-only
-                        // reminders are valid (fire at start of day). Only
-                        // expand the time wheel if the user already turned
-                        // Time on themselves.
-                        if hasTime { expandedPicker = .time }
-                    } else {
-                        earlyPreset = .none
-                        customEarly = nil
-                        hasAlarm = false
-                    }
+                .sheet(isPresented: $showSectionPicker) {
+                    SectionPickerSheet(store: store, listId: draft.listId, section: $draft.section)
+                        .tint(.primary)
                 }
-            }
-            .onChange(of: repeatPreset) { _, newValue in
-                if newValue == .never {
-                    endRepeatOn = false
-                }
-            }
-            .sheet(isPresented: $showRepeatCustom) {
-                CustomRepeatSheet(initialRRule: customRRule, startDate: hasScheduledDate ? due : .now) { rrule in
-                    customRRule = rrule
-                }
-            }
-            .sheet(isPresented: $showEarlyCustom) {
-                EarlyReminderCustomSheet(
-                    initialValue: customEarly?.value ?? 5,
-                    initialUnit: customEarly?.unit ?? .minute
-                ) { value, unit in
-                    customEarly = EarlyReminder(value: value, unit: unit)
-                }
-            }
-            .sheet(isPresented: $showTimeZonePicker) {
-                TimeZonePickerSheet(identifier: $dueTimeZone)
-            }
-            .sheet(isPresented: $showSectionPicker) {
-                SectionPickerSheet(
-                    store: store,
-                    listId: listId,
-                    section: $section
-                )
-                .tint(.primary)
-            }
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
+        .alert("Replace this draft?", isPresented: $confirmReplacement) {
+            Button("Replace", role: .destructive, action: pasteIntoDraft)
+                .accessibilityIdentifier("quickcapture.paste.replace")
+            Button("Cancel", role: .cancel) {}
+                .accessibilityIdentifier("quickcapture.paste.cancel")
+        } message: {
+            Text("Pasting a copied item will replace your unsaved changes.")
+        }
         .alert("Couldn’t Add Item", isPresented: $showSaveError) {
-            Button("OK", role: .cancel) {
-                saveErrorMessage = ""
-            }
-            .accessibilityIdentifier("quickcapture.persistence.error.dismiss")
+            Button("OK", role: .cancel) { saveErrorMessage = "" }
+                .accessibilityIdentifier("quickcapture.persistence.error.dismiss")
         } message: {
             Text(saveErrorMessage)
         }
     }
 
-    // MARK: - Animated bindings (so picker insertion/collapse animates)
-
-    private var dateBinding: Binding<Bool> {
-        Binding(
-            get: { hasDate },
-            set: { newValue in
-                withFormAnimation { hasDate = newValue }
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Button {
+                if isDirty { showDiscardConfirm = true }
+                else { dismiss() }
+            } label: {
+                Image(systemName: "xmark").accessibilityLabel("Cancel")
             }
-        )
-    }
-
-    private var timeBinding: Binding<Bool> {
-        Binding(
-            get: { hasTime },
-            set: { newValue in withFormAnimation { hasTime = newValue } }
-        )
-    }
-
-    /// Turning Alarm on implies "alarm at this time" — auto-enable Reminder
-    /// and Time (the cascades in `onChange(of: hasReminder)` /
-    /// `onChange(of: hasTime)` flip Date on and expand the time wheel).
-    private var alarmBinding: Binding<Bool> {
-        Binding(
-            get: { hasAlarm },
-            set: { newValue in
-                withFormAnimation {
-                    hasAlarm = newValue
-                    if newValue {
-                        if !hasReminder { hasReminder = true }
-                        if !hasTime { hasTime = true }
-                    }
+            .tint(.primary)
+            .disabled(isSaving)
+            .accessibilityIdentifier("quickcapture.cancel")
+            .popover(isPresented: $showDiscardConfirm) {
+                QuickCaptureDiscardPopover(
+                    title: "Are you sure you want to discard this new item?",
+                    onDiscard: discardChanges
+                )
+            }
+        }
+        if ItemClipboard.shared.canPaste {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Paste", systemImage: "doc.on.clipboard") {
+                    if isDirty { confirmReplacement = true }
+                    else { pasteIntoDraft() }
                 }
+                .accessibilityIdentifier("quickcapture.paste")
+                .disabled(isSaving)
             }
-        )
-    }
-
-    private var endRepeatBinding: Binding<Bool> {
-        Binding(
-            get: { endRepeatOn },
-            set: { newValue in
-                withFormAnimation { endRepeatOn = newValue }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
+                add(openCreatedItem: true)
+            } label: {
+                Image(systemName: "text.document")
+                    .fontWeight(.semibold)
+                    .accessibilityLabel("Add and Open")
             }
-        )
-    }
-
-    // MARK: - Subviews
-
-    @ViewBuilder
-    private var pickerInset: some View {
-        QuickCaptureTypePicker(
-            selection: $selectedType
-        )
-            .glassEffect()
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
+            .tint(ListsTokens.documentAccent)
+            .disabled(draft.saveTitle.isEmpty || isSaving)
+            .accessibilityIdentifier("quickcapture.save.and.open.notes")
+        }
+        ToolbarSpacer(.fixed, placement: .topBarTrailing)
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
+                add(openCreatedItem: false)
+            } label: {
+                Image(systemName: "checkmark")
+                    .fontWeight(.semibold)
+                    .foregroundStyle(.white)
+                    .accessibilityLabel("Add")
+            }
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.circle)
+            .tint(ListsTokens.accent)
+            .disabled(draft.saveTitle.isEmpty || isSaving)
+            .accessibilityIdentifier("quickcapture.save")
+        }
     }
 
     private var form: some View {
         Form {
             QuickCaptureTitleSection(
-                leadingDecorationIcon: leadingDecorationIcon,
-                placeholder: titlePlaceholder,
-                title: $title,
-                titleFocused: $titleFocused
+                draft: $draft,
+                bridge: bridge,
+                onBeginTitle: dismissFormatPanel,
+                onFormat: { session in withFormAnimation { formatSession = session } }
             )
 
-                QuickCaptureDateAndTimeSection(
-                    selectedType: selectedType,
-                    due: $due,
-                    endDate: $endDate,
-                    allDay: $allDay,
-                    completable: $completable,
-                    hasDate: dateBinding,
-                    hasTime: timeBinding,
-                    hasReminder: $hasReminder,
-                    hasAlarm: alarmBinding,
-                    datePickerExpanded: expandedPicker == .date,
-                    timePickerExpanded: expandedPicker == .time,
-                    dateSubtitle: dateSubtitle,
-                    timeSubtitle: timeSubtitle,
-                    timeZoneLabel: TimeZoneLabel.display(for: dueTimeZone),
-                    onToggleDatePicker: {
-                        withFormAnimation {
-                            expandedPicker = expandedPicker == .date ? .none : .date
-                        }
-                    },
-                    onToggleTimePicker: {
-                        withFormAnimation {
-                            expandedPicker = expandedPicker == .time ? .none : .time
-                        }
-                    },
-                    onShowTimeZonePicker: { showTimeZonePicker = true }
-                )
-                if hasScheduledDate {
-                    QuickCaptureRepeatAndEarlySection(
-                        repeatPresets: availableRepeatPresets,
-                        repeatPreset: $repeatPreset,
-                        repeatDisplay: currentRepeatDisplay,
-                        endRepeatOn: endRepeatBinding,
-                        endRepeatDate: $endRepeatDate,
-                        endRepeatSubtitle: endRepeatSubtitle,
-                        hasReminder: hasReminder,
-                        earlyPreset: $earlyPreset,
-                        earlyDisplay: currentEarlyDisplay,
-                        onShowRepeatCustom: { showRepeatCustom = true },
-                        onShowEarlyCustom: { showEarlyCustom = true }
-                    )
+            if draft.selectedType == .event || draft.hasDate || showsDetails {
+                schedule
+            } else if draft.selectedType == .task {
+                QuickCaptureReminderMenu { date in
+                    withFormAnimation {
+                        draft.remind(at: date)
+                        expandedPicker = .none
+                    }
+                } onChooseDate: { withReminder in
+                    endEditing()
+                    withFormAnimation {
+                        if withReminder { draft.setReminderEnabled(true) }
+                        else { draft.setDateEnabled(true) }
+                        expandedPicker = .date
+                    }
                 }
+            }
+            if draft.hasScheduledDate && (showsDetails || draft.repeatPreset != .never || draft.earlyPreset != .none) {
+                repeats
+            }
+
+            Section {
+                DetailFormListMenuRow(
+                    lists: activeLists,
+                    selectedListId: draft.listId,
+                    selectedList: selectedList
+                ) { list in
+                    if draft.listId != list.id {
+                        draft.listId = list.id
+                        draft.section = nil
+                    }
+                }
+                .accessibilityIdentifier("quickcapture.list")
+                Button {
+                    endEditing()
+                    withFormAnimation {
+                        expandedPicker = .none
+                        showsDetails.toggle()
+                    }
+                } label: {
+                    HStack {
+                        DetailFormRowLabel(
+                            title: "Details",
+                            subtitle: showsDetails ? nil : summary,
+                            systemImage: "slider.horizontal.3"
+                        )
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold))
+                            .rotationEffect(.degrees(showsDetails ? 90 : 0))
+                            .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(showsDetails ? "Expanded" : "Collapsed")
+                .accessibilityIdentifier("quickcapture.details")
+            }
+            if showsDetails {
                 QuickCaptureDetailsSection(
-                    showsCompletable: selectedType == .event,
-                    completable: $completable,
-                    flagged: $flagged,
-                    priority: $priority,
-                    tags: $tags,
-                    section: $section,
-                    listId: $listId,
-                    activeLists: activeLists,
-                    selectedList: selectedList,
+                    showsCompletable: draft.selectedType == .event,
+                    completable: $draft.completable,
+                    flagged: $draft.flagged,
+                    priority: $draft.priority,
+                    tags: $draft.tags,
+                    section: $draft.section,
                     sectionDisplayName: sectionDisplayName,
                     onShowSectionPicker: { showSectionPicker = true }
                 )
-
+            }
         }
         .listSectionSpacing(.compact)
+        .scrollDismissesKeyboard(.interactively)
         .scrollContentBackground(.hidden)
-        // Explicit grouped backdrop so the section cards contrast against the
-        // sheet in light mode.
         .background(Color(.systemGroupedBackground))
     }
 
-    // MARK: - Helpers
-
-    private var trimmedTitle: String {
-        title.trimmingCharacters(in: .whitespacesAndNewlines)
+    private var schedule: some View {
+        QuickCaptureDateAndTimeSection(
+            selectedType: draft.selectedType,
+            due: Binding(get: { draft.due }, set: { draft.moveStart(to: $0) }),
+            endDate: Binding(get: { draft.endDate }, set: { end in
+                draft.endDate = max(end, draft.due.addingTimeInterval(60))
+                draft.keepEventSchedule()
+            }),
+            allDay: Binding(get: { draft.allDay }, set: { draft.setEventAllDay($0) }),
+            expanded: showsDetails,
+            reminderSubtitle: draft.reminderSubtitle,
+            pastReminder: draft.hasReminder && NotificationScheduler.singleReminderFireDate(for: draft.makeItem()) == nil,
+            hasDate: Binding(get: { draft.hasDate }, set: { enabled in
+                changePicker(enabled ? .date : .none) { draft.setDateEnabled(enabled) }
+            }),
+            hasTime: Binding(get: { draft.hasTime }, set: { enabled in
+                changePicker(enabled ? .time : .none) { draft.setTimeEnabled(enabled) }
+            }),
+            hasReminder: Binding(get: { draft.hasReminder }, set: { enabled in
+                let pickTime = enabled && !draft.hasScheduledDate
+                changePicker(pickTime ? .time : .none) { draft.setReminderEnabled(enabled) }
+            }),
+            hasAlarm: Binding(get: { draft.hasAlarm }, set: { enabled in
+                changePicker(enabled && draft.selectedType != .event ? .time : .none) {
+                    draft.setAlarmEnabled(enabled)
+                }
+            }),
+            datePickerExpanded: expandedPicker == .date,
+            timePickerExpanded: expandedPicker == .time,
+            dateSubtitle: ScheduleFormatting.relativeDateSubtitle(for: draft.due),
+            timeSubtitle: ScheduleFormatting.timeSubtitle(for: draft.due),
+            timeZoneLabel: TimeZoneLabel.display(for: draft.dueTimeZone),
+            onToggleDatePicker: { changePicker(expandedPicker == .date ? .none : .date) {} },
+            onToggleTimePicker: { changePicker(expandedPicker == .time ? .none : .time) {} },
+            onShowTimeZonePicker: { showTimeZonePicker = true }
+        )
     }
 
-    /// Events always have a start date even though they do not use the task
-    /// Date toggle. Their recurrence and early-reminder controls therefore
-    /// remain available when `hasDate` is false.
-    private var hasScheduledDate: Bool {
-        selectedType == .event || hasDate
-    }
-
-    /// True when any field has been touched beyond its initial defaults.
-    /// Drives the discard-confirmation dialog on the cancel button.
-    private var isDirty: Bool {
-        initialDraft.map { draft.hasChanges(from: $0) } ?? false
+    private var repeats: some View {
+        QuickCaptureRepeatAndEarlySection(
+            repeatPresets: RepeatPreset.taskOptions,
+            repeatPreset: $draft.repeatPreset,
+            repeatDisplay: currentRepeatDisplay,
+            endRepeatOn: $draft.endRepeatOn,
+            endRepeatDate: $draft.endRepeatDate,
+            endRepeatSubtitle: ScheduleFormatting.longDate(draft.endRepeatDate),
+            hasReminder: draft.hasReminder,
+            earlyPreset: $draft.earlyPreset,
+            earlyDisplay: currentEarlyDisplay,
+            onShowRepeatCustom: { showRepeatCustom = true },
+            onShowEarlyCustom: { showEarlyCustom = true }
+        )
+        .onChange(of: draft.repeatPreset) { _, preset in
+            if preset == .never { draft.endRepeatOn = false }
+            else if draft.selectedType == .event { draft.keepEventSchedule() }
+        }
     }
 
     private var activeLists: [ItemList] {
@@ -465,71 +356,56 @@ struct QuickCaptureSheet: View {
     }
 
     private var selectedList: ItemList? {
-        store.lists.first { $0.id == listId }
+        store.lists.first { $0.id == draft.listId }
     }
 
-    private var leadingDecorationIcon: String {
-        switch selectedType {
-        case .task:  return "circle"
-        case .note:  return "text.document.fill"
-        case .event: return "calendar"
-        }
-    }
-
-    private var titlePlaceholder: String {
-        selectedType.titlePlaceholder
-    }
-
-    private var openCreatedItemIcon: String {
-        "text.document"
-    }
-
-    private var openCreatedItemLabel: String {
-        "Add and Open Notes"
-    }
-
-    private var availableRepeatPresets: [RepeatPreset] {
-        RepeatPreset.taskOptions
-    }
-
-    /// Resolves an `Item.section` UUID-string to the section's user-visible
-    /// name. Returns nil when no current list match exists (the section was
-    /// deleted out from under us, or the value is a stale legacy free-form
-    /// string from a list that hasn't been opened in the new build yet — in
-    /// the latter case we just show the raw value as a fallback).
     private func sectionDisplayName(_ value: String) -> String? {
-        guard let list = store.lists.first(where: { $0.id == listId }) else { return nil }
-        if let match = list.sections.first(where: { $0.id.uuidString == value }) {
+        if let match = selectedList?.sections.first(where: { $0.id.uuidString == value }) {
             return match.name
         }
-        // Legacy fallback: treat as a free-form name if it's not a UUID.
         return UUID(uuidString: value) == nil ? value : nil
     }
 
+    private var summary: String? {
+        var fields: [String] = []
+        if let section = draft.section.flatMap(sectionDisplayName) { fields.append(section) }
+        if draft.flagged { fields.append("Flagged") }
+        if draft.priority != .none { fields.append(draft.priority.rawValue.capitalized + " priority") }
+        if draft.completable && draft.selectedType == .event { fields.append("Completable") }
+        fields += draft.tags.map { "#" + $0 }
+        return fields.isEmpty ? nil : fields.joined(separator: " · ")
+    }
+
     private var currentRepeatDisplay: String {
-        if repeatPreset == .custom {
-            return customRRule.flatMap { RecurrenceRule.parse($0)?.shortLabel } ?? "Custom"
+        if draft.repeatPreset == .custom {
+            return draft.customRRule.flatMap { RecurrenceRule.parse($0)?.shortLabel } ?? "Custom"
         }
-        return repeatPreset.displayName
+        return draft.repeatPreset.displayName
     }
 
     private var currentEarlyDisplay: String {
-        if earlyPreset == .custom {
-            return CustomEarlyReminder.displayName(for: customEarly)
+        if draft.earlyPreset == .custom {
+            return CustomEarlyReminder.displayName(for: draft.customEarly)
         }
-        return earlyPreset.displayName
+        return draft.earlyPreset.displayName
     }
 
-    private var dateSubtitle: String {
-        ScheduleFormatting.relativeDateSubtitle(for: due)
+    private func changePicker(_ picker: ExpandedPicker, update: () -> Void) {
+        if picker != .none { endEditing() }
+        withFormAnimation {
+            update()
+            expandedPicker = picker
+        }
     }
 
-    private var timeSubtitle: String {
-        ScheduleFormatting.timeSubtitle(for: due)
+    private func dismissFormatPanel() {
+        formatSession?.restoreKeyboard(refocusesTextView: false)
+        formatSession = nil
     }
 
-    private var endRepeatSubtitle: String {
-        ScheduleFormatting.longDate(endRepeatDate)
+    private func endEditing() {
+        dismissFormatPanel()
+        bridge.endEditing()
     }
 
     private func discardChanges() {
@@ -543,70 +419,17 @@ struct QuickCaptureSheet: View {
         withAnimation(reduceMotion ? nil : .smooth, updates)
     }
 
-    private static func defaultDue() -> Date {
-        ReminderPreferences.defaultTime()
-    }
-
-    private static func defaultEndRepeat() -> Date {
-        ScheduleFormatting.defaultEndRepeat()
-    }
-
-    private var draft: QuickCaptureDraft {
-        QuickCaptureDraft(
-            selectedType: selectedType,
-            title: title,
-            tags: tags,
-            notes: clipboardBody,
-            hasDate: hasDate,
-            due: due,
-            hasTime: hasTime,
-            hasReminder: hasReminder,
-            hasAlarm: hasAlarm,
-            dueTimeZone: dueTimeZone,
-            repeatPreset: repeatPreset,
-            customRRule: customRRule,
-            endRepeatOn: endRepeatOn,
-            endRepeatDate: endRepeatDate,
-            earlyPreset: earlyPreset,
-            customEarly: customEarly,
-            flagged: flagged,
-            priority: priority,
-            section: section,
-            listId: listId,
-            endDate: endDate,
-            completable: completable,
-            allDay: allDay
-        )
-    }
-
     private func pasteIntoDraft() {
         do {
             let payload = try ItemClipboard.shared.read()
             let originals = try payload.items()
-            let copies = ItemClipboard.copies(originals, destination: .init(listId: listId, section: section, schedule: initialSchedule))
+            let copies = ItemClipboard.copies(originals, destination: .init(
+                listId: draft.listId, section: draft.section, schedule: initialSchedule
+            ))
             guard let item = copies.first else { return }
-            pastedScheduleState = (item.due != nil, item.due != nil && !item.dueAllDay, item.reminder?.enabled == true)
             clipboardPayload = payload
-            clipboardBody = item.body
-            selectedType = item.type
-            title = item.title
-            tags = item.tags
-            hasDate = item.due != nil
-            due = item.due ?? Self.defaultDue()
-            dueTimeZone = item.dueTimeZone
-            hasTime = item.due != nil && !item.dueAllDay
-            allDay = item.dueAllDay
-            endDate = item.end ?? due.addingTimeInterval(3600)
-            flagged = item.flagged
-            priority = item.priority
-            completable = item.completable
-            hasReminder = item.reminder?.enabled == true
-            hasAlarm = item.triggers?.alarm?.enabled == true
-            customEarly = item.reminder?.early
-            earlyPreset = customEarly == nil ? .none : .custom
-            customRRule = item.recurrence?.rrule
-            repeatPreset = customRRule == nil ? .never : .custom
-            endRepeatOn = false
+            draft = .pasted(item)
+            expandedPicker = .none
         } catch {
             saveErrorMessage = error.localizedDescription
             showSaveError = true
@@ -614,7 +437,7 @@ struct QuickCaptureSheet: View {
     }
 
     private func add(openCreatedItem: Bool) {
-        guard !isSaving, !trimmedTitle.isEmpty else { return }
+        guard !isSaving, !draft.saveTitle.isEmpty else { return }
         let item = draft.makeItem()
         isSaving = true
         showSaveError = false

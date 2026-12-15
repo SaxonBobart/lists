@@ -207,6 +207,14 @@ The primary "done / save / confirm" action in a toolbar is a **filled accent cir
 
 The document page's `document.done` (hide-keyboard) tick only appears while a field on the page holds the keyboard — hidden when nothing is focused, like the inline editor's Done on the list screens (driven by keyboard show/hide observation, no inset handling).
 
+## Quick Capture
+
+Keep the segmented type picker and a single filled checkmark for Add. The
+document glyph saves and opens. Reuse the document title, Markdown editor and
+keyboard. Notes start on the text margin. Task and event bodies align with
+their titles. Keep List and the Details disclosure visible. Show configured
+dates and actual reminder times in the form, including early offsets.
+
 ## Event date/time editor
 
 An event's schedule uses the Apple Calendar pattern, not the task Date/Time toggles: **Starts** and **Ends** rows each show a compact date pill, plus a time pill unless **All Day** is on; the All Day toggle drops the time component (`displayedComponents` `[.date]` vs `[.date, .hourAndMinute]`). Start and end are mandatory for events; shared defaults and loaded-data repair belong in `EventDefaults.normalize`.

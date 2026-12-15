@@ -5,7 +5,9 @@ struct QuickCaptureDateAndTimeSection: View {
     @Binding var due: Date
     @Binding var endDate: Date
     @Binding var allDay: Bool
-    var completable: Binding<Bool>? = nil
+    let expanded: Bool
+    let reminderSubtitle: String?
+    let pastReminder: Bool
     @Binding var hasDate: Bool
     @Binding var hasTime: Bool
     @Binding var hasReminder: Bool
@@ -25,26 +27,34 @@ struct QuickCaptureDateAndTimeSection: View {
                 QuickCaptureEventScheduleRows(
                     due: $due,
                     endDate: $endDate,
-                    allDay: $allDay,
-                    completable: completable
+                    allDay: $allDay
                 )
             } else {
                 taskDateAndTimeRows
             }
 
             Toggle(isOn: $hasReminder) {
-                DetailFormRowLabel(title: "Reminder", subtitle: nil, systemImage: "bell")
+                DetailFormRowLabel(title: "Reminder", subtitle: reminderSubtitle, systemImage: "bell")
             }
             .tint(.green)
             .accessibilityIdentifier("quickcapture.reminder")
 
-            Toggle(isOn: $hasAlarm) {
-                DetailFormRowLabel(title: "Alarm", subtitle: nil, systemImage: "alarm.waves.left.and.right")
+            if expanded || hasAlarm {
+                Toggle(isOn: $hasAlarm) {
+                    DetailFormRowLabel(title: "Alarm", systemImage: "alarm.waves.left.and.right")
+                }
+                .tint(.green)
+                .accessibilityIdentifier("quickcapture.alarm")
             }
-            .tint(.green)
-            .accessibilityIdentifier("quickcapture.alarm")
-        } header: {
-            Text("Date and Time")
+        } footer: {
+            if hasAlarm {
+                Text("Adds this item to Alarms. It uses a regular notification.")
+            }
+            if pastReminder {
+                Text("This reminder time has passed. Choose a later time to get a notification.")
+                    .foregroundStyle(ListsTokens.Semantic.warning)
+                    .accessibilityIdentifier("quickcapture.reminder.past")
+            }
         }
     }
 
@@ -66,6 +76,7 @@ struct QuickCaptureDateAndTimeSection: View {
                 displayedComponents: .date
             )
             .datePickerStyle(.graphical)
+            .accessibilityIdentifier("quickcapture.date.picker")
             .labelsHidden()
             .tint(.blue)
             .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 8, trailing: 16))
@@ -87,6 +98,7 @@ struct QuickCaptureDateAndTimeSection: View {
                 displayedComponents: .hourAndMinute
             )
             .datePickerStyle(.wheel)
+            .accessibilityIdentifier("quickcapture.time.picker")
             .labelsHidden()
             .tint(.blue)
             .frame(maxWidth: .infinity, alignment: .center)
@@ -114,6 +126,46 @@ struct QuickCaptureDateAndTimeSection: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("quickcapture.timezone")
+        }
+    }
+}
+
+struct QuickCaptureReminderMenu: View {
+    let onRemind: (Date) -> Void
+    let onChooseDate: (Bool) -> Void
+
+    var body: some View {
+        Section {
+            Menu {
+                Button("In 15 Minutes", systemImage: "clock") {
+                    onRemind(Date.now.addingTimeInterval(15 * 60))
+                }
+                .accessibilityIdentifier("quickcapture.remind.quarter")
+                Button("In an Hour", systemImage: "clock") {
+                    onRemind(Date.now.addingTimeInterval(60 * 60))
+                }
+                .accessibilityIdentifier("quickcapture.remind.hour")
+                Button("Tomorrow at \(ScheduleFormatting.timeSubtitle(for: ReminderPreferences.defaultTime()))",
+                       systemImage: "sunrise") {
+                    if let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: .now) {
+                        onRemind(ReminderPreferences.defaultTime(on: tomorrow))
+                    }
+                }
+                .accessibilityIdentifier("quickcapture.remind.tomorrow")
+                Button("Choose Date and Time…", systemImage: "calendar.badge.clock") {
+                    onChooseDate(true)
+                }
+                .accessibilityIdentifier("quickcapture.remind.choose")
+                Divider()
+                Button("Due Date Without Reminder…", systemImage: "calendar") {
+                    onChooseDate(false)
+                }
+                .accessibilityIdentifier("quickcapture.date.only")
+            } label: {
+                DetailFormPickerRowLabel(title: "Remind Me", value: "", systemImage: "bell")
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("quickcapture.remind")
         }
     }
 }

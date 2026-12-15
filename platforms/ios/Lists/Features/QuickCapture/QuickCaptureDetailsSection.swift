@@ -7,14 +7,19 @@ struct QuickCaptureDetailsSection: View {
     @Binding var priority: Item.Priority
     @Binding var tags: [String]
     @Binding var section: String?
-    @Binding var listId: String
-    let activeLists: [ItemList]
-    let selectedList: ItemList?
     let sectionDisplayName: (String) -> String?
     let onShowSectionPicker: () -> Void
 
     var body: some View {
         Section("Organization") {
+            if showsCompletable {
+                Toggle(isOn: $completable) {
+                    DetailFormRowLabel(title: "Completable", systemImage: "checkmark.circle")
+                }
+                .tint(.green)
+                .accessibilityIdentifier("quickcapture.completable")
+            }
+
             Toggle(isOn: $flagged) {
                 DetailFormRowLabel(
                     title: "Flag",
@@ -51,18 +56,6 @@ struct QuickCaptureDetailsSection: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("quickcapture.section")
-
-            DetailFormListMenuRow(
-                lists: activeLists,
-                selectedListId: listId,
-                selectedList: selectedList
-            ) { list in
-                if listId != list.id {
-                    listId = list.id
-                    section = nil
-                }
-            }
-            .accessibilityIdentifier("quickcapture.list")
         }
     }
 }

@@ -45,6 +45,66 @@ import XCTest
     func testSelectedEventAndTimedTask_Accessibility() {
         assertSnapshot(of: cards(width: 393, larger: true), as: .image(layout: .fixed(width: 393, height: 700), traits: SnapshotEnvironment.fixedDarkTraits))
     }
+    func testQuickNote() async throws {
+        let store = try await TestStore.seeded()
+        try await ItemClipboard.shared.copy(Item(type: .note, title: "Example", listId: ItemList.inboxId), store: store)
+        let view = QuickCaptureSheet(store: store, defaultNewItemType: .note)
+        assertSnapshot(of: view, as: .image(drawHierarchyInKeyWindow: true, layout: .fixed(width: 393, height: 852),
+                                            traits: SnapshotEnvironment.fixedLightTraits))
+    }
+
+    func testQuickTaskCompact() async throws {
+        let store = try await TestStore.seeded()
+        try await ItemClipboard.shared.copy(Item(type: .task, title: "Example", listId: ItemList.inboxId), store: store)
+        let view = QuickCaptureSheet(store: store)
+        assertSnapshot(of: view, as: .image(drawHierarchyInKeyWindow: true, layout: .fixed(width: 320, height: 568),
+                                            traits: SnapshotEnvironment.fixedDarkTraits))
+    }
+
+    func testCaptureTitleReturnAndMultilinePasteInMountedForm() async throws {
+        let store = try await TestStore.seeded()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let oldKeyWindow = scene.windows.first(where: \.isKeyWindow)
+        let window = UIWindow(windowScene: scene)
+        let host = UIHostingController(rootView: QuickCaptureSheet(store: store, defaultNewItemType: .note))
+        window.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer {
+            window.endEditing(true)
+            window.isHidden = true
+            window.rootViewController = nil
+            oldKeyWindow?.makeKeyAndVisible()
+        }
+        host.view.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(300))
+        func textView(_ identifier: String, in view: UIView) -> UITextView? {
+            if let field = view as? UITextView, field.accessibilityIdentifier == identifier { return field }
+            for child in view.subviews {
+                if let match = textView(identifier, in: child) { return match }
+            }
+            return nil
+        }
+        let title = try XCTUnwrap(textView("quickcapture.title", in: host.view))
+        let body = try XCTUnwrap(textView("quickcapture.body", in: host.view))
+        XCTAssertTrue(title.isFirstResponder)
+        title.insertText("Inspection")
+        title.insertText("\n")
+        XCTAssertTrue(body.isFirstResponder)
+        body.insertText("Service history")
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertTrue(title.becomeFirstResponder())
+        title.selectedRange = NSRange(location: 0, length: title.text.utf16.count)
+        title.insertText("Questions\n- [ ] Book a test drive\n- [ ] Check **brakes**")
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertEqual(title.text, "Questions")
+        XCTAssertTrue(body.isFirstResponder)
+        XCTAssertEqual(body.text, "- [ ] Book a test drive\n- [ ] Check **brakes**\nService history")
+        XCTAssertEqual(body.selectedRange.location, "- [ ] Book a test drive\n- [ ] Check **brakes**".utf16.count)
+        body.insertText("!")
+        XCTAssertTrue(body.text.hasSuffix("**brakes**!\nService history"))
+    }
+
     func testPasteDraft() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("PasteSnapshot-\(UUID())")
         let store = ItemStore(store: FileStore(root: root))

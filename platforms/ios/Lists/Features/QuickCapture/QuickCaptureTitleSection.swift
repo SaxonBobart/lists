@@ -1,39 +1,92 @@
 import SwiftUI
 
+/// Capture uses the same title, source and keyboard as the saved page. A
+/// task can stay a single line, but changing type never hides written text.
 struct QuickCaptureTitleSection: View {
-    let leadingDecorationIcon: String
-    let placeholder: String
-    @Binding var title: String
-    let titleFocused: FocusState<Bool>.Binding
+    @Binding var draft: QuickCaptureDraft
+    let bridge: DocumentFocusBridge
+    let onBeginTitle: () -> Void
+    let onFormat: (MarkdownFormatPanelSession) -> Void
+    @State private var didOpenBody = false
+    @State private var pendingCaret: Int?
+
+    @ScaledMetric(relativeTo: .title2) private var symbolSize = 24
+    private var bodyInset: CGFloat { draft.selectedType == .note ? 0 : symbolSize + 10 }
+    private var showsBody: Bool { draft.selectedType == .note || didOpenBody || !draft.notes.isEmpty }
 
     var body: some View {
         Section {
-            HStack(alignment: .center, spacing: 12) {
-                Image(systemName: leadingDecorationIcon)
-                    .font(.title3)
-                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                    .foregroundStyle(.tertiary)
-                    .frame(width: 24, height: 24, alignment: .center)
-                VStack(alignment: .leading, spacing: 6) {
-                    TextField(placeholder, text: $title)
-                        .font(.title3)
-                        .focused(titleFocused)
-                        .lineLimit(1)
-                        .submitLabel(.done)
-                        .onSubmit { titleFocused.wrappedValue = false }
-                        .onChange(of: title) { _, newValue in
-                            let singleLine = newValue
-                                .replacingOccurrences(of: "\n", with: " ")
-                                .replacingOccurrences(of: "\r", with: " ")
-                            if singleLine != newValue {
-                                title = singleLine
-                            }
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top, spacing: 10) {
+                    if draft.selectedType != .note {
+                        Image(systemName: draft.selectedType == .event ? "calendar" : "circle")
+                            .font(.title2)
+                            .foregroundStyle(.tertiary)
+                            .frame(width: symbolSize)
+                            .accessibilityHidden(true)
+                    }
+                    DocumentTitleField(
+                        text: $draft.title,
+                        textColor: .label,
+                        placeholder: draft.selectedType == .note ? "Title" : draft.selectedType.titlePlaceholder,
+                        onBeginEditing: onBeginTitle,
+                        bridge: bridge,
+                        identifier: "quickcapture.title",
+                        submitsTitle: !showsBody,
+                        onMultilinePaste: paste
+                    )
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.vertical, 4)
+
+                if showsBody {
+                    DocumentBodyEditor(
+                        text: $draft.notes,
+                        bridge: bridge,
+                        onFormatRequested: onFormat,
+                        minHeight: draft.selectedType == .note ? 162 : 74,
+                        leadingInset: bodyInset,
+                        identifier: "quickcapture.body",
+                        showsDismiss: true
+                    )
+                    .accessibilityLabel("Notes")
+                    .overlay(alignment: .topLeading) {
+                        if draft.notes.isEmpty {
+                            Text(draft.selectedType == .note ? "Start writing…" : "Notes")
+                                .foregroundStyle(Color(uiColor: .placeholderText))
+                                .padding(.top, 10)
+                                .padding(.leading, bodyInset)
+                                .accessibilityHidden(true)
+                                .allowsHitTesting(false)
                         }
-                        .accessibilityIdentifier("quickcapture.title")
+                    }
+                    .task(id: pendingCaret) {
+                        guard let pendingCaret else { return }
+                        await Task.yield()
+                        guard !Task.isCancelled else { return }
+                        bridge.focusBody(range: NSRange(location: pendingCaret, length: 0))
+                        self.pendingCaret = nil
+                    }
                 }
             }
-            .frame(minHeight: 32, alignment: .center)
-            .padding(.vertical, 2)
+
+            if !showsBody {
+                Button {
+                    didOpenBody = true
+                    pendingCaret = 0
+                } label: {
+                    DetailFormRowLabel(title: "Add Notes", subtitle: nil, systemImage: "note.text")
+                }
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("quickcapture.notes.add")
+            }
         }
+    }
+
+    private func paste(_ replacement: String, range: NSRange) -> Bool {
+        guard let offset = draft.insertMultilineTitle(replacement, in: range) else { return false }
+        didOpenBody = true
+        pendingCaret = offset
+        return true
     }
 }

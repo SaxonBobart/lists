@@ -13,6 +13,9 @@ struct DocumentTitleField: UIViewRepresentable {
     var placeholder: String
     var onBeginEditing: () -> Void = {}
     let bridge: DocumentFocusBridge
+    var identifier: String = "document.title"
+    var submitsTitle = false
+    var onMultilinePaste: ((String, NSRange) -> Bool)?
 
     private func titleFont() -> UIFont {
         let base = monospace
@@ -28,10 +31,13 @@ struct DocumentTitleField: UIViewRepresentable {
         tv.configureAsInlineField(font: titleFont(), textColor: textColor, placeholder: placeholder)
         tv.text = text
         tv.delegate = context.coordinator
+        tv.handleLineBreaks = { [weak coordinator = context.coordinator] view, insertion in
+            coordinator?.handleLineBreaks(view, range: view.selectedRange, replacement: insertion) == true
+        }
         tv.returnKeyType = .next
         tv.tintColor = UIColor(ListsTokens.accent)
         tv.adjustsFontForContentSizeCategory = true
-        tv.accessibilityIdentifier = "document.title"
+        tv.accessibilityIdentifier = identifier
         bridge.titleView = tv
         return tv
     }
@@ -46,7 +52,10 @@ struct DocumentTitleField: UIViewRepresentable {
         if uiView.font != wantedFont {
             uiView.font = wantedFont
         }
+        uiView.returnKeyType = submitsTitle ? .done : .next
         context.coordinator.onBeginEditing = onBeginEditing
+        context.coordinator.submitsTitle = submitsTitle
+        context.coordinator.onMultilinePaste = onMultilinePaste
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: PlaceholderTextView, context: Context) -> CGSize? {
@@ -70,6 +79,8 @@ struct DocumentTitleField: UIViewRepresentable {
         private let text: Binding<String>
         private let bridge: DocumentFocusBridge
         var onBeginEditing: () -> Void = {}
+        var submitsTitle = false
+        var onMultilinePaste: ((String, NSRange) -> Bool)?
 
         init(text: Binding<String>, bridge: DocumentFocusBridge) {
             self.text = text
@@ -84,12 +95,17 @@ struct DocumentTitleField: UIViewRepresentable {
         func textView(_ textView: UITextView,
                       shouldChangeTextIn range: NSRange,
                       replacementText replacement: String) -> Bool {
-            // Return in the title hops into the body instead of a newline.
+            !handleLineBreaks(textView, range: range, replacement: replacement)
+        }
+
+        func handleLineBreaks(_ textView: UITextView, range: NSRange, replacement: String) -> Bool {
+            guard replacement.contains(where: \.isNewline), textView.markedTextRange == nil else { return false }
             if replacement == "\n" {
-                bridge.focusBody()
-                return false
+                if submitsTitle { textView.resignFirstResponder() }
+                else { bridge.focusBody() }
+                return true
             }
-            return true
+            return onMultilinePaste?(replacement, range) == true
         }
 
         func textViewDidChange(_ textView: UITextView) {
@@ -124,6 +140,8 @@ struct DocumentBodyEditor: UIViewRepresentable {
     /// Body text follows the same document rail as the title: notes are flush
     /// to the page rail, while tasks/events sit after their leading control.
     var leadingInset: CGFloat = 0
+    var identifier: String = "document.body"
+    var showsDismiss: Bool = false
 
     func makeCoordinator() -> EditorCoordinator { EditorCoordinator(text: $text) }
 
@@ -165,8 +183,7 @@ struct DocumentBodyEditor: UIViewRepresentable {
             .underlineStyle: NSUnderlineStyle.single.rawValue,
             .underlineColor: UIColor(ListsTokens.accent)
         ]
-        textView.accessibilityIdentifier = "document.body"
-        // No hide-keyboard button here — the nav-bar tick already dismisses it.
+        textView.accessibilityIdentifier = identifier
         context.coordinator.onRequestDocumentLink = onRequestDocumentLink
         context.coordinator.onRequestAttachment = onRequestAttachment
         context.coordinator.onOpenAttachment = onOpenAttachment
@@ -175,10 +192,14 @@ struct DocumentBodyEditor: UIViewRepresentable {
         context.coordinator.onCopySelectionChanged = onCopySelectionChanged
         textView.inputAccessoryView = MarkdownReminderToolbar(
             coordinator: context.coordinator,
-            showsDismiss: false,
-            onDocumentLink: { context.coordinator.requestDocumentLink() },
-            onAttachment: { context.coordinator.requestAttachment() },
-            attachmentMenuProvider: { [weak bridge] in bridge?.attachmentMenu?() },
+            showsDismiss: showsDismiss,
+            onDocumentLink: onRequestDocumentLink == nil ? nil : { [weak coordinator = context.coordinator] in
+                coordinator?.requestDocumentLink()
+            },
+            onAttachment: onRequestAttachment == nil ? nil : { [weak coordinator = context.coordinator] in
+                coordinator?.requestAttachment()
+            },
+            attachmentMenuProvider: onRequestAttachment == nil ? nil : { [weak bridge] in bridge?.attachmentMenu?() },
             onFormatRequested: onFormatRequested
         )
         bridge?.bodyView = textView
@@ -263,7 +284,7 @@ struct DocumentBodyEditor: UIViewRepresentable {
         let cursorIndicator = UILabel(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
         cursorIndicator.isAccessibilityElement = isUITesting
         cursorIndicator.accessibilityElementsHidden = !isUITesting
-        cursorIndicator.accessibilityIdentifier = "document.body.cursor"
+        cursorIndicator.accessibilityIdentifier = identifier + ".cursor"
         cursorIndicator.alpha = 0
         cursorIndicator.accessibilityValue = "0-0"
         textView.addSubview(cursorIndicator)

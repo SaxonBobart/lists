@@ -94,10 +94,6 @@ struct QuickCaptureDraftTests {
         ))
     }
 
-
-
-
-
     @Test func taskDraftKeepsTitleHashtagsAndDateOnlySchedule() {
         let due = ISO8601.date(from: "2026-06-23T09:00:00.000Z")!
         let until = ISO8601.date(from: "2026-12-23T00:00:00.000Z")!
@@ -198,9 +194,104 @@ struct QuickCaptureDraftTests {
         #expect(item.dueTimeZone == nil)
     }
 
+    @Test func multilinePasteRespectsGraphemeSelectionAndExistingBody() {
+        var draft = QuickCaptureDraft(selectedType: .note, title: "🚙 old", notes: "Existing text")
+        let range = (draft.title as NSString).range(of: "old")
+        let incoming = "Inspection\r\n\r\n  - [ ] Check **oil**\r\n  - [ ] Tyres 🛞"
+        let caret = draft.insertMultilineTitle(incoming, in: range)
+        let expected = "\r\n  - [ ] Check **oil**\r\n  - [ ] Tyres 🛞"
+        #expect(draft.title == "🚙 Inspection")
+        #expect(draft.notes == expected + "\nExisting text")
+        #expect(caret == expected.utf16.count)
+        #expect(draft.makeItem().body == draft.notes)
+        let saved = draft
+        #expect(draft.insertMultilineTitle("A\nB", in: NSRange(location: 1, length: 0)) == nil)
+        #expect(draft == saved)
+    }
 
+    @Test func noteCanStartInBodyWithoutLosingAnySource() {
+        var draft = QuickCaptureDraft(selectedType: .note)
+        draft.notes = "   \n\t"
+        #expect(draft.saveTitle.isEmpty)
+        draft.notes = "\n  Inspection details\n\n- [ ] Ask for the logbook"
+        #expect(draft.makeItem().title == "Inspection details")
+        #expect(draft.makeItem().body == draft.notes)
+        draft.selectType(.task)
+        #expect(draft.saveTitle.isEmpty)
+        draft.title = "Phone"
+        #expect(draft.makeItem().body == draft.notes)
+    }
 
+    @Test func dueDateAloneNeverSubscribesToNotifications() {
+        var draft = QuickCaptureDraft()
+        draft.setDateEnabled(true)
+        #expect(draft.makeItem().dueAllDay)
+        #expect(draft.makeItem().reminder == nil)
+        draft.setTimeEnabled(true)
+        #expect(!draft.makeItem().dueAllDay)
+        #expect(draft.makeItem().reminder == nil)
+        draft.setAlarmEnabled(true)
+        #expect(draft.makeItem().reminder?.enabled == true)
+        #expect(draft.makeItem().triggers?.alarm?.enabled == true)
+        draft.earlyPreset = .oneHour
+        draft.setDateEnabled(false)
+        #expect(!draft.hasTime && !draft.hasAlarm && !draft.hasReminder)
+        #expect(draft.earlyPreset == .none)
+        #expect(draft.makeItem().reminder == nil)
+    }
 
+    @Test func quickReminderMatchesTheSingleNotificationAndCanBeMadeSilent() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var draft = QuickCaptureDraft(title: "Pick up keys")
+        let target = now.addingTimeInterval(900)
+        draft.remind(at: target)
+        #expect(NotificationScheduler.singleReminderFireDate(for: draft.makeItem(), now: now) == target)
+        #expect(draft.reminderSubtitle?.contains(ScheduleFormatting.timeSubtitle(for: target)) == true)
+        draft.setReminderEnabled(false)
+        #expect(draft.makeItem().due == target)
+        #expect(draft.reminderSubtitle == nil)
+        #expect(NotificationScheduler.singleReminderFireDate(for: draft.makeItem(), now: now) == nil)
+    }
 
+    @Test func changingTypeOnlyCarriesAnExplicitSchedule() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var draft = QuickCaptureDraft.newItem(type: .note, listID: "cars", section: "shortlist", schedule: nil, now: now)
+        draft.notes = "# Options\n\n1. Hatchback"
+        let initial = draft
+        draft.selectType(.event, now: now)
+        #expect(draft.makeItem().due == EventDefaults.defaultStart(now: now))
+        draft.selectType(.note, now: now)
+        #expect(!draft.hasChanges(from: initial))
+        #expect(draft.makeItem().due == nil)
+        draft.selectType(.event, now: now)
+        let start = now.addingTimeInterval(4 * 3600)
+        draft.moveStart(to: start)
+        draft.selectType(.task, now: now)
+        #expect(draft.makeItem().due == start)
+        #expect(!draft.makeItem().dueAllDay)
+        #expect(draft.makeItem().section == "shortlist")
+        #expect(draft.makeItem().listId == "cars")
+        #expect(draft.makeItem().body == initial.notes)
+        #expect(draft.makeItem().reminder == nil)
+    }
 
+    @Test func movingAnEventKeepsItsDurationAndAllDaySpansUseCalendarDays() throws {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        var draft = QuickCaptureDraft.newItem(
+            type: .event, listID: "day", section: nil,
+            schedule: .init(start: start, end: start.addingTimeInterval(5400), isAllDay: false)
+        )
+        let later = start.addingTimeInterval(3 * 86400)
+        draft.moveStart(to: later)
+        #expect(draft.makeItem().end == later.addingTimeInterval(5400))
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Australia/Sydney"))
+        let before = try #require(calendar.date(from: .init(year: 2026, month: 10, day: 3)))
+        let after = try #require(calendar.date(from: .init(year: 2026, month: 10, day: 5)))
+        draft.allDay = true
+        draft.endDate = try #require(calendar.date(byAdding: .day, value: 2, to: later))
+        draft.moveStart(to: before, calendar: calendar)
+        #expect(draft.makeItem().end == after)
+    }
 }

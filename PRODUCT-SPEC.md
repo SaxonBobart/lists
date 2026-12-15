@@ -349,6 +349,26 @@ An item deleted before its list remains a separate entry. Deleted item subtrees 
 together under their root. Each tab has its own empty state. Restore, confirmed
 permanent deletion, recovery retry, and the existing 30-day retention remain available.
 
+## Quick Capture
+
+Add opens one draft in the chosen list, section and calendar slot. Task starts
+with a title, optional notes and Remind Me. A due date can be silent. Choosing
+a reminder sets an explicit alert and shows the time after any early offset.
+Past reminder times show a warning. Event starts with its span, All Day and
+Reminder. Moving the start keeps the duration.
+
+Note starts with a title and the live Markdown body. Return moves into the
+visible body. A multiline title paste puts the following paragraphs before
+existing notes. A body-only note uses up to 72 characters of its first
+nonempty line as its title and keeps the original body. Changing type keeps
+text, destination and chosen dates. Visiting Event alone leaves an undated
+task or note undated on return.
+
+The list stays visible. Details exposes the remaining schedule and organization
+fields. Both **Add** and **Add and Open** save one document. Replacing a changed draft
+with a copied item requires confirmation. Pasted edits preserve custom fields,
+unknown frontmatter, and exclusions for an unchanged recurrence rule.
+
 ## Shared item actions and clipboard
 
 Whole-item menus share Details, Flag/Unflag, and Delete in a native three-action
@@ -516,7 +536,7 @@ items. Exact names rank before prefixes, substrings and body/property matches.
 File contents are not indexed.
 
 Today is list-only. Calendar display and opening preferences live together in Calendar Options.
-Event details and creation label the completion toggle “Completable” and place it above All Day.
+Event creation keeps “Completable” in Details. All Day stays beside the event range.
 
 ## Reminders and Notifications
 

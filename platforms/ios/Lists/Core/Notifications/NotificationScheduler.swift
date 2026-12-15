@@ -924,7 +924,7 @@ public actor NotificationScheduler {
 
     /// Computes the actual fire date taking `reminder.early` offset into
     /// account.
-    private nonisolated static func effectiveFireDate(for item: Item) -> Date? {
+    nonisolated static func effectiveFireDate(for item: Item) -> Date? {
         guard let due = item.due else { return nil }
         guard let early = item.reminder?.early else { return due }
         let cal = Calendar.current

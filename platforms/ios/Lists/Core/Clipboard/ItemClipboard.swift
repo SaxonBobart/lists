@@ -173,7 +173,15 @@ struct ItemClipboardPayload: Codable, Sendable {
         let unedited = originals
         if var editedRoot {
             let root = originals[0]
+            // Quick Capture edits visible fields only. Preserve the portable
+            // document metadata and any recurrence exceptions it didn't edit.
             editedRoot.id = root.id
+            editedRoot.customProperties = root.customProperties
+            editedRoot.frontmatterExtensions = root.frontmatterExtensions
+            editedRoot.hasCustomPropertyStorageConflict = root.hasCustomPropertyStorageConflict
+            if let recurrence = root.recurrence, recurrence.rrule == editedRoot.recurrence?.rrule {
+                editedRoot.recurrence?.excludedDates = recurrence.excludedDates
+            }
             if let location = root.triggers?.location {
                 if editedRoot.triggers == nil { editedRoot.triggers = Triggers() }
                 editedRoot.triggers?.location = location

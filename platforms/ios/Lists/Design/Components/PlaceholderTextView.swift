@@ -5,6 +5,16 @@ import UIKit
 /// A plain `UITextView` styled to sit flush in the inline editor, with a
 /// lightweight placeholder shown while empty.
 final class PlaceholderTextView: UITextView {
+    /// Direct keyboard insertions can bypass the delegate's proposed edit.
+    /// Only a title field that owns Return installs this hook.
+    var handleLineBreaks: ((UITextView, String) -> Bool)?
+
+    override func insertText(_ text: String) {
+        if let handleLineBreaks, markedTextRange == nil,
+           text.contains(where: \.isNewline), handleLineBreaks(self, text) { return }
+        super.insertText(text)
+    }
+
     private let placeholderLabel = UILabel()
     /// Non-editable coloured priority prefix ("!" / "!!" / "!!!") shown ahead
     /// of the editable text, matching how `ItemRow` renders priority.

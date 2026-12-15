@@ -18,10 +18,8 @@ struct QuickCaptureRepeatAndEarlySection: View {
             Menu {
                 ForEach(repeatPresets, id: \.self) { preset in
                     Button {
-                        repeatPreset = preset
-                        if preset == .custom {
-                            onShowRepeatCustom()
-                        }
+                        if preset == .custom { onShowRepeatCustom() }
+                        else { repeatPreset = preset }
                     } label: {
                         if preset == repeatPreset {
                             Label(preset.displayName, systemImage: "checkmark")
@@ -70,10 +68,8 @@ struct QuickCaptureRepeatAndEarlySection: View {
                 Menu {
                     ForEach(EarlyReminderPreset.allCases, id: \.self) { preset in
                         Button {
-                            earlyPreset = preset
-                            if preset == .custom {
-                                onShowEarlyCustom()
-                            }
+                            if preset == .custom { onShowEarlyCustom() }
+                            else { earlyPreset = preset }
                         } label: {
                             if preset == earlyPreset {
                                 Label(preset.displayName, systemImage: "checkmark")
@@ -83,11 +79,18 @@ struct QuickCaptureRepeatAndEarlySection: View {
                         }
                     }
                 } label: {
-                    DetailFormPickerRowLabel(
-                        title: "Early Reminder",
-                        value: earlyDisplay,
-                        systemImage: "clock.arrow.circlepath"
-                    )
+                    HStack {
+                        DetailFormRowLabel(
+                            title: "Early Reminder",
+                            subtitle: earlyDisplay,
+                            systemImage: "clock.arrow.circlepath"
+                        )
+                        Spacer()
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.footnote)
+                            .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
+                    }
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("quickcapture.early.reminder")
