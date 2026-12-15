@@ -10,9 +10,10 @@ struct DatabaseTableLine: Identifiable, Equatable {
     /// a typed item joins ("" when the view is ungrouped).
     var addGroup: String? = nil
     var childrenExpanded: Bool? = nil
+    var entryContext: DatabaseInlineEntry.Context? = nil
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.id == rhs.id && lhs.title == rhs.title && lhs.minimumHeight == rhs.minimumHeight && lhs.addGroup == rhs.addGroup
-            && lhs.childrenExpanded == rhs.childrenExpanded && lhs.row?.item == rhs.row?.item
+            && lhs.childrenExpanded == rhs.childrenExpanded && lhs.entryContext == rhs.entryContext && lhs.row?.item == rhs.row?.item
             && lhs.row?.depth == rhs.row?.depth && lhs.row?.isContext == rhs.row?.isContext
     }
 }

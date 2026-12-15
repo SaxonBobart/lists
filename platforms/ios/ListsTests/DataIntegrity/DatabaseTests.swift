@@ -4,6 +4,104 @@ import Yams
 @testable import Lists
 
 struct DatabaseTests {
+    @Test func filteredEntryUsesUnequivocalCategoriesInEitherPortableForm() throws {
+        let list = ItemList.makeInbox()
+        let option = DatabaseOption(name: "Shortlist")
+        let status = DatabaseField(name: "Status", kind: .select, options: [option, .init(name: "Passed")])
+        let inspected = DatabaseField(name: "Inspected", kind: .checkbox)
+        let fields = [status, inspected]
+        let older = Item(type: .note, title: "One", listId: list.id)
+        var view = DatabaseView()
+        for label in ["Shortlist", option.id.uuidString, "shortlist"] {
+            view.filters = [
+                .init(field: status.key, operation: "equals", value: label),
+                .init(field: inspected.key, operation: "equals", value: "false"),
+                .init(field: "type", operation: "equals", value: "note")
+            ]
+            let car = DatabaseInlineEntry.makeItem(title: "Two", defaultType: .task, group: "",
+                view: view, list: list, fields: fields, items: [older])
+            #expect(car.type == .note && car.title == "Two")
+            #expect(car.sortIndex == older.sortIndex + 1)
+            #expect(DatabaseSchema.property(status, in: car)?.value == option.id.uuidString)
+            #expect(DatabaseSchema.property(inspected, in: car)?.value == "false")
+            #expect(DatabaseQuery.matches(car, view: view, list: list, fields: fields))
+            #expect(car.due == nil && car.reminder == nil && !car.done)
+        }
+    }
+
+    @Test func filteredEntryDoesNotInventDetailsOrOverrideTheChosenColumn() {
+        var list = ItemList.makeInbox()
+        list.sections = [ListSection(name: "North", position: 0), ListSection(name: "South", position: 1)]
+        let a = DatabaseOption(name: "Shortlist")
+        let b = DatabaseOption(name: "Passed")
+        var status = DatabaseField(name: "Status", kind: .select, options: [a, b])
+        let amount = DatabaseField(name: "Price", kind: .number)
+        var view = DatabaseView()
+        view.filters = [.init(field: status.key, operation: "equals", value: "Shortlist"),
+                        .init(field: "section", operation: "equals", value: "South")]
+        func create(_ group: String = "") -> Item {
+            DatabaseInlineEntry.makeItem(title: "Entry", defaultType: .task, group: group,
+                view: view, list: list, fields: [status, amount], items: [])
+        }
+        view.matchAny = true
+        let undecided = create()
+        #expect(undecided.section == nil && undecided.customProperties.isEmpty)
+        view.matchAny = false
+        status.options.append(.init(name: "SHORTLIST"))
+        #expect(create().customProperties.isEmpty)
+        status.options.removeLast()
+        view.groupBy = status.key
+        let passed = create(b.id.uuidString)
+        #expect(DatabaseSchema.property(status, in: passed)?.value == b.id.uuidString)
+        #expect(passed.section == list.sections[1].id.uuidString)
+        #expect(create().customProperties.isEmpty)
+        view.groupBy = nil
+        view.filters = [
+            .init(field: "date", operation: "equals", value: ISO8601.string(from: .now)),
+            .init(field: "type", operation: "equals", value: "event"),
+            .init(field: "done", operation: "equals", value: "true"),
+            .init(field: amount.key, operation: "equals", value: "14999"),
+            .init(field: status.key, operation: "equals", value: a.id.uuidString),
+            .init(field: status.key, operation: "equals", value: b.id.uuidString)
+        ]
+        let plain = create()
+        #expect(plain.customProperties.isEmpty && plain.type == .task)
+        #expect(plain.due == nil && plain.end == nil && plain.reminder == nil && !plain.done)
+        #expect(!DatabaseQuery.matches(plain, view: view, list: list, fields: [status, amount]))
+    }
+
+    @Test func groupingKeepsEmptyTargetsHierarchyAndRealValues() {
+        var list = ItemList.makeInbox()
+        list.sections = [ListSection(name: "One", position: 1), ListSection(name: "Two", position: 0)]
+        let check = DatabaseField(name: "Inspected", kind: .checkbox)
+        var view = DatabaseView()
+        view.layout = "columns"
+        func groups(_ key: String, _ items: [Item] = []) -> [DatabaseQuery.Group] {
+            view.groupBy = key
+            let rows = DatabaseQuery.rows(items: items, view: view, list: list, fields: [check])
+            return DatabaseQuery.groups(rows: rows, view: view, list: list, fields: [check])
+        }
+        #expect(groups("section").map(\.title) == ["Two", "One"])
+        #expect(groups("type").map(\.id).allSatisfy { Item.ItemType(rawValue: $0) != nil })
+        #expect(groups("priority").map(\.id) == ["high", "medium", "low", "none"])
+        #expect(groups("done").map(\.title) == ["Incomplete", "Completed"])
+        #expect(groups(check.key).map(\.id) == ["true", "false", ""])
+        var parent = Item(type: .note, title: "Project", listId: list.id)
+        parent.flagged = true
+        let child = Item(type: .task, title: "Child", listId: list.id, parentId: parent.id)
+        let split = groups("flag", [child, parent])
+        #expect(split.map(\.title) == ["Flagged", "Unflagged"])
+        #expect(split.first?.rows.map(\.id) == [parent.id, child.id])
+        #expect(split.last?.rows.isEmpty == true)
+        list.sections = []
+        #expect(groups("section").map(\.title) == ["No Section"])
+        view.groupBy = "done"
+        let now = Date(timeIntervalSince1970: 1700000000)
+        let created = DatabaseInlineEntry.makeItem(title: "Done", defaultType: .note, group: "true",
+            view: view, list: list, fields: [], items: [], now: now)
+        #expect(created.isComplete && created.completedAt == now)
+    }
+
     @Test func completionLingerRetainsHierarchyButNeverDeletedOrOtherListItems() {
         let list = ItemList.makeInbox()
         let parent = Item(type: .task, title: "Parent", listId: list.id)

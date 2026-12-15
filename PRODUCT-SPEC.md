@@ -286,16 +286,20 @@ Select in List temporarily opens the standard selection controls from a
 saved view, Table or Calendar. Done returns to the chosen view. Connect
 Calendar lives in the sidebar menu. Item rows use the same date wording as
 Table cells.
-Each Table group ends with an inline New Item line: Return adds the typed item to
-that group (section, type, priority, flag or select value), at the end, and keeps
-the line ready for the next. Table rows take actions from press-and-hold (the
+Each Table group ends with an inline New Item line. Return adds the item to
+that group and keeps the line ready for the next. A required category such
+as Status is Shortlist carries over to new rows when the value is unambiguous.
+An explicit column takes precedence. Filters never supply prices, dates,
+reminders or completion. A row excluded by the current view still saves,
+with an Open action in the footer. Table rows take actions from press-and-hold (the
 List row menu), because horizontal swipes scroll the table. Date cells read
 Today/Tomorrow/Yesterday, a weekday within a week, else a short date, with the
 start time when timed; overdue dates are red. Table opens documents from titles and edits
 other cells through shared value, schedule or metadata editors. Subitems expand
 beneath parents; filters retain ancestor context. Saved Columns can group by a
-section, item metadata, select/status or checkbox field; a new Columns view starts
-grouped by the first select/status field. Each saved column ends with the same
+section, item metadata, select/status or checkbox field. A new Columns view
+uses the first select/status field if present. Empty columns remain available
+for adding and moving items. Subitems follow their root. Each saved column ends with the same
 inline New Item line, which sets that column's value; dragging a card to another
 column changes it. A saved Calendar view can place items by a date property
 instead of the item date ("Place items by"): items appear all-day on the day it

@@ -54,7 +54,7 @@ private struct DatabaseItemsContent: View {
     @State private var editing: Cell?
     @State private var failure: String?
     private struct Cell: Identifiable { let itemID: UUID; let key: String; var id: String { itemID.uuidString + key } }
-    private struct Group: Identifiable { let id: String; let title: String; let rows: [DatabaseQuery.Row] }
+    @State private var outsideViewID: UUID?
     private var candidateItems: [Item] {
         guard !showCompleted || !showPastEvents else { return store.items }
         let now = Date.now, calendar = Calendar.current
@@ -71,45 +71,30 @@ private struct DatabaseItemsContent: View {
         let visible = Set(DatabaseSchema.builtins).union(fields.map(\.key))
         return ["title"] + view.columns.filter { visible.contains($0) && seen.insert($0).inserted }
     }
-    private var groups: [Group] {
-        guard let groupBy = view.groupBy else { return [.init(id: "", title: "", rows: rows)] }
-        var grouped: [String: [DatabaseQuery.Row]] = [:]
-        var current = ""
-        for row in rows {
-            if row.depth == 0 {
-                current = groupBy == "section" ? row.item.section ?? "" : DatabaseSchema.raw(groupBy, item: row.item, list: list, fields: fields)
-            }
-            grouped[current, default: []].append(row)
-        }
-        var order: [String] = []
-        if groupBy == "section" { order = list.sections.sorted { $0.position < $1.position }.map { $0.id.uuidString } }
-        else if let field = fields.first(where: { $0.key == groupBy }), field.kind == .select { order = field.options.map { $0.id.uuidString } }
-        else if groupBy == "type" { order = Item.ItemType.compactMenuOrder.map(\.rawValue) }
-        for key in grouped.keys.sorted() where !order.contains(key) { order.append(key) }
-        if groupBy == "section" { order.removeAll { $0.isEmpty }; order.insert("", at: 0) }
-        else if !order.contains("") { order.append("") }
-        var visited = Set<String>()
-        return order.compactMap { key -> Group? in
-            guard visited.insert(key).inserted else { return nil }
-            if groupBy == "section" && (grouped[key] ?? []).isEmpty { return nil }
-            let title: String
-            if key.isEmpty && groupBy == "section" { title = "" }
-            else if key.isEmpty { title = "No " + DatabaseSchema.label(groupBy, fields: fields) }
-            else if groupBy == "section" { title = list.sections.first { $0.id.uuidString == key }?.name ?? "Unavailable section" }
-            else if let field = fields.first(where: { $0.key == groupBy }) { title = DatabaseSchema.display(key, field: field) }
-            else { title = key.capitalized }
-            return Group(id: key, title: title, rows: grouped[key] ?? [])
-        }
-    }
     var body: some View {
+        let displayed = rows
+        let groups = DatabaseQuery.groups(rows: displayed, view: view, list: list, fields: fields)
         VStack(spacing: 0) {
-            if view.layout == "columns" { board }
-            else if view.layout == "list" { listContent }
-            else { table }
+            if view.layout == "columns" { board(groups) }
+            else if view.layout == "list" { listContent(groups) }
+            else { table(groups) }
             HStack {
-                let count = rows.lazy.filter { !$0.isContext }.count
-                Text(count == 1 ? "1 item" : "\(count) items")
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if let id = outsideViewID, let item = store.item(id), item.deletedAt == nil,
+                   !displayed.contains(where: { $0.id == id }) {
+                    Button {
+                        outsideViewID = nil
+                        onOpen(item)
+                    } label: {
+                        Label("Added outside this view · Open", systemImage: "arrow.up.forward.square")
+                            .font(.subheadline).lineLimit(2).frame(minHeight: 44, alignment: .leading)
+                    }
+                    .accessibilityLabel("Open \(item.title), added outside this view")
+                    .accessibilityIdentifier("database.added.open")
+                } else {
+                    let count = displayed.lazy.filter { !$0.isContext }.count
+                    Text(count == 1 ? "1 item" : "\(count) items")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
                 Spacer(minLength: 8)
                 Button(action: onAdd) {
                     Label("Add with Details", systemImage: "square.and.pencil")
@@ -120,11 +105,16 @@ private struct DatabaseItemsContent: View {
             .padding(.leading, 16).padding(.trailing, 8)
             .background(Color(.systemBackground))
         }
+        .task(id: outsideViewID) {
+            guard let id = outsideViewID else { return }
+            try? await Task.sleep(for: .seconds(10))
+            if !Task.isCancelled && id == outsideViewID { outsideViewID = nil }
+        }
         .sheet(item: $editing) { cell in cellEditor(cell).presentationDetents([.medium, .large]) }
         .itemMutationErrorAlert($failure)
         .accessibilityIdentifier("database.\(view.layout)")
     }
-    private var tableLines: [DatabaseTableLine] {
+    private func tableLines(_ groups: [DatabaseQuery.Group]) -> [DatabaseTableLine] {
         // Draft validation changes row sizing only when an error appears.
         _ = valueDrafts.sizingRevision
         return groups.flatMap { group in
@@ -137,18 +127,20 @@ private struct DatabaseItemsContent: View {
                 return .init(id: row.id.uuidString, title: nil, row: row, minimumHeight: hasError ? rowHeight + errorHeight : nil,
                              childrenExpanded: parents.contains(row.id) ? !collapsed.contains(row.id) : nil)
             }
-            lines.append(.init(id: "add." + group.id, title: nil, row: nil, addGroup: group.id))
+            let context = DatabaseInlineEntry.Context(type: newItemType, groupBy: view.groupBy, filters: view.filters,
+                                                      matchAny: view.matchAny, showCompleted: showCompleted)
+            lines.append(.init(id: "add." + group.id, title: nil, row: nil, addGroup: group.id, entryContext: context))
             return lines
         }
     }
-    private var table: some View {
+    private func table(_ groups: [DatabaseQuery.Group]) -> some View {
         GeometryReader { geometry in
             let columns = self.keys
             let widths = columns.dropFirst().map(preferredWidth)
             let metrics = DatabaseTableMetrics(viewport: geometry.size.width, preferredTitle: titleWidth,
                                                preferredValues: widths, accessibility: dynamicTypeSize.isAccessibilitySize,
                                                hierarchical: !parents.isEmpty)
-            BoundedDatabaseTable(lines: tableLines, keys: columns, fields: fields, metrics: metrics, reveal: columnFocus,
+            BoundedDatabaseTable(lines: tableLines(groups), keys: columns, fields: fields, metrics: metrics, reveal: columnFocus,
                                  rowHeight: rowHeight, headerHeight: headerHeight,
                                  dynamicTypeSize: dynamicTypeSize, colorScheme: colorScheme) { part in
                 HStack(spacing: 0) {
@@ -241,7 +233,7 @@ private struct DatabaseItemsContent: View {
         default: return "text.alignleft"
         }
     }
-    private var listContent: some View {
+    private func listContent(_ groups: [DatabaseQuery.Group]) -> some View {
         List {
             ForEach(groups) { group in
                 Section {
@@ -252,7 +244,7 @@ private struct DatabaseItemsContent: View {
             }
         }.listStyle(.plain)
     }
-    private var board: some View {
+    private func board(_ groups: [DatabaseQuery.Group]) -> some View {
         ScrollView(.horizontal) {
             HStack(alignment: .top, spacing: 12) {
                 ForEach(groups) { group in
@@ -292,7 +284,7 @@ private struct DatabaseItemsContent: View {
                     Text(row.item.title.isEmpty ? "Untitled" : row.item.title).lineLimit(2).fixedSize(horizontal: false, vertical: true).foregroundStyle(.primary)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }.buttonStyle(.plain).accessibilityIdentifier("database.open.\(row.id.uuidString.lowercased())")
-                if parents.contains(row.id) {
+                if parents.contains(row.id) && view.filters.isEmpty {
                     Button {
                         if collapsed.contains(row.id) { collapsed.remove(row.id) } else { collapsed.insert(row.id) }
                     } label: { Image(systemName: collapsed.contains(row.id) ? "chevron.right" : "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.secondary).frame(width: 28, height: 44).contentShape(Rectangle()) }
@@ -380,26 +372,11 @@ private struct DatabaseItemsContent: View {
     /// Reminders-style quick entry: the typed title becomes an item that
     /// already belongs to the group it was typed under.
     private func addInline(_ title: String, group: String) async throws {
-        var item = Item(type: newItemType == .note ? .note : .task, title: title, listId: list.id)
-        if let groupBy = view.groupBy, !group.isEmpty {
-            switch groupBy {
-            case "section": item.section = group
-            case "type": if let type = Item.ItemType(rawValue: group) { ItemTypeTransition.apply(type, to: &item) }
-            case "priority": if let priority = Item.Priority(rawValue: group) { item.priority = priority }
-            case "flag": item.flagged = group == "true"
-            default:
-                if let field = fields.first(where: { $0.key == groupBy }), field.kind == .select || field.kind == .checkbox {
-                    _ = DatabaseSchema.set(group, field: field, in: &item)
-                }
-            }
-        }
-        // Land at the end of its section, where it was typed — the same
-        // rule the List view uses for inline-created items.
-        let siblings = store.items.filter {
-            $0.listId == list.id && $0.section == item.section && $0.parentId == nil && $0.deletedAt == nil
-        }
-        item.sortIndex = (siblings.map(\.sortIndex).max() ?? -1) + 1
+        let item = DatabaseInlineEntry.makeItem(title: title, defaultType: newItemType, group: group,
+                                                view: view, list: list, fields: fields, items: store.items)
         try await store.add(item)
+        let hidden = (!showCompleted && item.isComplete) || !DatabaseQuery.matches(item, view: view, list: list, fields: fields)
+        outsideViewID = hidden ? item.id : nil
     }
 
     private func move(_ rawID: String?, to group: String) -> Bool {
