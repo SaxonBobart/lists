@@ -69,4 +69,18 @@ struct ItemHierarchyTests {
 
         #expect(ancestors.map(\.title) == ["Parent"])
     }
+
+    @Test func navigationToARelativeReturnsToTheNearestOpenCopyWithoutCrossingCollections() {
+        let project = Item(type: .note, title: "Weekend", listId: "inbox")
+        let parent = Item(type: .note, title: "Packing", listId: "inbox", parentId: project.id)
+        let child = Item(type: .task, title: "Batteries", listId: "inbox", parentId: parent.id)
+        let two = DocumentTrail().appending(project.id).appending(parent.id)
+        #expect(two.stepsBack(to: parent.id, pathCount: 2) == 1)
+        #expect(two.stepsBack(to: project.id, pathCount: 2) == 2)
+        #expect(two.stepsBack(to: child.id, pathCount: 2) == nil)
+        #expect(two.stepsBack(to: project.id, pathCount: 1) == nil)
+        let throughLink = two.appending(child.id).appending(project.id)
+        #expect(throughLink.stepsBack(to: project.id, pathCount: 5) == 1)
+        #expect(DocumentTrail().stepsBack(to: project.id, pathCount: 7) == nil)
+    }
 }

@@ -12,6 +12,9 @@ struct DocumentNavigatorSheet: View {
     let onOpenLink: (DocumentLinkEntry) -> Void
     let onOpenBacklink: (DocumentBacklinkEntry) -> Void
     let onSelectFindResult: (DocumentFindResult) -> Void
+    var parentItem: Item?
+    var childItems: [Item] = []
+    var onOpenRelative: ((UUID) -> Void)?
     var isInspector = false
     var findRequest: UUID?
 
@@ -176,7 +179,7 @@ struct DocumentNavigatorSheet: View {
     private var tabBar: some View {
         HStack(spacing: 0) {
             ForEach(DocumentNavigatorTab.allCases) { tab in
-                let count = tab.count(outline: outline.count, links: links.count + backlinks.count)
+                let count = tab.count(outline: outline.count + childItems.count + (parentItem == nil ? 0 : 1), links: links.count + backlinks.count)
                 Button {
                     withAnimation(reduceMotion ? nil : .smooth) { selectedTab = tab }
                 } label: {
@@ -220,9 +223,56 @@ struct DocumentNavigatorSheet: View {
         }
     }
 
+    private func relativeRow(_ item: Item, parent: Bool) -> some View {
+        let title = item.title.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? "Untitled"
+        let icon: String = switch item.type {
+        case .task: item.done ? "checkmark.circle.fill" : "circle"
+        case .event: item.isComplete ? "checkmark.circle.fill" : "calendar"
+        case .note: "doc.text"
+        }
+        return Button {
+            onOpenRelative?(item.id)
+        } label: {
+            HStack(spacing: ListsSpacing.s3) {
+                Image(systemName: parent ? "arrow.up.backward" : icon)
+                    .frame(width: 22)
+                    .foregroundStyle(ListsTokens.accent)
+                Text(title)
+                    .multilineTextAlignment(.leading)
+                    .strikethrough(item.isComplete)
+                    .foregroundStyle(ListsTokens.Foreground.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityValue(item.isComplete ? "Completed" : "")
+        .accessibilityHint(parent ? "Open parent document" : "Open sub-item")
+        .accessibilityIdentifier("document.navigator.\(parent ? "parent" : "child").\(item.id.uuidString.lowercased())")
+    }
+
+    private func groupTitle(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.top, ListsSpacing.s3)
+            .accessibilityAddTraits(.isHeader)
+    }
+
     private var outlineView: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
+                if let parentItem, onOpenRelative != nil {
+                    groupTitle("Parent")
+                    relativeRow(parentItem, parent: true)
+                    Divider().padding(.bottom, ListsSpacing.s2)
+                }
                 ForEach(DocumentOutlineRow.visible(outline, folded: folded)) { row in
                     let title = row.entry.title.isEmpty ? "Untitled Heading" : row.entry.title
                     let isTitle = row.entry.target == .title
@@ -286,6 +336,11 @@ struct DocumentNavigatorSheet: View {
                         }
                     }
                     if isTitle { Divider().padding(.vertical, ListsSpacing.s2) }
+                }
+                if !childItems.isEmpty, onOpenRelative != nil {
+                    if outline.count > 1 { Divider().padding(.top, ListsSpacing.s2) }
+                    groupTitle("Sub-items")
+                    ForEach(childItems) { child in relativeRow(child, parent: false) }
                 }
             }
             .padding(.horizontal, ListsSpacing.s5)

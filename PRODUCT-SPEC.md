@@ -676,8 +676,13 @@ Behavior worth preserving:
   Link returns to an ordinary link. Remove Reference edits only this page.
   These actions never change an item's list, parent or children. In Source
   mode the reference is an editable relative Markdown link.
-- Contents is one tap away on longer pages and pages with headings. More →
-  Contents always opens the outline, links, find and attachments navigator.
+- Contents is one tap away on longer pages, pages with headings and
+  documents with a parent or children. More → Contents also opens the
+  outline, links, find and attachments navigator. The outline shows the
+  parent above the title and direct sub-items below the headings.
+  Related Items shows the full chain of parents. Choosing an open parent
+  or child returns to its nearest page on this document path. A link to
+  another list starts a fresh path.
   Folding a heading in Contents hides its descendants there and leaves the
   text intact. Readers can jump without opening the keyboard. While writing,
   jumping to a heading places the caret at the end of its first line.

@@ -42,6 +42,7 @@ struct ItemDocumentView: View {
     private enum NavigatorAction {
         case jump(DocumentOutlineTarget)
         case document(BreadcrumbDestination)
+        case relative(UUID)
         case link(DocumentLinkEntry)
         case find(DocumentFindTarget)
     }
@@ -93,6 +94,7 @@ struct ItemDocumentView: View {
     /// own document page. Nil outside a navigation stack (previews) — the
     /// breadcrumb entry just no-ops then.
     private let path: Binding<NavigationPath>?
+    private let trail: DocumentTrail
     /// First-responder plumbing between the title and body text views (both
     /// UIKit representables — SwiftUI focus state can't reach them).
     @State private var focusBridge = DocumentFocusBridge()
@@ -137,6 +139,7 @@ struct ItemDocumentView: View {
     init(item: Item,
          store: ItemStore,
          path: Binding<NavigationPath>? = nil,
+         trail: DocumentTrail = DocumentTrail(),
          initialHeading: String? = nil,
          initialEditorFocus: DocumentEditorFocusTarget? = nil,
          onBeginMove: ((Item) -> Void)? = nil,
@@ -147,6 +150,7 @@ struct ItemDocumentView: View {
         self.onBeginMove = onBeginMove
         self.onBeginDocumentLink = onBeginDocumentLink
         self.path = path
+        self.trail = trail
         _draft = State(initialValue: item)
         _showTagField = State(initialValue: false)
         _propertyVisibility = State(initialValue: DocumentPropertyVisibility.load(for: item.id))
@@ -668,7 +672,7 @@ struct ItemDocumentView: View {
 
     @ToolbarContentBuilder
     private var documentToolbarActions: some ToolbarContent {
-        if hasRoomForContents || showsContentsInspector || (showsOutlineShortcut && (!showsKeyboardAction || !showsCollapsedTitle && documentWidth >= 390)) {
+        if hasRoomForContents || showsContentsInspector || (offersContents && (!showsKeyboardAction || !showsCollapsedTitle && documentWidth >= 390)) {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Contents", systemImage: "list.bullet", action: openNavigator)
                     .labelStyle(.iconOnly)
@@ -861,7 +865,7 @@ struct ItemDocumentView: View {
             .foregroundStyle(ListsTokens.Foreground.primary)
             .lineLimit(1)
             .truncationMode(.tail)
-            .frame(width: max(40, min(170, documentWidth - (showsKeyboardAction ? 310 : showsOutlineShortcut ? 298 : 250))), alignment: .leading)
+            .frame(width: max(40, min(170, documentWidth - (showsKeyboardAction ? 310 : offersContents ? 298 : 250))), alignment: .leading)
             .fixedSize(horizontal: true, vertical: false)
             .accessibilityIdentifier("document.collapsedTitle")
     }
@@ -1366,7 +1370,13 @@ struct ItemDocumentView: View {
 
     // MARK: - Breadcrumb
 
-    private var hasHierarchyContext: Bool { !ancestors.isEmpty || !children.isEmpty }
+    private var hasHierarchyContext: Bool {
+        guard path != nil else { return false }
+        if let id = draft.parentId, let parent = store.item(id), parent.deletedAt == nil { return true }
+        return store.items.contains { $0.parentId == draft.id && $0.deletedAt == nil }
+    }
+
+    private var offersContents: Bool { showsOutlineShortcut || hasHierarchyContext }
 
     /// The item's ancestor chain (root → … → immediate parent), oldest first.
     /// Empty for a top-level item.
@@ -1378,7 +1388,7 @@ struct ItemDocumentView: View {
     /// breadcrumb sheet.
     private var children: [Item] {
         store.items
-            .filter { $0.parentId == draft.id && $0.deletedAt == nil }
+            .filter { $0.id != draft.id && $0.parentId == draft.id && $0.deletedAt == nil }
             .sorted { $0.sortIndex < $1.sortIndex }
     }
 
@@ -1395,10 +1405,9 @@ struct ItemDocumentView: View {
         )
     }
 
-    /// Jump to an ancestor's own document page (pushed onto this stack). Flush
-    /// pending edits first so nothing typed here is lost on the way up.
+    /// Reuse the existing page if the requested relative is already open.
     private func openBreadcrumb(_ id: UUID) {
-        completeNavigation(.document(BreadcrumbDestination(id: id)))
+        completeNavigation(.relative(id))
     }
 
     /// Only a *functional* control gets a leading slot on the page: the
@@ -1914,7 +1923,7 @@ struct ItemDocumentView: View {
     }
 
     private func completeNavigation(_ action: NavigatorAction) {
-        guard showsContentsInspector else {
+        guard activeSheet == nil, showsContentsInspector else {
             pendingNavigation = action
             activeSheet = nil
             return
@@ -1925,7 +1934,7 @@ struct ItemDocumentView: View {
             // The adjacent outline stays available while the writer works
             // through headings and results in the same document.
             break
-        case .document, .link:
+        case .document, .link, .relative:
             closeFormatPanel(refocusesBody: false)
             focusBridge.endEditing()
             finalizeAndFlush()
@@ -1953,6 +1962,20 @@ struct ItemDocumentView: View {
             focusBridge.jump(to: target, editing: origin.editing != nil)
         case .document(let destination):
             followDocument(destination, from: origin)
+        case .relative(let id):
+            guard let path, let relative = store.item(id), relative.deletedAt == nil,
+                  relative.parentId == draft.id || ancestors.contains(where: { $0.id == id }) else {
+                unavailableLinkMessage = "This item is no longer in the same hierarchy."
+                restorePosition(origin)
+                return
+            }
+            if let steps = trail.stepsBack(to: id, pathCount: path.wrappedValue.count) {
+                focusBridge.endEditing()
+                finalizeAndFlush()
+                path.wrappedValue.removeLast(steps)
+            } else {
+                followDocument(BreadcrumbDestination(id: id), from: origin)
+            }
         case .link(let link):
             switch link.destination {
             case .internalItem(let id, let heading):
@@ -2012,7 +2035,9 @@ struct ItemDocumentView: View {
         returnPosition = origin
         focusBridge.endEditing()
         finalizeAndFlush()
-        path.wrappedValue.append(destination)
+        var next = destination
+        next.trail = trail.appending(draft.id)
+        path.wrappedValue.append(next)
     }
 
     private var navigatorSheet: some View {
@@ -2028,6 +2053,9 @@ struct ItemDocumentView: View {
             onOpenLink: { completeNavigation(.link($0)) },
             onOpenBacklink: { completeNavigation(.document(BreadcrumbDestination(id: $0.sourceItemId))) },
             onSelectFindResult: { completeNavigation(.find($0.target)) },
+            parentItem: path == nil ? nil : ancestors.last,
+            childItems: path == nil ? [] : children,
+            onOpenRelative: openBreadcrumb,
             isInspector: showsContentsInspector,
             findRequest: findRequest
         )

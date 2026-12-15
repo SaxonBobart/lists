@@ -1,10 +1,28 @@
 import SwiftUI
 
+/// The consecutive documents on this path stop at a list or another
+/// destination. Following a family link can then return to an open page
+/// without pushing a second copy or jumping over an intervening list.
+struct DocumentTrail: Hashable {
+    private(set) var ids: [UUID] = []
+
+    func appending(_ id: UUID) -> Self {
+        Self(ids: ids + [id])
+    }
+
+    func stepsBack(to id: UUID, pathCount: Int) -> Int? {
+        guard let index = ids.lastIndex(of: id) else { return nil }
+        let distance = ids.count - index
+        return distance <= pathCount ? distance : nil
+    }
+}
+
 /// Navigation value for the breadcrumb menu. It pushes another item's document
 /// page onto the hosting detail stack.
 struct BreadcrumbDestination: Hashable {
     let id: UUID
     let heading: String?
+    var trail = DocumentTrail()
 
     init(id: UUID, heading: String? = nil) {
         self.id = id
@@ -29,7 +47,7 @@ struct DocumentBreadcrumbSheet: View {
                         breadcrumbRow(ancestor, depth: index, isCurrent: false)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityIdentifier("document.breadcrumb.ancestor.\(ancestor.id.uuidString)")
+                    .accessibilityIdentifier("document.breadcrumb.ancestor.\(ancestor.id.uuidString.lowercased())")
                 }
 
                 breadcrumbRow(current, depth: ancestors.count, isCurrent: true)
@@ -42,10 +60,10 @@ struct DocumentBreadcrumbSheet: View {
                         breadcrumbRow(child, depth: ancestors.count + 1, isCurrent: false)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityIdentifier("document.breadcrumb.child.\(child.id.uuidString)")
+                    .accessibilityIdentifier("document.breadcrumb.child.\(child.id.uuidString.lowercased())")
                 }
             }
-            .navigationTitle("Breadcrumb")
+            .navigationTitle("Related Items")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -62,7 +80,7 @@ struct DocumentBreadcrumbSheet: View {
     private func breadcrumbRow(_ item: Item, depth: Int, isCurrent: Bool) -> some View {
         HStack(spacing: 8) {
             if depth > 0 {
-                Spacer().frame(width: CGFloat(depth) * 16)
+                Spacer().frame(width: CGFloat(min(5, depth)) * 12)
                 Image(systemName: "arrow.turn.down.right")
                     .font(.footnote)
                     .foregroundStyle(.tertiary)

@@ -52,6 +52,7 @@ struct ItemDetailSheet: View {
                         item: item,
                         store: store,
                         path: $path,
+                        trail: destination.trail,
                         initialHeading: destination.heading,
                         onBeginMove: moveHandler,
                         onBeginDocumentLink: linkHandler
