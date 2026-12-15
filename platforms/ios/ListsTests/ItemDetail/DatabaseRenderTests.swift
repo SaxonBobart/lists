@@ -22,6 +22,54 @@ struct DatabaseRenderTests {
         #expect(DatabaseSchema.set(status.options[1].id.uuidString, field: status, in: &note)); try await store.add(note)
         return (store, list, note, root)
     }
+    @Test func ordinaryListsBeginWithTheirItemsAndSavedListsKeepTheirTabs() async throws {
+        let (store, _, _, root) = try await fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        var list = ItemList(id: UUID().uuidString, name: "Research", icon: "folder", color: .orange,
+                            createdAt: .now, modifiedAt: .now, position: 1)
+        try await store.addList(list)
+        try await store.add(Item(type: .note, title: "Buying a car", listId: list.id))
+        try await store.add(Item(type: .task, title: "Book an inspection", listId: list.id))
+        var view = DatabaseView()
+        view.name = "Compare"
+        for saved in [false, true] {
+            if saved {
+                list.databaseViews = [view]
+                try await store.updateList(list)
+            }
+            try await render(NavigationStack {
+                ListDetailView(store: store, list: list, autoListPrefs: AutoListPreferences(),
+                               calendarPreferences: CalendarPreferences())
+            }, name: saved ? "saved-list-tabs" : "ordinary-list", scheme: .light) { host in
+                @MainActor func collection(in view: UIView) -> UICollectionView? {
+                    if let cv = view as? UICollectionView, cv.accessibilityIdentifier == "list.collection" { return cv }
+                    for child in view.subviews {
+                        if let cv = collection(in: child) { return cv }
+                    }
+                    return nil
+                }
+                let cv = try #require(collection(in: host.view))
+                typealias Source = UICollectionViewDiffableDataSource<ListDetailCollectionView.SectionKey, ListDetailCollectionView.RowItem>
+                let source = try #require(cv.dataSource as? Source)
+                #expect(source.snapshot().sectionIdentifiers.contains(.viewTabs) == saved)
+                #expect(source.snapshot().itemIdentifiers.contains(.viewTabs) == saved)
+            }
+        }
+        let requested = DocumentListDestination(id: list.id, viewID: view.id)
+        let preferences = ListViewPreferences()
+        #expect(preferences.savedViewID(for: list.id) == nil)
+        try await render(NavigationStack {
+            ListDetailView(store: store, list: list, autoListPrefs: AutoListPreferences(),
+                           calendarPreferences: CalendarPreferences(), openingView: requested)
+        }, name: "temporary-linked-table", scheme: .light) { host in
+            @MainActor func table(in view: UIView) -> Bool {
+                view.accessibilityIdentifier == "database.table.scroll" || view.subviews.contains { table(in: $0) }
+            }
+            #expect(table(in: host.view))
+        }
+        #expect(preferences.savedViewID(for: list.id) == nil)
+    }
+
     @Test func tableBoardAndDocumentRenderAndTitleHasNoDuplicateAccessory() async throws {
         let (store, list, note, root) = try await fixture()
         defer { try? FileManager.default.removeItem(at: root) }

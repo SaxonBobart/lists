@@ -117,8 +117,9 @@ struct ListDetailView: View {
     var body: some View {
         calendarScopedContent
             .safeAreaInset(edge: .top, spacing: 0) {
-                // List shows the tabs as its first row, under the large title.
-                if showsSavedViewTabs && effectiveViewMode != .list { savedViewTabs }
+                // The ordinary UIKit list hosts the tabs as its first row.
+                // Named List views use the database's own SwiftUI surface.
+                if showsSavedViewTabs && (effectiveViewMode != .list || selectedDatabaseView != nil) { savedViewTabs }
             }
             .modifier(CalendarMenuScope())
     }
@@ -341,6 +342,10 @@ struct ListDetailView: View {
                             onDeleteList: { showingDeleteConfirm = true },
                             viewMode: effectiveViewMode,
                             hasEvents: store.items.contains { $0.listId == list.id && $0.deletedAt == nil && $0.type == .event },
+                            viewActions: list.databaseViews.isEmpty ? ListViewActions(
+                                setLayout: chooseAllLayout, newView: newSavedView,
+                                editProperties: { showingDatabaseManager = true }) : nil,
+                            selectsInList: selectedDatabaseView != nil || effectiveViewMode == .calendar || effectiveViewMode == .table,
                             onPaste: {
                                 Task {
                                     do { try await ItemClipboard.shared.paste(into: .init(listId: list.id), store: store) }
@@ -552,10 +557,20 @@ struct ListDetailView: View {
         )
     }
 
-    /// The tab strip is the one place to choose how a list looks, so every
-    /// list shows it (except while selecting or moving items).
     private var showsSavedViewTabs: Bool {
-        !isDestinationModeActive && !inSelectMode
+        !list.databaseViews.isEmpty && !isDestinationModeActive && !inSelectMode
+    }
+
+    private func chooseAllLayout(_ mode: ListViewPreferences.ViewMode) {
+        selectSavedView(nil)
+        prefs.setViewMode(mode, for: list.id)
+    }
+
+    private func newSavedView() {
+        var view = DatabaseView()
+        view.name = "New View"
+        view.columns += store.databaseFields(in: list).map(\.key)
+        editingSavedView = view
     }
 
     private var savedViewTabs: some View {
@@ -566,15 +581,8 @@ struct ListDetailView: View {
             allLayout: allLayout,
             availableLayouts: ListViewPreferences.ViewMode.availableForUserList(hasSections: !list.sections.isEmpty),
             onSelect: selectSavedView,
-            onSetAllLayout: { mode in
-                selectSavedView(nil)
-                prefs.setViewMode(mode, for: list.id)
-            },
-            onNew: {
-                var view = DatabaseView(); view.name = "New View"
-                view.columns += store.databaseFields(in: list).map(\.key)
-                editingSavedView = view
-            },
+            onSetAllLayout: chooseAllLayout,
+            onNew: newSavedView,
             onEdit: { editingSavedView = $0 },
             onEditProperties: { showingDatabaseManager = true },
             onDelete: { view in
@@ -605,6 +613,10 @@ struct ListDetailView: View {
     }
 
     private var selectedDatabaseView: DatabaseView? {
+        inSelectMode ? nil : preferredDatabaseView
+    }
+
+    private var preferredDatabaseView: DatabaseView? {
         if let openingView, openingView.id == list.id {
             return list.databaseViews.first { $0.id == openingView.viewID }
         }
@@ -620,6 +632,7 @@ struct ListDetailView: View {
         }()
     }
     private var effectiveViewMode: ListViewPreferences.ViewMode {
+        if inSelectMode && (preferredDatabaseView != nil || allLayout != .columns) { return .list }
         if let saved = selectedDatabaseView { return ListViewPreferences.ViewMode(rawValue: saved.layout) ?? .table }
         return allLayout
     }

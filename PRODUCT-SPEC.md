@@ -273,16 +273,19 @@ unknown YAML survive binding and renaming. Cross-list moves carry type/options
 so a destination can reconstruct fields without changing values.
 
 Named views retain visible columns, All/Any filters, ordered sorts and grouping.
-The selected view is device-local. Every list has a tab strip under the title —
-the one place to choose how it looks: All (the list itself), each saved view, and
-+ to create one. Tapping the current tab (or holding any tab) opens its options:
-All offers its layout (List, Columns, Calendar, Table) and Edit Properties; a
-saved view offers Edit View, Edit Properties and Delete View. Switching tabs
-never changes All's layout. In List layout the tabs scroll with the list under
-the large title. The list's ⋯ menu keeps only Sort By, Show Completed, Show Past
-Events (lists with events), Sections, New Sublist, Select Items, Edit List and
-Delete List; Connect Calendar lives in the sidebar menu. Item rows use the same
-date wording as Table cells.
+The selected view is device-local. A list without saved views begins with its
+contents. More → View As offers the layout, Edit Properties and New View.
+Once a list has a saved view, tabs under the title show All, the saved views
+and a plus. Tap the current tab or hold any tab for options. All controls the
+base layout and properties. Saved tabs offer Edit View, Edit Properties and
+Delete View. Switching tabs never changes the base layout. On the ordinary
+List surface the tabs scroll with the list beneath the large title. A saved
+List view keeps its tabs above the filtered rows.
+
+Select in List temporarily opens the standard selection controls from a
+saved view, Table or Calendar. Done returns to the chosen view. Connect
+Calendar lives in the sidebar menu. Item rows use the same date wording as
+Table cells.
 Each Table group ends with an inline New Item line: Return adds the typed item to
 that group (section, type, priority, flag or select value), at the end, and keeps
 the line ready for the next. Table rows take actions from press-and-hold (the

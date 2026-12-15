@@ -13,11 +13,13 @@ struct ListDetailToolbarMenu: View {
     let onSelectItems: () -> Void
     let onEditList: () -> Void
     let onDeleteList: () -> Void
-    /// The layout on screen (All's or a saved view's); the tab strip owns
-    /// choosing it, the menu only adapts to it.
+    /// The first saved view gives the list a tab strip. Before then,
+    /// view controls live together inside this menu.
     var viewMode: ListViewPreferences.ViewMode = .list
     /// Only lists with events offer Show/Hide Past Events.
     var hasEvents = false
+    var viewActions: ListViewActions? = nil
+    var selectsInList = false
     var onPaste: (() -> Void)? = nil
 
     var body: some View {
@@ -29,6 +31,7 @@ struct ListDetailToolbarMenu: View {
                     .disabled(isMoving)
             }
             Divider()
+            if let viewActions { viewMenu(viewActions).disabled(isMoving) }
             if viewMode != .calendar {
                 sortMenuSection
                 showCompletedButton
@@ -44,7 +47,7 @@ struct ListDetailToolbarMenu: View {
             .accessibilityIdentifier("list.menu.newSublist")
             .disabled(isMoving)
             Button(action: onSelectItems) {
-                Label("Select Items", systemImage: "checkmark.circle")
+                Label(selectsInList ? "Select in List" : "Select Items", systemImage: "checkmark.circle")
             }
             .accessibilityIdentifier("list.menu.selectMode")
             .disabled(isMoving)
@@ -64,6 +67,30 @@ struct ListDetailToolbarMenu: View {
                 .labelStyle(.iconOnly)
         }
         .accessibilityIdentifier("list.menu")
+    }
+
+    private func viewMenu(_ actions: ListViewActions) -> some View {
+        Menu {
+            Picker("Show As", selection: Binding(get: { viewMode }, set: { actions.setLayout($0) })) {
+                ForEach(ListViewPreferences.ViewMode.availableForUserList(hasSections: hasSections), id: \.self) { mode in
+                    Label(mode.label, systemImage: mode.systemImage)
+                        .tag(mode)
+                        .accessibilityIdentifier("list.menu.view.\(mode.rawValue)")
+                }
+            }
+            .pickerStyle(.inline)
+            .accessibilityIdentifier("list.menu.view.layout")
+            Button("Edit Properties", systemImage: "slider.horizontal.3", action: actions.editProperties)
+                .accessibilityIdentifier("list.menu.view.properties")
+            Button("New View", systemImage: "plus", action: actions.newView)
+                .accessibilityIdentifier("list.menu.view.new")
+        } label: {
+            Label {
+                Text("View As")
+                Text(viewMode.label)
+            } icon: { Image(systemName: viewMode.systemImage) }
+        }
+        .accessibilityIdentifier("list.menu.view")
     }
 
     private var manageSectionsMenu: some View {
@@ -167,4 +194,11 @@ struct ListDetailToolbarMenu: View {
             set: { prefs.setShowPastEvents($0, for: listId) }
         )
     }
+}
+
+@MainActor
+struct ListViewActions {
+    let setLayout: (ListViewPreferences.ViewMode) -> Void
+    let newView: () -> Void
+    let editProperties: () -> Void
 }

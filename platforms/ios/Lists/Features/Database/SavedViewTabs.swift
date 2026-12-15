@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Notion-style tab strip — the one place to choose how a list looks.
+/// A list with saved views keeps them one tap away.
 /// "All" is the list itself in its own layout; each saved view is one tap
 /// away; "+" starts a new view. Tapping the tab you're already on (or
 /// pressing and holding any tab) opens its options: the layout for "All",
@@ -35,6 +35,7 @@ struct SavedViewTabs: View {
                         .accessibilityIdentifier("list.viewtabs.all.layout")
                         propertiesButton
                     }
+                    .id("all")
                     ForEach(views) { view in
                         let id = view.id.uuidString.lowercased()
                         tab(title: view.name,
@@ -55,15 +56,20 @@ struct SavedViewTabs: View {
                             .foregroundStyle(.secondary)
                             .frame(width: 36, height: 36)
                             .background(Color(.secondarySystemFill), in: Circle())
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("New View")
                     .accessibilityIdentifier("list.viewtabs.new")
                 }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 6)
+                .padding(.vertical, 2)
             }
             .onAppear { if let selectedID { proxy.scrollTo(selectedID) } }
+            .onChange(of: selectedID) {
+                if let selectedID { proxy.scrollTo(selectedID) }
+                else { proxy.scrollTo("all") }
+            }
         }
         .accessibilityIdentifier("list.viewtabs")
     }
@@ -91,9 +97,10 @@ struct SavedViewTabs: View {
         .lineLimit(1)
         .padding(.horizontal, 14)
         .frame(minHeight: 36)
-        .foregroundStyle(isSelected ? Color.white : Color.primary)
-        .background(isSelected ? tint : Color(.secondarySystemFill), in: Capsule())
-        .contentShape(Capsule())
+        .foregroundStyle(Color.primary)
+        .background(isSelected ? tint.opacity(0.24) : Color(.tertiarySystemFill), in: Capsule())
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
 
         return Group {
             if isSelected {
