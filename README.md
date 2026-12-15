@@ -1,8 +1,10 @@
 # Lists
 
-Lists is an iOS app for tasks, notes and events, stored locally as Markdown
-documents with YAML frontmatter. It is unpublished and still in development.
-No account or Lists cloud service is required. A dated
+Lists keeps tasks, notes and events as local Markdown documents with YAML
+frontmatter. Write a note, give it a deadline or turn it into an event.
+The text, links and attachments stay with it. Lists runs on iPhone, iPad
+and Mac. It is unpublished and still in development. No account or Lists
+cloud service is required. A dated
 [Home reference](design/screens/home-2026-10-27.jpg) uses an isolated sample library.
 
 ## Current app
@@ -10,13 +12,16 @@ No account or Lists cloud service is required. A dated
 - Tasks support completion, dates, reminders, priority, flags, tags, sections
   and nested items. Repeating tasks and completable events keep occurrence
   history in the same document.
-- Notes use Live or Raw Markdown. The editor supports interactive tables,
-  internal document and heading links, backlinks, code highlighting, equations
-  and Mermaid diagrams. Rendering assets are bundled for offline use.
+- Every document supports Live and Raw Markdown, editable tables, a heading
+  outline, Find and Replace, links, backlinks, code highlighting, equations
+  and Mermaid diagrams. Live previews can point to an original task or a
+  saved list view. A plain Markdown checkbox stays local to its document.
+  Rendering assets are bundled for offline use.
 - Events support start/end times, all-day spans, time zones and recurrence.
   Event completion is optional.
-- Lists can nest. Every list offers List and Calendar presentations; lists
-  with named sections also offer Kanban-style Columns, including empty columns.
+- Lists can nest. A simple list opens directly to its items. Add typed
+  properties and use saved List, Table, Columns and Calendar views with
+  filters and sorts. Show empty sections too when grouping by section.
 - New libraries start with an empty Inbox. Home pins Today, Scheduled,
   Reminders, Notes, Flagged and All. The More menu includes unpinned views
   such as Completed, Tags and Alarms. Existing pin layouts stay in place.
@@ -24,24 +29,28 @@ No account or Lists cloud service is required. A dated
 - Calendar offers Year, Month, Single Day, an adaptive Multi Day timeline and
   List/agenda views. It projects the same documents used everywhere else.
 - Incoming Apple Calendar connections import events into chosen lists and
-  refresh while Lists is open or on request. Imported documents remain editable;
-  source conflicts can be reviewed. Lists never writes changes back to EventKit.
-- Documents support attachments, photos/video capture, PDF scanning, audio
-  recording, local previews and Quick Look. Collections can also hold standalone
-  files, ordered alongside items.
-- Quick Capture, inline editing, move shelves, multi-select, copy/cut/paste,
-  custom text properties, on-device voice search and Recently Deleted are
-  implemented. Settings includes ZIP export, cache rebuild and an explicitly
-  confirmed replacement with sample data.
+  refresh while Lists is open or on request. Imported documents remain editable.
+  You can review conflicts. Lists never writes changes back to EventKit.
+- Documents support attachments, audio recording, local previews and Quick
+  Look. Camera capture and document scanning depend on the device.
+  Collections also hold standalone files, ordered alongside items.
+- Quick Capture, in-place edits, multi-select, move, copy/cut/paste and
+  Recently Deleted work on the same library. Search supports system
+  dictation where available.
+- iPad and Mac have a sidebar, document inspector and hardware keyboard
+  shortcuts. Mac uses Mac Catalyst with the Mac interface idiom.
+- Shortcuts can create a task, reminder, note or event and open Today or
+  Calendar. The calendar widget shows the date and offers shortcuts without
+  displaying any personal entries. Settings explains the available actions.
 
-Alarms currently use standard local notification delivery. AlarmKit alarms,
-invitation responses, two-way calendar updates, cloud sync, collaboration and
-non-iOS clients are outside the current implementation. See
+Alarms currently use ordinary local notifications. The app has no AlarmKit
+alarms, invitation responses, two-way calendar updates, cloud sync or
+collaboration. Each installation has its own library. See
 [the roadmap](docs/ROADMAP.md) for verification still needed before release.
 
 ## Storage
 
-The app-private library lives under `Documents/Lists/`:
+Each installation stores a private library under `Documents/Lists/`.
 
 ```text
 Lists/
@@ -54,17 +63,25 @@ Lists/
   Attachments/
 ```
 
-Names are sanitized and disambiguated on disk; stable identities remain in
+Names are sanitized and disambiguated on disk. Stable identities remain in
 metadata. Markdown, list headers and attachment files are authoritative.
-Indexes and caches can be rebuilt. Files are inside the app sandbox rather than
-an exposed Files/iCloud Drive folder; use Export library to obtain a ZIP copy.
+Indexes and caches can be rebuilt. Use Export Library for a ZIP copy.
+
+To edit elsewhere, open a document and choose **More → Export Markdown**.
+Include details to keep its metadata and revision. After editing, use
+**Home → More → Import Markdown** to compare changes. If the original
+is unchanged and the edits are supported, you can update it or add a copy.
+Updates keep a recovery copy in Recently Deleted. You can also import an
+ordinary Markdown file as a standalone note.
+
+The working files remain inside the app sandbox.
 Display preferences and incoming-calendar connection mappings stay device-local.
 
 ## Build and test
 
-The active project is `platforms/ios/`. Development currently uses Xcode 27
-and Swift 6.4; the deployment target remains iOS 26. XcodeGen owns project
-generation and the Swift packages are resolved through Xcode.
+The active project is `platforms/ios/`. Development uses Xcode 27 and
+Swift 6.4 in Swift 6 language mode. The minimum iOS version is 26. XcodeGen
+owns project generation and Xcode resolves the Swift packages.
 
 ```sh
 cd platforms/ios
@@ -72,12 +89,15 @@ xcodegen generate
 open Lists.xcodeproj
 ```
 
-Choose an installed iPhone simulator or a supported iPhone and run scheme
-`Lists`. Signing a device build requires a suitable development team.
+Choose an installed iPhone or iPad simulator, a supported device or My Mac
+(Mac Catalyst) and run scheme `Lists`. Signing requires a suitable development
+team. To work with examples in Debug, add `--linked-document-sample-data`
+as a launch argument. This selects an isolated sample library. Remove the
+argument to return to the ordinary library.
 
 `ListsTests` uses Swift Testing for logic/integration coverage and XCTest with
-SnapshotTesting for visual contracts. Tests run in the app host on an iOS
-simulator. Choose an available simulator UUID, then run:
+SnapshotTesting for iOS visual contracts. The logic and integration tests
+also run in the Mac app host. For iOS, choose an available simulator UUID.
 
 ```sh
 LISTS_SIMULATOR_ID="paste-an-available-simulator-UUID"

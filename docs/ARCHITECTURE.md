@@ -138,9 +138,10 @@ Standalone file previews belong to the containing list screen, independent of
 reused rows. Home uses native SwiftUI search and system dictation. A scoped
 navigation-item bridge keeps active search at the top by disabling toolbar
 integration, then restores the previous configuration when removed.
-Quick Capture and existing-item Date & Time sheets share `ItemScheduleFields`
-and the schedule portion of `QuickCaptureDraft`. The sheet merges edits with
-the current item at confirmation. `ScheduleSummary` and the editor use
+Quick Capture and existing-item Date & Time sheets share `ItemScheduleFields`,
+`ReminderMenuChoices` and the schedule portion of `QuickCaptureDraft`.
+The sheet merges edits with the current item at confirmation.
+`ScheduleSummary` and the editor use
 `NotificationScheduler.effectiveFireDate` for the alert time.
 
 `CalendarPlannerView` is the shared calendar shell for user lists and applicable
@@ -152,7 +153,7 @@ Calendar mutations use `ItemStore`, and display state stays in preferences.
 `CalendarConnections` reads EventKit after explicit permission and persists
 device-local source mappings/import ledgers. `CalendarImport` owns merge and
 conflict rules; per-item source baselines are portable frontmatter. Neither
-writes to EventKit. `SearchDictation` provides explicit on-device voice input.
+writes to EventKit.
 
 ## Database projections
 

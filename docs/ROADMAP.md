@@ -1,8 +1,8 @@
 # Lists Roadmap
 
-Updated: 27 October 2026
+Updated 16 December 2026
 
-Lists is unpublished and in development. The local iOS implementation is the
+Lists is unpublished and in development. The shared Apple implementation is the
 source of truth. Current capabilities are summarized in [README](../README.md)
 and specified in [PRODUCT-SPEC](../PRODUCT-SPEC.md).
 
@@ -19,6 +19,15 @@ and specified in [PRODUCT-SPEC](../PRODUCT-SPEC.md).
   timeline create/move/resize with recurring-item scope choices.
 - Check VoiceOver, accessibility Dynamic Type and hardware keyboards across
   documents, tables, Calendar and Columns.
+- Try Siri and Shortcuts on an unlocked and locked device. Check private
+  handling of list names, an unavailable list, and a failed notification.
+  Test the calendar widget on supported home displays before claiming
+  HomeView availability.
+- Exercise the iPad sidebar and Mac window at different widths with a hardware
+  keyboard. Verify sandboxed file access, keyboard commands, and Mac alert
+  delivery in signed builds.
+- Review Markdown round trips with external editors. Change both copies
+  between export and import and verify that recovery preserves each one.
 
 Simulator tests and snapshots protect substantial behavior, but do not replace
 these device checks. The dated [audit record](AUDIT-2026-10-27.md) records the
