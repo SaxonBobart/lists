@@ -48,11 +48,14 @@ struct TagInputView: View {
     private func commitDraft() {
         let normalized = draft.replacingOccurrences(of: ",", with: " ")
         let parts = normalized.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        var updated = tags
         for word in parts {
             if let clean = Tag.sanitize(word) {
-                tags = Tag.appending(clean, to: tags)
+                updated = Tag.appending(clean, to: updated)
             }
         }
+        // A pasted group is one change. An existing tag is no change at all.
+        if updated != tags { tags = updated }
         draft = ""
     }
 

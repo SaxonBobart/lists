@@ -165,13 +165,14 @@ struct ItemDocumentView: View {
 
     private func editingEnded(_ event: Notification) {
         guard let editor = event.object as? UIView, focusBridge.owns(editor) else { return }
-        // Wait for a focus transfer between title, body, cells, tags or
-        // properties to settle before hiding the editing controls.
+        let leavingCell = focusBridge.bodyView.map { editor !== $0 && editor.isDescendant(of: $0) } == true
+        // A second field may already have accepted input when this runs.
+        // Keep title and body edits together across focus transfers. Leaving
+        // a nested table cell can keep the surrounding text view focused.
         DispatchQueue.main.async {
-            // A table cell can hand focus back to its containing text view.
-            // Commit the old input's changes even when the keyboard stays up.
-            promotePendingTextDraft()
-            if !focusBridge.isEditingDocument { isEditing = false }
+            let stillEditing = focusBridge.isEditingDocument
+            if !stillEditing || leavingCell { promotePendingTextDraft() }
+            if !stillEditing { isEditing = false }
         }
     }
 
