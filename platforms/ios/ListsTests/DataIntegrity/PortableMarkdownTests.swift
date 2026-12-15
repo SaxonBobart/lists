@@ -182,6 +182,67 @@ struct PortableMarkdownTests {
         return update
     }
 
+    @Test func copiesRebaseResolvedLinksWithoutRewritingLocalHeadingsOrExamples() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try await SampleData.prepareLinkedSamples(at: root)
+        let store = try await open(root)
+        var original = try #require(store.items.first { $0.title == "Buying a car" })
+        let task = try #require(store.items.first { $0.title == "Call the seller" })
+        let parentID = try #require(store.lists.first { $0.id == "example-cars" }?.id)
+        let folder = ItemList(id: "archive-folder", name: "Archive", icon: "folder", color: .teal,
+                              createdAt: .now, modifiedAt: .now, position: 0, parentId: parentID)
+        try await store.addList(folder)
+        let media = try await store.importAttachment(data: Data("report".utf8), originalFileName: "report.pdf")
+        let oldLink = DocumentMarkdownIndex.portableDestination(from: original, to: task, lists: store.lists,
+                                                                 documentFileNames: store.documentFileNamesById)
+        let literal = "`[Sample](\(oldLink))`\n\n~~~md\n[Sample](\(oldLink))\n~~~"
+        original.body += """
+
+        [Call](\(oldLink)#notes)
+        [Contents](#before-the-inspection)
+        [Invoice](../\(media.relativePath))
+        [Not in library](Another%20file.md)
+        [Web](https://example.org/cars.md)
+
+        \(literal)
+
+        """
+        try await store.update(original)
+        let current = try #require(store.item(original.id))
+        let data = try PortableMarkdown.export(current, as: .document)
+        let file = try PortableMarkdown.read(data, named: "Cars.md")
+        let imported = try await store.addMarkdownCopy(file, into: folder.id)
+        let clipboard = ItemClipboard()
+        let payload = try await clipboard.prepare(current, store: store)
+        let pasted = try await clipboard.paste(payload, into: .init(listId: folder.id), store: store)
+        let resolved = "[Call the seller](../../Research/Inspections/Call%20the%20seller.md \"lists:item:"
+        #expect(store.item(imported)?.body.contains(resolved) == true)
+        #expect(pasted.body.contains(resolved))
+        // Text without a Lists header has no old folder. Stable preview
+        // IDs are repaired on library load independently of copying.
+        let plainSource = "[Call](\(oldLink)#notes)\n\n\(literal)\n"
+        let bodyOnly = try PortableMarkdown.read(Data(plainSource.utf8), named: "Text.md")
+        let plain = try await store.addMarkdownCopy(bodyOnly, into: folder.id)
+        let reopened = try await open(root)
+        #expect(reopened.item(current.id)?.body == current.body)
+        #expect(reopened.item(plain)?.body == plainSource)
+        for id in [imported, pasted.id] {
+            let copy = try #require(reopened.item(id))
+            #expect(copy.listId == folder.id)
+            #expect(copy.body.contains("[Call](../../Research/Inspections/Call%20the%20seller.md#notes)"))
+            #expect(copy.body.contains("[Call the seller](../../Research/Inspections/Call%20the%20seller.md \"lists:item:"))
+            #expect(copy.body.contains("[Cars · Shortlist](../.list.yml#view-"))
+            #expect(copy.body.contains("[Contents](#before-the-inspection)"))
+            #expect(copy.body.contains("[Invoice](../../\(media.relativePath))"))
+            #expect(copy.body.contains("[Not in library](Another%20file.md)"))
+            #expect(copy.body.contains("[Web](https://example.org/cars.md)"))
+            #expect(copy.body.contains(literal))
+            #expect(DocumentPreviewBlock.blocks(in: copy.body).map(\.target) ==
+                    DocumentPreviewBlock.blocks(in: current.body).map(\.target))
+        }
+    }
+
     @Test func recoverySurvivesReopeningAndRestoresWithoutDuplicatingAlerts() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

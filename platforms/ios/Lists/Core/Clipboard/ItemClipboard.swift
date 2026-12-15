@@ -271,7 +271,12 @@ struct ItemClipboardPayload: Codable, Sendable {
         }
         var added: [UUID] = []
         do {
-            for copy in copies { try await store.add(copy); added.append(copy.id) }
+            // Quick Capture has already rebased an edited root to its
+            // chosen folder. Each child still uses its own original folder.
+            for (source, copy) in zip(originals, copies) {
+                try await store.add(store.rebasingCopy(copy, from: source))
+                added.append(copy.id)
+            }
             try await insertOrder(root: copies[0].id, destination: destination, store: store)
             return store.item(copies[0].id) ?? copies[0]
         } catch {

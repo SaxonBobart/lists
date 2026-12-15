@@ -166,9 +166,7 @@ struct MarkdownImportReview: View {
                     id = update.original.id
                 } else {
                     guard let destination else { throw ItemStore.MutationConflictError.inactiveDestinationList }
-                    let copy = file.copy(into: destination.id)
-                    try await store.add(copy)
-                    id = copy.id
+                    id = try await store.addMarkdownCopy(file, into: destination.id)
                 }
                 onSaved(id)
                 dismiss()

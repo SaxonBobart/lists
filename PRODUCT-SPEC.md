@@ -376,6 +376,11 @@ text becomes a note named for its file. Unrecognised or incomplete headers
 stay in the note. A copy has a fresh identity and keeps text, tags, dates
 and values. It starts independently of any parent, completion, series,
 account or alert. Selecting a file alone never changes the library.
+When a Lists document is copied into another list through Files or the
+clipboard, recognised links to documents, lists, views and attachments
+are made relative to the new folder. Local heading links stay local.
+There is no assumed source folder for text-only imports. Links in code
+examples keep their original spelling.
 
 For the same unchanged original, people can compare text, review changes
 and choose Update Original or Add Copy. Updates support title, body, tags,

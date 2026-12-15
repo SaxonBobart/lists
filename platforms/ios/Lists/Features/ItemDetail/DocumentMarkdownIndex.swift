@@ -171,6 +171,9 @@ enum DocumentMarkdownIndex {
         var body = currentSource.body
         let links = MarkdownInlineLink.links(in: body)
         for link in links.reversed() {
+            // A fragment alone stays local to the page. When a copy has
+            // a new ID, resolving against the old one would link back to it.
+            if link.destination.hasPrefix("#") { continue }
             if let target = link.previewTarget ?? resolveListDestination(
                 link.destination, from: oldSource, lists: oldLists).map(DocumentPreviewTarget.list) {
                 if let path = target.destination(from: currentSource, items: newItems, lists: newLists,

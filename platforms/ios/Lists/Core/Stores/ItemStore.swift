@@ -2752,6 +2752,30 @@ public final class ItemStore {
         }
     }
 
+    /// The export's relative links use the old folder even when the user
+    /// chooses a different list for a copy. Plain text has no source folder.
+    func addMarkdownCopy(_ file: PortableMarkdown.File, into listID: String) async throws -> UUID {
+        try await withMutationScope { [self] in
+            var copy = file.copy(into: listID)
+            if case .document = file.content {
+                copy = rebasingCopy(copy, from: file.item)
+            }
+            try await addUngated(copy)
+            return copy.id
+        }
+    }
+
+    func rebasingCopy(_ copy: Item, from source: Item) -> Item {
+        guard source.listId != copy.listId else { return copy }
+        var result = copy
+        result.body = DocumentMarkdownIndex.rewritingPortableDestinations(
+            in: copy, oldSource: source,
+            oldItems: items, oldLists: lists, oldDocumentFileNames: documentFileNamesById,
+            newItems: items, newLists: lists, newDocumentFileNames: documentFileNamesById
+        )
+        return result
+    }
+
     /// Write a separate recovery document to Recently Deleted before changing
     /// the original. Restoring that copy cannot re-enable a second alert.
     @discardableResult
