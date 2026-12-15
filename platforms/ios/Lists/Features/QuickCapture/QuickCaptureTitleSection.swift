@@ -13,6 +13,7 @@ struct QuickCaptureTitleSection: View {
 
     @ScaledMetric(relativeTo: .title2) private var symbolSize = 24
     private var bodyInset: CGFloat { draft.selectedType == .note ? 0 : symbolSize + 10 }
+    private var handleMargin: CGFloat { max(0, DocumentRailMetrics.pageHorizontalPadding - bodyInset) }
     private var showsBody: Bool { draft.selectedType == .note || didOpenBody || !draft.notes.isEmpty }
 
     var body: some View {
@@ -55,10 +56,11 @@ struct QuickCaptureTitleSection: View {
                         },
                         onFormatRequested: onFormat,
                         minHeight: draft.selectedType == .note ? 162 : 74,
-                        leadingInset: bodyInset,
+                        leadingInset: bodyInset + handleMargin,
                         identifier: "quickcapture.body",
                         showsDismiss: true
                     )
+                    .padding(.leading, -handleMargin)
                     .accessibilityLabel("Notes")
                     .overlay(alignment: .topLeading) {
                         if draft.notes.isEmpty {

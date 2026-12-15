@@ -940,6 +940,58 @@ final class EditorCoordinator: NSObject,
         }
     }
 
+    // A cell edits the host's text storage directly. UIKit invalidates
+    // document history for an unregistered character change. Give each
+    // uninterrupted typing run a private undo target so each edit can
+    // replace its own registration without touching any earlier command.
+    private final class TableTypingStart {
+        let original: String
+        init(_ original: String) { self.original = original }
+    }
+
+    private struct TableTypingRun {
+        weak var field: UITextView?
+        let start: TableTypingStart
+        let result: String
+        let nextLocation: Int
+        let time: ContinuousClock.Instant
+    }
+
+    private var tableTypingRun: TableTypingRun?
+
+    func endTableTyping() { tableTypingRun = nil }
+
+    private func registerTableTyping(
+        _ diff: (range: NSRange, replacement: String), field: UITextView?,
+        before: String, after: String, history: UndoManager?
+    ) -> Bool {
+        guard let field, field.isFirstResponder, field.markedTextRange == nil,
+              diff.range.length == 0, diff.replacement.count == 1,
+              !diff.replacement.contains(where: \.isNewline),
+              let history, history.isUndoRegistrationEnabled, !history.isUndoing, !history.isRedoing else {
+            endTableTyping()
+            return false
+        }
+        let now = ContinuousClock.now
+        let start: TableTypingStart
+        if let last = tableTypingRun, last.field === field, last.nextLocation == diff.range.location,
+           now - last.time < .milliseconds(1500), history.canUndo,
+           last.result.utf8.elementsEqual(before.utf8) {
+            history.removeAllActions(withTarget: last.start)
+            start = last.start
+        } else {
+            start = TableTypingStart(before)
+        }
+        tableTypingRun = TableTypingRun(field: field, start: start, result: after,
+            nextLocation: diff.range.location + diff.replacement.utf16.count, time: now)
+        // UndoManager holds its target unowned. Retain only the original
+        // source, independent of the editor, until the registration expires.
+        history.registerUndo(withTarget: start) { [weak self, start] _ in
+            self?.restoreTableEdit(start.original, focus: nil)
+        }
+        return true
+    }
+
     func applyExternalTableEdit(_ result: (source: String, selection: NSRange),
                                 keepFirstResponder responder: UIResponder?,
                                 commandOrigin: DocumentEditorFocusTarget? = nil) {
@@ -953,15 +1005,20 @@ final class EditorCoordinator: NSObject,
         // dash, so the table stopped parsing, its overlay was torn down and
         // rebuilt a moment later, and the cell meant to take focus was gone.
         let previous = storage.string
-        if previous != result.source {
-            let focus = responder is UITextView ? nil : commandOrigin ?? tableOverlayController?.activeCellLinkSelection()?.focusTarget
-            textView.undoManager?.registerUndo(withTarget: self) { coordinator in
-                coordinator.restoreTableEdit(previous, focus: focus)
-            }
-            textView.undoManager?.setActionName("Edit Table")
-        }
         let diff = TextDiff.minimal(from: previous, to: result.source)
-        storage.replaceCharacters(in: diff.range, with: diff.replacement)
+        let isTyping = responder is UITextView
+        if diff.range.length != 0 || !diff.replacement.isEmpty {
+            let history = textView.undoManager
+            if !registerTableTyping(diff, field: responder as? UITextView, before: previous,
+                                    after: result.source, history: history) {
+                let focus = isTyping ? nil : commandOrigin ?? tableOverlayController?.activeCellLinkSelection()?.focusTarget
+                history?.registerUndo(withTarget: self) { coordinator in
+                    coordinator.restoreTableEdit(previous, focus: focus)
+                }
+            }
+            history?.setActionName("Edit Table")
+            storage.replaceCharacters(in: diff.range, with: diff.replacement)
+        }
         let full = NSRange(location: 0, length: storage.length)
         textView.layoutManager.invalidateGlyphs(
             forCharacterRange: full,
@@ -974,7 +1031,7 @@ final class EditorCoordinator: NSObject,
         )
         textView.setNeedsDisplay()
         textBinding.wrappedValue = result.source
-        if responder is UITextView {
+        if isTyping {
             // The field already owns the input transaction. Do not call
             // becomeFirstResponder or rewrite selectedRange here: doing that
             // from textViewDidChange interrupts UIKit before it positions the
@@ -994,7 +1051,7 @@ final class EditorCoordinator: NSObject,
         }
         onEditorInteraction?()
         refreshFormatPanelState()
-        if !(responder is UITextView) {
+        if !isTyping {
             responder?.becomeFirstResponder()
             tableOverlayController?.refresh()
         }
@@ -1002,6 +1059,7 @@ final class EditorCoordinator: NSObject,
     }
 
     private func restoreTableEdit(_ source: String, focus: DocumentEditorFocusTarget?) {
+        endTableTyping()
         guard let textView = textViewRef else { return }
         let scrollView = (textView as? MarkdownInternalTextView)?.enclosingDocumentScrollView ?? textView
         let scrollOffset = scrollView.contentOffset

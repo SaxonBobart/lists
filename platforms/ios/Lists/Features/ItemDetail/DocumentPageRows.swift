@@ -67,8 +67,12 @@ struct DocumentPageContent<Properties: View>: View {
                 onRequestTags: onEditTags,
                 onFormatRequested: onFormatRequested,
                 onTableSelectionChanged: onTableSelectionChanged,
-                onCopySelectionChanged: onCopySelectionChanged
+                onCopySelectionChanged: onCopySelectionChanged,
+                leadingInset: DocumentRailMetrics.pageHorizontalPadding
             )
+            // Keep the text on the same rail, with the margin inside UIKit
+            // so wide tables can clip offscreen cells and still show handles.
+            .padding(.leading, -DocumentRailMetrics.pageHorizontalPadding)
             .overlay(alignment: .topLeading) {
                 if item.type == .note && bodyText.isEmpty {
                     Text("Start writing…")

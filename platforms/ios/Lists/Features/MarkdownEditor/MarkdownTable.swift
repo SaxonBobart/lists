@@ -1339,6 +1339,7 @@ private struct MarkdownTableOverlayGeometry {
 private final class MarkdownTableViewport: UIScrollView {
     let overlay = MarkdownTableOverlayView()
     private var leadingInset: CGFloat = 0
+    private let gripClearance = MarkdownTableVisualMetrics.selectionGripDiameter / 2 + 1
 
     init(index: Int) {
         super.init(frame: .zero)
@@ -1366,8 +1367,13 @@ private final class MarkdownTableViewport: UIScrollView {
         leadingInset = geometry.gridRect.minX
         var frame = geometry.frameRect
         frame.size.width = width
+        // The last column and row have grips centred on their outer
+        // borders. Let their full diameter fit inside the clipping region.
+        let clearance = shouldScroll ? gripClearance : 0
+        frame.size.height += clearance
+        let size = CGSize(width: geometry.frameRect.width + clearance, height: frame.height)
         if self.frame != frame { self.frame = frame }
-        if contentSize != geometry.frameRect.size { contentSize = geometry.frameRect.size }
+        if contentSize != size { contentSize = size }
         if isScrollEnabled != shouldScroll { isScrollEnabled = shouldScroll }
         clipsToBounds = shouldScroll
         overlay.frame = CGRect(origin: .zero, size: geometry.frameRect.size)
@@ -1388,7 +1394,7 @@ private final class MarkdownTableViewport: UIScrollView {
     }
 
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        if super.point(inside: point, with: event) { return true }
+        if super.point(inside: point, with: event), overlay.bounds.contains(point) { return true }
         // Floating handles have a larger hit area than the rendered grid.
         // Offscreen cells must never intercept touches in the page margin.
         let local = overlay.convert(point, from: self)
@@ -1403,8 +1409,8 @@ private final class MarkdownTableViewport: UIScrollView {
         let cell = editor.insetBy(dx: -MarkdownTableVisualMetrics.horizontalCellPadding, dy: 0)
         if cell.minX < bounds.minX + leadingInset {
             move(to: cell.minX - leadingInset)
-        } else if cell.maxX > bounds.maxX {
-            move(to: cell.maxX - bounds.width)
+        } else if cell.maxX + gripClearance > bounds.maxX {
+            move(to: cell.maxX + gripClearance - bounds.width)
         }
     }
 
@@ -1554,6 +1560,10 @@ private final class MarkdownTableCellTextView: UITextView {
                 action: #selector(handleLinkCommand)
             )
         ]
+        // A cell uses Tab for table navigation. Otherwise focus traversal
+        // can consume the keystroke before these responder commands run.
+        commands[0].wantsPriorityOverSystemBehavior = true
+        commands[1].wantsPriorityOverSystemBehavior = true
         commands[2].discoverabilityTitle = "Previous Table Column"
         commands[3].discoverabilityTitle = "Next Table Column"
         commands[4].discoverabilityTitle = "Previous Table Row"
@@ -1571,6 +1581,9 @@ private final class MarkdownTableCellTextView: UITextView {
     }
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == #selector(handleTab) || action == #selector(handleShiftTab) {
+            return markedTextRange == nil && tableController != nil
+        }
         if action == #selector(undoInDocument) || action == #selector(redoInDocument) {
             guard markedTextRange == nil, let history = tableController?.documentHistory else { return false }
             return action == #selector(undoInDocument) ? history.canUndo : history.canRedo
@@ -1866,6 +1879,7 @@ final class MarkdownTableOverlayController: NSObject,
 
     func textViewDidEndEditing(_ textView: UITextView) {
         guard let field = textView as? MarkdownTableCellTextView else { return }
+        coordinator?.endTableTyping()
         field.markdownStorage.cursorRange = NSRange(location: NSNotFound, length: 0)
         if let payload = field.tablePayload {
             liveCellMeasurements[payload.table.fullRange.location]?[payload.address] = nil

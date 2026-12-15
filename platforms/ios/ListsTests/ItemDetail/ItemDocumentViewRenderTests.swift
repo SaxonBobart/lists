@@ -280,6 +280,69 @@ struct ItemDocumentViewRenderTests {
         #expect(reopened.item(saved.id)?.type == .task)
     }
 
+    @Test func savedNoteKeepsTheRowHandleInsideTheVisibleTableWhenScrolledToTheLastColumn() async throws {
+        let store = try await TestStore.seeded()
+        let note = Item(type: .note, title: "Comparison", body: """
+        Compare quotes.
+
+        | Model | Year | Distance | Region | Notes |
+        | --- | --- | --- | --- | --- |
+        | Swift | 2018 | 64,000 | North | Check |
+
+        After the table.
+        """, listId: ItemList.inboxId)
+        try await store.add(note)
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.windows.first { $0.isKeyWindow }
+        let window = UIWindow(windowScene: scene)
+        let host = UIHostingController(rootView: ItemDetailSheet(item: note, store: store)
+            .frame(width: 393, height: 720))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil; previous?.makeKeyAndVisible() }
+        @MainActor func element(_ id: String, in view: UIView) -> UIView? {
+            if view.accessibilityIdentifier == id { return view }
+            for subview in view.subviews {
+                if let match = element(id, in: subview) { return match }
+            }
+            return nil
+        }
+        host.view.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(500))
+        let viewport = try #require(element("markdown.table.scroll.0", in: host.view) as? UIScrollView)
+        let last = try #require(element("markdown.table.cell.1.4", in: viewport) as? UITextView)
+        let handle = try #require(element("markdown.table.row.menu", in: viewport))
+        #expect(viewport.isScrollEnabled)
+        #expect(last.becomeFirstResponder())
+        last.selectedRange = NSRange(location: 5, length: 0)
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(viewport.contentOffset.x > 100)
+        #expect(last.isFirstResponder && !handle.isHidden)
+        let center = handle.convert(CGPoint(x: handle.bounds.midX, y: handle.bounds.midY), to: viewport)
+        #expect(viewport.bounds.contains(center))
+        let border = last.convert(last.bounds, to: viewport).maxX + MarkdownTableVisualMetrics.horizontalCellPadding
+        #expect(viewport.bounds.maxX - border >= MarkdownTableVisualMetrics.selectionGripDiameter / 2)
+        let windowPoint = viewport.convert(center, to: window)
+        #expect(window.hitTest(windowPoint, with: nil) === handle)
+        let rendered = UIGraphicsImageRenderer(bounds: viewport.bounds).image { context in
+            UIColor.systemBackground.resolvedColor(with: viewport.traitCollection).setFill()
+            context.fill(viewport.bounds)
+            viewport.drawHierarchy(in: viewport.bounds, afterScreenUpdates: true)
+        }
+        try rendered.pngData()?.write(to: URL(fileURLWithPath: "/tmp/lists-audit-scrolled-table.png"))
+        last.insertText(" tyres")
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(last.isFirstResponder)
+        #expect(last.text == "Check tyres")
+        let body = try #require(element("document.body", in: host.view) as? UITextView)
+        #expect(body.text.contains("| Check tyres |"))
+        #expect(body.text.contains("After the table."))
+        host.view.endEditing(true)
+        try await Task.sleep(for: .milliseconds(500))
+        try await store.flushPendingWrites()
+        #expect(store.item(note.id)?.body.contains("| Check tyres |") == true)
+    }
+
     @Test func taskDocumentRouteRenders() async throws {
         let store = try await TestStore.seeded()
         var item = Item(
