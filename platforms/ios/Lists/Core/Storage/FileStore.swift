@@ -432,7 +432,10 @@ public actor FileStore {
             .filter {
                 (try? $0.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true
             }
-            .filter { (try? readItem(at: $0).id) == id }
+            .filter { url in
+                guard !isAttachmentPath(url), let candidate = try? readItem(at: url), candidate.id == id else { return false }
+                return Self.ownsSpecialFile(url, item: candidate)
+            }
             .sorted { $0.path < $1.path }
     }
 
@@ -466,6 +469,7 @@ public actor FileStore {
                 (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
             }
             .filter {
+                guard !isAttachmentPath($0) else { return false }
                 let header = $0.appendingPathComponent(".list.yml")
                 return fm.fileExists(atPath: header.path)
                     && (try? readList(at: header).id) == listId
@@ -670,6 +674,7 @@ public actor FileStore {
     /// any nested sub-list folders).
     public func deleteList(_ list: ItemList) throws {
         guard let dir = pathById[list.id] else { return }
+        guard !isAttachmentPath(dir) else { throw CocoaError(.fileWriteNoPermission) }
         if FileManager.default.fileExists(atPath: dir.path) {
             try FileManager.default.removeItem(at: dir)
         }
@@ -733,7 +738,7 @@ public actor FileStore {
     /// Walks list headers first, resolves duplicate identities and physical
     /// nesting, then discovers every regular `*.md` file globally. Global item
     /// discovery recovers files beside missing/corrupt headers while continuing
-    /// to ignore `.quarantine` and `_`-prefixed auxiliary files.
+    /// to ignore `.quarantine` and unrelated auxiliary files.
     ///
     /// Loading is **per-file resilient**: a single corrupt / truncated /
     /// unknown file is quarantined — moved into `<root>/.quarantine/`, never
@@ -755,6 +760,13 @@ public actor FileStore {
 
         var results: [LoadedList] = []
         var quarantined: [QuarantinedFile] = []
+        do {
+            try separateSharedAttachmentFolder()
+        } catch {
+            recordIssue(root.appendingPathComponent("Attachments"),
+                        reason: "Could not separate a legacy list from its attachments: \(error)",
+                        into: &quarantined)
+        }
         try walk(root, into: &results, quarantined: &quarantined)
         var blockedListIds: Set<String> = []
         results = resolveDuplicateLists(
@@ -792,7 +804,7 @@ public actor FileStore {
         let fm = FileManager.default
         // Never descend into the quarantine bin (it has no .list.yml today, but
         // the guard makes intent explicit and stops stray junk re-importing).
-        if dir.lastPathComponent == ".quarantine" { return }
+        if dir.lastPathComponent == ".quarantine" || isAttachmentPath(dir) { return }
 
         let listFile = dir.appendingPathComponent(".list.yml")
         let isListFolder = (dir != root) && fm.fileExists(atPath: listFile.path)
@@ -822,7 +834,7 @@ public actor FileStore {
         // sanitized display name, rename it now. New nesting layout
         // expects display-name folders.
         var effectiveDir = dir
-        let desiredBase = Self.sanitize(list.name)
+        let desiredBase = Self.listFolderName(list, atRoot: dir.deletingLastPathComponent().path == root.path)
         if dir.lastPathComponent != desiredBase {
             let parentDir = dir.deletingLastPathComponent()
             var candidate = desiredBase
@@ -1032,14 +1044,15 @@ public actor FileStore {
                 parentDirectory = root.standardizedFileURL
             }
 
-            var candidateName = Self.sanitize(list.name)
+            let base = Self.listFolderName(list, atRoot: parentDirectory.path == root.path)
+            var candidateName = base
             var suffix = 2
             var target = parentDirectory.appendingPathComponent(
                 candidateName,
                 isDirectory: true
             ).standardizedFileURL
             while fm.fileExists(atPath: target.path), target != current {
-                candidateName = "\(Self.sanitize(list.name)) (\(suffix))"
+                candidateName = "\(base) (\(suffix))"
                 suffix += 1
                 target = parentDirectory.appendingPathComponent(
                     candidateName,
@@ -1117,8 +1130,8 @@ public actor FileStore {
         let fm = FileManager.default
         guard let enumerator = fm.enumerator(
             at: root,
-            includingPropertiesForKeys: [.isRegularFileKey],
-            options: [.skipsHiddenFiles]
+            includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey],
+            options: []
         ) else {
             recordIssue(
                 root,
@@ -1128,18 +1141,29 @@ public actor FileStore {
             return []
         }
 
-        let urls = enumerator
-            .compactMap { $0 as? URL }
-            .filter {
-                let relative = $0.standardizedFileURL.path.replacingOccurrences(of: root.standardizedFileURL.path + "/", with: "")
-                return $0.pathExtension == "md"
-                    && !relative.hasPrefix("Attachments/")
-                    && !$0.lastPathComponent.hasPrefix("_")
-                    && (try? $0.resourceValues(
-                        forKeys: [.isRegularFileKey]
-                    ))?.isRegularFile == true
+        var urls: [URL] = []
+        for case let url as URL in enumerator {
+            let name = url.lastPathComponent
+            guard !isAttachmentPath(url) else {
+                enumerator.skipDescendants()
+                continue
             }
-            .sorted { $0.standardizedFileURL.path < $1.standardizedFileURL.path }
+            guard let info = try? url.resourceValues(forKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey]),
+                  info.isSymbolicLink != true else { continue }
+            if info.isDirectory == true && name.hasPrefix(".") {
+                enumerator.skipDescendants()
+                continue
+            }
+            guard info.isRegularFile == true, url.pathExtension == "md" else { continue }
+            if name.hasPrefix(".") || name.hasPrefix("_") {
+                let directory = url.deletingLastPathComponent().standardizedFileURL
+                guard let listID = directoryToListId[directory.path],
+                      let candidate = try? readItem(at: url), candidate.listId == listID,
+                      Self.ownsSpecialFile(url, item: candidate) else { continue }
+            }
+            urls.append(url)
+        }
+        urls.sort { $0.standardizedFileURL.path < $1.standardizedFileURL.path }
 
         var sources: [LoadedItemSource] = []
         for url in urls {
@@ -1507,7 +1531,7 @@ public actor FileStore {
             parentDir = root
         }
 
-        let base = Self.sanitize(list.name)
+        let base = Self.listFolderName(list, atRoot: parentDir.path == root.path)
         let currentDir = pathById[list.id]
 
         var candidate = base
@@ -1548,13 +1572,109 @@ public actor FileStore {
         }
     }
 
+    /// Attachments is a special directory at the root only. A list with
+    /// this display name needs an independent lifetime on every filesystem.
+    static func listFolderName(_ list: ItemList, atRoot: Bool? = nil) -> String {
+        let name = sanitize(list.name)
+        if (atRoot ?? (list.parentId == nil)), name.caseInsensitiveCompare("Attachments") == .orderedSame {
+            return name + " (List)"
+        }
+        return name
+    }
+
+    private func isAttachmentPath(_ url: URL) -> Bool {
+        let path = url.standardizedFileURL.pathComponents
+        let count = root.pathComponents.count
+        return path.count > count && path[count].caseInsensitiveCompare("Attachments") == .orderedSame
+    }
+
+    /// Older versions allowed a list to occupy the media directory. Move
+    /// only its own entries, never the directory or the UUID-named media.
+    /// Each move stays on the same volume. Until the final
+    /// rename, either the old or staged header identifies an unfinished
+    /// separation. A failed launch can resume it without deleting bytes.
+    private func separateSharedAttachmentFolder() throws {
+        let fm = FileManager.default
+        let children = try fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey])
+        for shared in children where isAttachmentPath(shared) {
+            guard try shared.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true,
+                  shared.resolvingSymlinksInPath().path == shared.path else { continue }
+            let stage = shared.appendingPathComponent(".lists-separating", isDirectory: true)
+            let header = shared.appendingPathComponent(".list.yml")
+            let pending = stage.appendingPathComponent(".list.yml")
+            let starting = fm.fileExists(atPath: header.path)
+            guard starting || fm.fileExists(atPath: pending.path) else { continue }
+            let source = starting ? header : pending
+            guard source.resolvingSymlinksInPath().path == source.path,
+                  stage.resolvingSymlinksInPath().path == stage.path,
+                  !starting || !fm.fileExists(atPath: pending.path)
+            else { throw CocoaError(.fileWriteNoPermission) }
+            let list = try readList(at: source)
+            let destination = try resolveTargetURL(for: list)
+            if starting {
+                try fm.createDirectory(at: stage, withIntermediateDirectories: true)
+                for url in try fm.contentsOfDirectory(at: shared, includingPropertiesForKeys: [.isDirectoryKey]) {
+                    let name = url.lastPathComponent
+                    guard name != stage.lastPathComponent, name != ".list.yml",
+                          url.resolvingSymlinksInPath().path == url.path else { continue }
+                    if try url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true {
+                        guard name == ".files" || fm.fileExists(atPath: url.appendingPathComponent(".list.yml").path)
+                        else { continue }
+                    } else {
+                        guard url.pathExtension == "md", UUID(uuidString: url.deletingPathExtension().lastPathComponent) == nil,
+                              let document = try? readItem(at: url), document.listId == list.id,
+                              Self.ownsSpecialFile(url, item: document) else { continue }
+                    }
+                    try fm.moveItem(at: url, to: stage.appendingPathComponent(name))
+                }
+                try fm.moveItem(at: header, to: pending)
+            }
+            try fm.moveItem(at: stage, to: destination)
+        }
+    }
+
+    /// A private helper like _status.md must never be quarantined, adopted
+    /// or overwritten just because it is Markdown. Recognize the filenames
+    /// generated for actual titles, including numeric duplicates.
+    private static func ownsSpecialFile(_ url: URL, item: Item) -> Bool {
+        let name = url.lastPathComponent
+        guard name.hasPrefix("_") || name.hasPrefix(".") else { return true }
+        let stem = url.deletingPathExtension().lastPathComponent
+        for base in [sanitize(item.title), legacySanitizedTitle(item.title)] {
+            if stem == base { return true }
+            if stem.hasPrefix(base + " ("), stem.hasSuffix(")"),
+               let suffix = Int(stem.dropFirst(base.count + 2).dropLast()), suffix >= 2 { return true }
+        }
+        return false
+    }
+
     /// Sanitize a list's display name into a folder-safe component.
     /// Strips filesystem-illegal chars, leading dots (no hidden folders),
     /// trailing whitespace/dots, and clamps length. Empty result → `Untitled`.
     static func sanitize(_ name: String) -> String {
+        let trim = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "."))
+        let legacy = legacySanitizedTitle(name)
+        let visible = legacy.trimmingCharacters(in: trim)
+        var base = ""
+        // Leave room for suffixes and the extension on byte-limited disks.
+        for character in visible {
+            guard base.utf8.count + String(character).utf8.count <= 228 else { break }
+            if character.isNewline || character.unicodeScalars.contains(where: {
+                $0.value < 32 || $0.value == 127 || $0 == "/" || $0 == "\\" || $0 == ":"
+            }) {
+                base.append("-")
+            } else {
+                base.append(character)
+            }
+        }
+        base = base.trimmingCharacters(in: trim)
+        return base.isEmpty ? "Untitled" : base
+    }
+
+    private static func legacySanitizedTitle(_ name: String) -> String {
         let illegal: Set<Character> = ["/", "\\", ":", "*", "?", "\"", "<", ">", "|", "\0"]
         var s = String(name.map { illegal.contains($0) ? "-" : $0 })
-        while s.hasPrefix(".") { s.removeFirst() }
+        s = String(s.drop(while: { $0 == "." }))
         while let last = s.last, last == "." || last.isWhitespace {
             s.removeLast()
         }

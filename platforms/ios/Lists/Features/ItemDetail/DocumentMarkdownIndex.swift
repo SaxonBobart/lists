@@ -227,7 +227,7 @@ enum DocumentMarkdownIndex {
         var current = byId[listId]
         var visited: Set<String> = []
         while let list = current, visited.insert(list.id).inserted {
-            result.append(FileStore.sanitize(list.name))
+            result.append(FileStore.listFolderName(list))
             current = list.parentId.flatMap { byId[$0] }
         }
         return result.reversed()

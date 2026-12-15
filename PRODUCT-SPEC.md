@@ -389,7 +389,12 @@ Documents/Lists/
       <item title>.md
 ```
 
-Each item file contains YAML frontmatter and a markdown body.
+Each item file contains YAML frontmatter and a Markdown body.
+Titles stay intact when filenames need shortening. Leading spaces and
+periods cannot hide a page. A document called `_draft` reopens normally,
+while underscore-prefixed helper files remain outside the library.
+A top-level list called Attachments gets its own folder separate from
+the app's media, even on a case-insensitive disk.
 
 Important rules:
 

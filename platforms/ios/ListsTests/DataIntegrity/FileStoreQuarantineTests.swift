@@ -88,6 +88,177 @@ struct FileStoreQuarantineTests {
     }
 
     @Test
+    func reservedNamesRoundTripWithoutTreatingDocumentsAsHelperFiles() async throws {
+        let (store, root) = makeStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try await store.ensureRoot()
+        try await store.writeList(makeList(id: "work", name: "Work"))
+        let names = ["_draft", "_draft", "    .Private", ". .Hidden", "🪸" + String(repeating: "🍃", count: 78)]
+        let notes = names.map { Item(type: .note, title: $0, listId: "work") }
+        for note in notes { try await store.writeItem(note) }
+        let directory = try await store.listDirectory(for: "work")
+        let helper = directory.appendingPathComponent("_status.md")
+        let helperBytes = Data("An editor’s private metadata.".utf8)
+        try helperBytes.write(to: helper)
+        let reopened = FileStore(root: root)
+        let result = try await reopened.loadAll()
+        #expect(result.quarantined.isEmpty)
+        #expect(Set(result.lists.flatMap(\.items).map(\.id)) == Set(notes.map(\.id)))
+        #expect(try Data(contentsOf: helper) == helperBytes)
+        let filenames = await reopened.documentFileNames()
+        #expect(filenames.count == names.count)
+        #expect(filenames.values.allSatisfy { !$0.hasPrefix(".") && $0.utf8.count <= 255 })
+    }
+
+    @Test
+    func underscoreDocumentWrittenByOlderVersionsLoadsWithoutAdoptingHelperFiles() async throws {
+        let (store, root) = makeStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try await store.ensureRoot()
+        try await store.writeList(makeList(id: "work", name: "Work"))
+        let directory = try await store.listDirectory(for: "work")
+        let item = Item(type: .note, title: "_ideas", body: "Keep me", listId: "work")
+        let helper = Item(type: .note, title: "A draft copy", listId: "work")
+        let metadata = try FrontmatterCodec.encode(helper)
+        try FrontmatterCodec.encode(item).write(to: directory.appendingPathComponent("_ideas.md"), atomically: true, encoding: .utf8)
+        let auxiliary = directory.appendingPathComponent("_status.md")
+        try metadata.write(to: auxiliary, atomically: true, encoding: .utf8)
+        let result = try await FileStore(root: root).loadAll()
+        #expect(result.lists.flatMap(\.items).map(\.id) == [item.id])
+        #expect(result.quarantined.isEmpty)
+        #expect(try String(contentsOf: auxiliary, encoding: .utf8) == metadata)
+    }
+
+    @Test
+    func namedAttachmentsListCanCoexistWithActualMarkdownAttachments() async throws {
+        let (store, root) = makeStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try await store.ensureRoot()
+        let project = makeList(id: "project", name: "Attachments")
+        try await store.writeList(project)
+        let directory = try await store.listDirectory(for: project.id)
+        #expect(directory.lastPathComponent.lowercased() != "attachments")
+        let live = Item(type: .note, title: "A page", listId: project.id)
+        try await store.writeItem(live)
+        let bytes = try Data(FrontmatterCodec.encode(live).utf8)
+        let attachment = try await store.importAttachment(data: bytes, originalFileName: "sample.md")
+        let reopened = FileStore(root: root)
+        let result = try await reopened.loadAll()
+        #expect(result.quarantined.isEmpty)
+        #expect(result.lists.flatMap(\.items).map(\.id) == [live.id])
+        let asset = try await reopened.attachmentURL(for: attachment.relativePath)
+        try await reopened.deleteList(project)
+        #expect(try Data(contentsOf: asset) == bytes)
+    }
+
+    @Test(arguments: [0, 1, 2])
+    func sharedMediaDirectorySurvivesInterruptedSeparationAndDeletion(_ interruption: Int) async throws {
+        let (store, root) = makeStore()
+        let fm = FileManager.default
+        defer { try? fm.removeItem(at: root) }
+        try await store.ensureRoot()
+        let shared = root.appendingPathComponent("Attachments", isDirectory: true)
+        let stage = shared.appendingPathComponent(".lists-separating", isDirectory: true)
+        let headerLocation = interruption == 2 ? stage : shared
+        let pageLocation = interruption > 0 ? stage : shared
+        let project = makeList(id: "old", name: "Attachments")
+        let child = makeList(id: "inside", name: "Look", parentId: project.id)
+        let subfolder = headerLocation.appendingPathComponent("Look", isDirectory: true)
+        let documents = headerLocation.appendingPathComponent(".files", isDirectory: true)
+        for folder in [subfolder, documents, pageLocation] {
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        try YAMLEncoder().encode(project).write(to: headerLocation.appendingPathComponent(".list.yml"), atomically: true, encoding: .utf8)
+        try YAMLEncoder().encode(child).write(to: subfolder.appendingPathComponent(".list.yml"), atomically: true, encoding: .utf8)
+        let page = Item(type: .note, title: "Draft", body: "A re-openable draft", listId: project.id)
+        let content = try Data(FrontmatterCodec.encode(page).utf8)
+        try content.write(to: pageLocation.appendingPathComponent("Draft.md"))
+        try content.write(to: documents.appendingPathComponent("Copy.md"))
+        // The same document can be attached as a file. Its bytes and UUID
+        // are not evidence that it belongs to the colliding list.
+        let asset = shared.appendingPathComponent(UUID().uuidString.lowercased() + ".md")
+        let photo = shared.appendingPathComponent("photo.jpg")
+        try content.write(to: asset)
+        let photoData = Data([0x8B, 0x4F, 0xE5])
+        try photoData.write(to: photo)
+        for _ in 0..<2 {
+            let result = try await store.loadAll()
+            #expect(result.quarantined.isEmpty)
+            #expect(Set(result.lists.map { $0.list.id }) == [project.id, child.id])
+            #expect(result.lists.flatMap(\.items).map(\.id) == [page.id])
+            let location = try await store.listDirectory(for: project.id)
+            #expect(location.lastPathComponent == "Attachments (List)")
+            #expect(try Data(contentsOf: location.appendingPathComponent("Draft.md")) == content)
+            #expect(try await store.standaloneFiles(in: project.id).map(\.fileName) == ["Copy.md"])
+            #expect(!fm.fileExists(atPath: stage.path))
+        }
+        try await store.deleteList(project)
+        try await store.deleteItem(page)
+        #expect(try Data(contentsOf: asset) == content)
+        #expect(try Data(contentsOf: photo) == photoData)
+        #expect(try await store.loadAll().lists.isEmpty)
+    }
+
+    @Test
+    func attachmentReservationOnlyAppliesAtRootAndIncludesCaseVariants() async throws {
+        let (store, root) = makeStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try await store.ensureRoot()
+        let parent = makeList(id: "parent", name: "attachments")
+        let nested = makeList(id: "child", name: "Attachments", parentId: "parent")
+        try await store.writeList(parent)
+        try await store.writeList(nested)
+        let item = Item(type: .note, title: "_A", listId: nested.id)
+        try await store.writeItem(item)
+        let result = try await store.loadAll()
+        #expect(result.quarantined.isEmpty)
+        #expect(result.lists.flatMap(\.items).map(\.id) == [item.id])
+        #expect(try await store.listDirectory(for: parent.id).lastPathComponent == "attachments (List)")
+        #expect(try await store.listDirectory(for: nested.id).lastPathComponent == "Attachments")
+        #expect(!FileStore.sanitize("/\u{0301} notes").contains("/"))
+        #expect(!FileStore.sanitize(" . .notes").hasPrefix("."))
+    }
+
+    @Test
+    func previouslyHiddenTitleReopensWithoutTouchingOtherDotFiles() async throws {
+        let (store, root) = makeStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try await store.ensureRoot()
+        try await store.writeList(makeList(id: "work", name: "Work"))
+        let location = try await store.listDirectory(for: "work")
+        let item = Item(type: .note, title: "  .Quiet", body: "Still here", listId: "work")
+        let content = try Data(FrontmatterCodec.encode(item).utf8)
+        try content.write(to: location.appendingPathComponent(".Quiet.md"))
+        let helper = location.appendingPathComponent(".state.md")
+        let text = Data("private".utf8)
+        try text.write(to: helper)
+        for _ in 0..<2 {
+            let result = try await store.loadAll()
+            #expect(result.quarantined.isEmpty)
+            #expect(result.lists.flatMap(\.items).map(\.id) == [item.id])
+            #expect(try Data(contentsOf: location.appendingPathComponent("Quiet.md")) == content)
+            #expect(try Data(contentsOf: helper) == text)
+        }
+    }
+
+    @Test
+    func unreadableCollidingHeaderDoesNotHideHealthyListsOrRemoveAssets() async throws {
+        let (store, root) = makeStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try await store.ensureRoot()
+        try await store.writeList(makeList(id: "work", name: "Work"))
+        let attachment = try await store.importAttachment(data: Data([7]), originalFileName: "test.bin")
+        let asset = try await store.attachmentURL(for: attachment.relativePath)
+        let header = asset.deletingLastPathComponent().appendingPathComponent(".list.yml")
+        try Data("broken".utf8).write(to: header)
+        let result = try await store.loadAll()
+        #expect(result.lists.map(\.list.id) == ["work"])
+        #expect(result.quarantined.count == 1)
+        #expect(try Data(contentsOf: asset) == Data([7]))
+        #expect(try String(contentsOf: header, encoding: .utf8) == "broken")
+    }
+
+    @Test
     func corruptParentListHeaderKeepsNestedChild() async throws {
         let (store, _) = makeStore()
         try await store.ensureRoot()
