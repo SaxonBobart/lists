@@ -112,6 +112,20 @@ enum MarkdownTableVisualMetrics {
         gridMinY - (selectionCapExtent - selectionStrokeWidth) / 2
     }
 
+    /// Keep familiar two- and three-column layouts edge-to-edge. When
+    /// squeezing every column into the page would turn words into stacks
+    /// of letters, grow only the table and keep the document at page width.
+    static func gridWidth(viewport: CGFloat, columns: Int, font: UIFont) -> CGFloat {
+        let minimum = min(viewport, max(104, ceil(font.pointSize * 6)))
+        return max(viewport, CGFloat(max(1, columns)) * minimum)
+    }
+
+    static func editorWidth(viewport: CGFloat, columns: Int, font: UIFont) -> CGFloat {
+        let count = max(1, columns)
+        return max(1, gridWidth(viewport: viewport, columns: count, font: font) / CGFloat(count)
+                   - 2 * horizontalCellPadding)
+    }
+
     static func gridHorizontalFrame(outerX: CGFloat,
                                     outerWidth: CGFloat,
                                     isEditing: Bool) -> CGRect {
@@ -1312,11 +1326,93 @@ enum MarkdownTableReorder {
 }
 
 private struct MarkdownTableOverlayGeometry {
+    let viewportWidth: CGFloat
     let frameRect: CGRect
     let gridRect: CGRect
     let rowRects: [CGRect]
     let rowHeights: [CGFloat]
     let columnCount: Int
+}
+
+/// Only the grid moves sideways. The parent text view keeps ownership of
+/// document scrolling, selection and the table's single TextKit block.
+private final class MarkdownTableViewport: UIScrollView {
+    let overlay = MarkdownTableOverlayView()
+    private var leadingInset: CGFloat = 0
+
+    init(index: Int) {
+        super.init(frame: .zero)
+        accessibilityIdentifier = "markdown.table.scroll.\(index)"
+        overlay.accessibilityIdentifier = "markdown.table.\(index)"
+        addSubview(overlay)
+        isOpaque = false
+        backgroundColor = .clear
+        contentInsetAdjustmentBehavior = .never
+        isDirectionalLockEnabled = true
+        showsVerticalScrollIndicator = false
+        delaysContentTouches = false
+        scrollsToTop = false
+        bounces = false
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func fit(_ geometry: MarkdownTableOverlayGeometry) {
+        let width = geometry.viewportWidth
+        let shouldScroll = geometry.frameRect.width > width + 0.5
+        let offset = contentOffset.x
+        leadingInset = geometry.gridRect.minX
+        var frame = geometry.frameRect
+        frame.size.width = width
+        if self.frame != frame { self.frame = frame }
+        if contentSize != geometry.frameRect.size { contentSize = geometry.frameRect.size }
+        if isScrollEnabled != shouldScroll { isScrollEnabled = shouldScroll }
+        clipsToBounds = shouldScroll
+        overlay.frame = CGRect(origin: .zero, size: geometry.frameRect.size)
+        move(to: offset)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        overlay.viewportDidScroll()
+    }
+
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer === panGestureRecognizer {
+            let velocity = panGestureRecognizer.velocity(in: self)
+            if abs(velocity.y) > abs(velocity.x) { return false }
+        }
+        return super.gestureRecognizerShouldBegin(gestureRecognizer)
+    }
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        if super.point(inside: point, with: event) { return true }
+        // Floating handles have a larger hit area than the rendered grid.
+        // Offscreen cells must never intercept touches in the page margin.
+        let local = overlay.convert(point, from: self)
+        guard !overlay.bounds.contains(local) else { return false }
+        return overlay.point(inside: local, with: event)
+    }
+
+    func revealColumn(containing editor: CGRect) {
+        guard isScrollEnabled else { return }
+        // Include the cell's inset so returning to column one also returns
+        // the leading border to the edge of the page.
+        let cell = editor.insetBy(dx: -MarkdownTableVisualMetrics.horizontalCellPadding, dy: 0)
+        if cell.minX < bounds.minX + leadingInset {
+            move(to: cell.minX - leadingInset)
+        } else if cell.maxX > bounds.maxX {
+            move(to: cell.maxX - bounds.width)
+        }
+    }
+
+    private func move(to x: CGFloat) {
+        let limit = max(0, contentSize.width - bounds.width)
+        let point = CGPoint(x: min(limit, max(0, x)), y: 0)
+        if contentOffset != point { setContentOffset(point, animated: false) }
+    }
 }
 
 private struct MarkdownTableFieldPayload {
@@ -1463,7 +1559,33 @@ private final class MarkdownTableCellTextView: UITextView {
         commands[4].discoverabilityTitle = "Previous Table Row"
         commands[5].discoverabilityTitle = "Next Table Row"
         commands[6].discoverabilityTitle = "Add Link"
-        return commands
+        // UIKit normally sends these shortcuts to this cell's private text
+        // history. The Markdown document owns both text and structural edits.
+        let undo = UIKeyCommand(input: "z", modifierFlags: .command, action: #selector(undoInDocument))
+        let redo = UIKeyCommand(input: "z", modifierFlags: [.command, .shift], action: #selector(redoInDocument))
+        undo.discoverabilityTitle = "Undo"
+        redo.discoverabilityTitle = "Redo"
+        undo.wantsPriorityOverSystemBehavior = true
+        redo.wantsPriorityOverSystemBehavior = true
+        return commands + [undo, redo]
+    }
+
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == #selector(undoInDocument) || action == #selector(redoInDocument) {
+            guard markedTextRange == nil, let history = tableController?.documentHistory else { return false }
+            return action == #selector(undoInDocument) ? history.canUndo : history.canRedo
+        }
+        return super.canPerformAction(action, withSender: sender)
+    }
+
+    @objc private func undoInDocument() {
+        guard markedTextRange == nil else { return }
+        tableController?.undoInDocument()
+    }
+
+    @objc private func redoInDocument() {
+        guard markedTextRange == nil else { return }
+        tableController?.redoInDocument()
     }
 
     @objc private func handleTab() {
@@ -1518,6 +1640,10 @@ final class MarkdownTableOverlayController: NSObject,
         action: #selector(handleOutsideTableTap(_:))
     )
 
+    fileprivate var documentHistory: UndoManager? { textView?.undoManager }
+    fileprivate func undoInDocument() { coordinator?.handleToolbarUndo() }
+    fileprivate func redoInDocument() { coordinator?.handleToolbarRedo() }
+
     var hasActiveTableInteraction: Bool {
         tableViews.values.contains(where: \.hasActiveInteraction)
     }
@@ -1540,8 +1666,8 @@ final class MarkdownTableOverlayController: NSObject,
     }
 
     static func removeStaleOverlays(from textView: MarkdownInternalTextView) {
-        for subview in textView.subviews where subview is MarkdownTableOverlayView {
-            subview.removeFromSuperview()
+        for viewport in textView.subviews.compactMap({ $0 as? MarkdownTableViewport }) {
+            viewport.overlay.uninstall()
         }
     }
 
@@ -1570,20 +1696,23 @@ final class MarkdownTableOverlayController: NSObject,
                                           isEditing: isEditing) else { continue }
             activeKeys.insert(index)
             let overlay = existingOverlay ?? makeOverlay(index: index, in: textView)
+            guard let viewport = overlay.superview as? MarkdownTableViewport else { continue }
+            let resized = viewport.bounds.width != geometry.viewportWidth
+            viewport.fit(geometry)
             overlay.configure(table: table,
                               geometry: geometry,
                               textView: textView,
                               target: self)
-            overlay.frame = geometry.frameRect
             overlay.layoutIfNeeded()
             if let field = overlay.activeCellEditor() {
+                if resized { viewport.revealColumn(containing: field.frame) }
                 measurementChanged = updateMeasurement(for: field) || measurementChanged
             }
-            textView.bringSubviewToFront(overlay)
+            textView.bringSubviewToFront(viewport)
         }
 
         for (key, view) in tableViews where !activeKeys.contains(key) {
-            view.removeFromSuperview()
+            view.uninstall()
             tableViews[key] = nil
         }
         if measurementChanged {
@@ -1592,15 +1721,15 @@ final class MarkdownTableOverlayController: NSObject,
     }
 
     private func makeOverlay(index: Int, in textView: MarkdownInternalTextView) -> MarkdownTableOverlayView {
-        let overlay = MarkdownTableOverlayView()
-        overlay.accessibilityIdentifier = "markdown.table.\(index)"
-        textView.addSubview(overlay)
+        let viewport = MarkdownTableViewport(index: index)
+        textView.addSubview(viewport)
+        let overlay = viewport.overlay
         tableViews[index] = overlay
         return overlay
     }
 
     private func removeAll() {
-        tableViews.values.forEach { $0.removeFromSuperview() }
+        tableViews.values.forEach { $0.uninstall() }
         tableViews.removeAll()
         bandSelectionStateDidChange()
     }
@@ -1644,12 +1773,12 @@ final class MarkdownTableOverlayController: NSObject,
             isEditing: isEditing
         )
         let x = horizontal.minX
-        let width = horizontal.width
-        guard width > 40 else { return nil }
-        let editorWidth = max(
-            1,
-            width / CGFloat(table.columnCount)
-                - 2 * MarkdownTableVisualMetrics.horizontalCellPadding
+        guard horizontal.width > 40 else { return nil }
+        let width = MarkdownTableVisualMetrics.gridWidth(
+            viewport: horizontal.width, columns: table.columnCount, font: font
+        )
+        let editorWidth = MarkdownTableVisualMetrics.editorWidth(
+            viewport: horizontal.width, columns: table.columnCount, font: font
         )
         let rowHeights = MarkdownTableVisualMetrics.rowHeights(
             for: table,
@@ -1706,7 +1835,8 @@ final class MarkdownTableOverlayController: NSObject,
                    width: gridRect.width,
                    height: $0.rect.height)
         }
-        return MarkdownTableOverlayGeometry(frameRect: frameRect,
+        return MarkdownTableOverlayGeometry(viewportWidth: horizontal.maxX,
+                                            frameRect: frameRect,
                                             gridRect: gridRect,
                                             rowRects: localRows,
                                             rowHeights: rowData.map(\.height),
@@ -1938,10 +2068,13 @@ final class MarkdownTableOverlayController: NSObject,
                                    selection: selection(for: address, in: table),
                                    selectedRange: selectedRange)
         let target = targetCell(for: result.selection, in: result.source)
-        coordinator?.applyExternalTableEdit(result, keepFirstResponder: nil)
+        // Opening a row/column menu resigns its cell. Remember its address
+        // even though it no longer owns the keyboard at command time.
+        let origin = tableViews.values.first { $0.represents(table) }?.commandOrigin(at: address)
+        coordinator?.applyExternalTableEdit(result, keepFirstResponder: nil, commandOrigin: origin)
         if let target {
             DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
+                guard let self, self.textView?.textStorage.string == result.source else { return }
                 self.refresh()
                 _ = self.tableViews.values
                     .first(where: { $0.represents(target.table) })?
@@ -2167,7 +2300,9 @@ final class MarkdownTableOverlayController: NSObject,
             guard let self,
                   let textView = self.textView,
                   let field else { return }
+            guard field.isFirstResponder else { return }
             field.superview?.layoutIfNeeded()
+            (field.superview?.superview as? MarkdownTableViewport)?.revealColumn(containing: field.frame)
             let scrollView = textView.enclosingDocumentScrollView ?? textView
             let target: CGRect
             if let input = field as? UITextView,
@@ -2394,6 +2529,7 @@ private final class MarkdownTableOverlayView: UIView,
     private let headerLayer = CAShapeLayer()
     private let selectionLayer = CAShapeLayer()
     private let bandSelectionLayer = CAShapeLayer()
+    private let rowGutter = UIView()
     private let rowSelectionCapLayer = CAShapeLayer()
     private let columnSelectionCapLayer = CAShapeLayer()
     private let gridLayer = CAShapeLayer()
@@ -2453,7 +2589,8 @@ private final class MarkdownTableOverlayView: UIView,
         layer.addSublayer(headerLayer)
         layer.addSublayer(selectionLayer)
         layer.addSublayer(gridLayer)
-        layer.addSublayer(rowSelectionCapLayer)
+        rowGutter.layer.addSublayer(rowSelectionCapLayer)
+        addSubview(rowGutter)
         layer.addSublayer(columnSelectionCapLayer)
         layer.addSublayer(bandSelectionLayer)
         configureHandle(rowHandle, id: "markdown.table.row.menu")
@@ -2482,6 +2619,12 @@ private final class MarkdownTableOverlayView: UIView,
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    func uninstall() {
+        let viewport = superview as? MarkdownTableViewport
+        removeFromSuperview()
+        viewport?.removeFromSuperview()
     }
 
     override func removeFromSuperview() {
@@ -2525,6 +2668,9 @@ private final class MarkdownTableOverlayView: UIView,
         hostTextView = textView
         installHandleInteraction(in: textView)
         prioritizeTableDrags(over: textView.panGestureRecognizer)
+        if let viewport = superview as? MarkdownTableViewport {
+            prioritizeTableDrags(over: viewport.panGestureRecognizer)
+        }
         if let documentScrollPan = textView.enclosingDocumentScrollView?.panGestureRecognizer {
             prioritizeTableDrags(over: documentScrollPan)
         }
@@ -2620,7 +2766,10 @@ private final class MarkdownTableOverlayView: UIView,
 
     func containsGridPoint(_ point: CGPoint, in textView: UIView?) -> Bool {
         guard let textView, let geometry else { return false }
-        return geometry.gridRect.contains(convert(point, from: textView))
+        var visible = geometry.gridRect
+        visible.origin.x += horizontalOffset
+        visible.size.width = geometry.viewportWidth - geometry.gridRect.minX
+        return visible.contains(convert(point, from: textView))
     }
 
     private func clearBandSelection(deactivate: Bool) {
@@ -2742,7 +2891,7 @@ private final class MarkdownTableOverlayView: UIView,
         field.inputAccessoryView = textView.inputAccessoryView
         field.delegate = target
         field.tableController = target
-        addSubview(field)
+        insertSubview(field, belowSubview: rowGutter)
         return field
     }
 
@@ -2885,7 +3034,29 @@ private final class MarkdownTableOverlayView: UIView,
         }
     }
 
+    private var horizontalOffset: CGFloat { (superview as? MarkdownTableViewport)?.contentOffset.x ?? 0 }
+
+    /// Keep the row control in the margin without rebuilding text views or
+    /// accessibility menus on every frame of a horizontal scroll.
+    func viewportDidScroll() {
+        guard let geometry else { return }
+        let offset = horizontalOffset
+        rowGutter.frame = CGRect(x: offset, y: 0, width: geometry.gridRect.minX, height: bounds.height)
+        rowGutter.backgroundColor = offset > 0 ? .systemBackground : .clear
+        rowGutter.isUserInteractionEnabled = offset > 0
+        guard !rowHandle.isHidden else { return }
+        rowHandle.center.x = offset + MarkdownTableVisualMetrics.rowHandleGlyphCenterX(gridMinX: geometry.gridRect.minX)
+        let visibleX = offset + geometry.gridRect.minX ... offset + geometry.viewportWidth
+        columnHandle.isHidden = !visibleX.contains(columnHandle.center.x)
+        if bandSelection?.axis == .row {
+            let midX = offset + (geometry.gridRect.minX + geometry.viewportWidth) / 2
+            selectionStartGrip.center.x = midX
+            selectionEndGrip.center.x = midX
+        }
+    }
+
     private func updateHandles(table: MarkdownTable, geometry: MarkdownTableOverlayGeometry) {
+        defer { viewportDidScroll() }
         guard let address = selectedAddress() else {
             rowHandle.isHidden = true
             columnHandle.isHidden = true
@@ -3013,6 +3184,12 @@ private final class MarkdownTableOverlayView: UIView,
         table?.fullRange.location == location
     }
 
+    func commandOrigin(at address: MarkdownTableCellAddress) -> DocumentEditorFocusTarget? {
+        guard let table, let field = cellFields[address] else { return nil }
+        let range = MarkdownSyntax.clamped(field.selectedRange, length: field.markdownStorage.length)
+        return .tableCell(tableLocation: table.fullRange.location, address: address, range: range)
+    }
+
     func focusCell(_ address: MarkdownTableCellAddress) -> MarkdownTableCellTextView? {
         activeAddress = address
         let field = cellFields[address]
@@ -3098,7 +3275,7 @@ private final class MarkdownTableOverlayView: UIView,
 
     private func updateBandSelectionAppearance(geometry: MarkdownTableOverlayGeometry) {
         bandSelectionLayer.frame = bounds
-        rowSelectionCapLayer.frame = bounds
+        rowSelectionCapLayer.frame = CGRect(origin: .zero, size: CGSize(width: geometry.gridRect.minX, height: bounds.height))
         columnSelectionCapLayer.frame = bounds
         guard reorderPreview == nil,
               let selection = bandSelection,
@@ -3160,8 +3337,9 @@ private final class MarkdownTableOverlayView: UIView,
         let end: CGPoint
         switch selection.axis {
         case .row:
-            start = CGPoint(x: rect.midX, y: rect.minY)
-            end = CGPoint(x: rect.midX, y: rect.maxY)
+            let midX = horizontalOffset + (geometry.gridRect.minX + geometry.viewportWidth) / 2
+            start = CGPoint(x: midX, y: rect.minY)
+            end = CGPoint(x: midX, y: rect.maxY)
         case .column:
             start = CGPoint(x: rect.minX, y: rect.midY)
             end = CGPoint(x: rect.maxX, y: rect.midY)

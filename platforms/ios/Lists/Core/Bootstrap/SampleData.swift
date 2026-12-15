@@ -173,10 +173,32 @@ public enum SampleData {
 
         Compare running costs before deciding.
         """
+        let comparison = """
+        Ask about any extras before making an offer.
+
+        | Model | Year | Asking | Distance | Region | Warranty |
+        | --- | ---: | ---: | ---: | --- | --- |
+        | Corolla | 2019 | $11,650 | 72,000 | City | 6 months |
+        | Mazda 3 | 2017 | $11,000 | 82,000 | North | None |
+        | Swift | 2016 | $12,300 | 91,000 | North | 1 year |
+        | i30 | 2020 | $12,950 | 54,000 | City | 2 years |
+
+        ## Follow up
+        - [ ] Check the service books
+        - [ ] Organise test drives
+
+        | Day | Place |
+        | --- | --- |
+        | Saturday | City |
+        | Sunday | North |
+
+        Take the comparison along to each inspection.
+        """
         for item in [page, call,
                      Item(type: .note, title: "Running costs", body: "Compare fuel, insurance and registration.",
                           listId: research.id, parentId: page.id),
-                     Item(type: .note, title: "Saturday", listId: research.id, sortIndex: 1)] {
+                     Item(type: .note, title: "Saturday", listId: research.id, sortIndex: 1),
+                     Item(type: .note, title: "Compare cars", body: comparison, listId: research.id, sortIndex: 2)] {
             try await files.writeItem(item)
         }
     }

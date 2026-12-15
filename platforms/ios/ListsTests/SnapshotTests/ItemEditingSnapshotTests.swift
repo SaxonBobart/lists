@@ -93,6 +93,32 @@ import XCTest
         try await assertMountedPage(ItemDetailSheet(item: note, store: store))
     }
 
+    func testWideMarkdownTable() async throws {
+        let store = try await TestStore.seeded()
+        let note = Item(type: .note, title: "Trip options", body: """
+        Compare direct trains before booking.
+
+        | Station | Outbound | Return | Price | Ticket | Seat |
+        | --- | --- | --- | ---: | --- | --- |
+        | Central | 7:15 am | 4:30 pm | $62 | Adult | Aisle |
+        | North | 8:15 am | 4:45 pm | $54 | Adult | Window |
+        | Junction | 10:00 am | 6:30 pm | $49 | Flex | Aisle |
+
+        ## Before leaving
+        - [ ] Charge the camera
+        - [ ] Pack lunch
+
+        | Bag | Contents |
+        | --- | --- |
+        | Backpack | Snacks and water |
+        | Carry-on | Clothing |
+
+        Check the departing platform when we arrive.
+        """, listId: ItemList.inboxId)
+        try await store.add(note)
+        try await assertMountedPage(ItemDetailSheet(item: note, store: store), style: .dark)
+    }
+
     func testComparisonTable() async throws {
         let store = try await TestStore.seeded()
         var list = ItemList(id: "comparison", name: "Cars", icon: "car.fill", color: .teal,

@@ -429,16 +429,16 @@ final class MarkdownInternalTextView: UITextView {
                                          at: table.header.lineRange.location,
                                          effectiveRange: nil) as? UIFont
             ?? UIFont.preferredFont(forTextStyle: .body)
-        let editorWidth = max(
-            1,
-            (textContainer.size.width - 2 * textContainer.lineFragmentPadding)
-                / CGFloat(max(1, table.columnCount))
-                - 2 * MarkdownTableVisualMetrics.horizontalCellPadding
+        let editorWidth = MarkdownTableVisualMetrics.editorWidth(
+            viewport: textContainer.size.width - 2 * textContainer.lineFragmentPadding,
+            columns: table.columnCount,
+            font: font
         )
         let height = MarkdownTableVisualMetrics.blockHeight(
             for: table,
             font: font,
-            editorWidth: editorWidth
+            editorWidth: editorWidth,
+            liveMeasurements: (textStorage as? MarkdownStyler)?.tableCellMeasurements[table.fullRange.location] ?? [:]
         )
         let pad = textContainer.lineFragmentPadding
         return CGRect(

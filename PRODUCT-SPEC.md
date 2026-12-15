@@ -108,7 +108,10 @@ This is the single behavior standard for the app. iOS is the source of truth for
   Table structure edits preserve escaped pipes and backslashes in cell contents.
 - Return inside a table cell inserts a new line in that cell and grows the row
   while keeping the caret visible. Cell line breaks remain portable `<br>`
-  Markdown. Tab and Shift-Tab navigate cells; Tab from the last cell can add a row.
+  Markdown. Tab and Shift-Tab reveal the next or previous cell. Tab from the
+  last cell can add a row. Wide tables scroll horizontally within the page,
+  with row actions kept in the margin. Command-Z and Shift-Command-Z in
+  a cell use the document's history for text and table structure together.
 - Hardware arrows follow visible wrapped lines in prose and long list entries.
   Visual restyling and layout changes preserve the document's Undo history.
 - The document menu can copy either the active body/table-cell text selection

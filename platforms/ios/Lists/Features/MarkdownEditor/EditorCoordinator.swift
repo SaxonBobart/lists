@@ -941,7 +941,8 @@ final class EditorCoordinator: NSObject,
     }
 
     func applyExternalTableEdit(_ result: (source: String, selection: NSRange),
-                                keepFirstResponder responder: UIResponder?) {
+                                keepFirstResponder responder: UIResponder?,
+                                commandOrigin: DocumentEditorFocusTarget? = nil) {
         guard let textView = textViewRef,
               let storage = textView.textStorage as? MarkdownStyler else { return }
         // Table edits are written straight into the Markdown storage, never
@@ -953,8 +954,9 @@ final class EditorCoordinator: NSObject,
         // rebuilt a moment later, and the cell meant to take focus was gone.
         let previous = storage.string
         if previous != result.source {
+            let focus = responder is UITextView ? nil : commandOrigin ?? tableOverlayController?.activeCellLinkSelection()?.focusTarget
             textView.undoManager?.registerUndo(withTarget: self) { coordinator in
-                coordinator.restoreTableEdit(previous)
+                coordinator.restoreTableEdit(previous, focus: focus)
             }
             textView.undoManager?.setActionName("Edit Table")
         }
@@ -999,13 +1001,14 @@ final class EditorCoordinator: NSObject,
         onHistoryChanged?()
     }
 
-    private func restoreTableEdit(_ source: String) {
+    private func restoreTableEdit(_ source: String, focus: DocumentEditorFocusTarget?) {
         guard let textView = textViewRef else { return }
         let scrollView = (textView as? MarkdownInternalTextView)?.enclosingDocumentScrollView ?? textView
         let scrollOffset = scrollView.contentOffset
         let previous = textView.textStorage.string
+        let inverse = focus == nil ? nil : tableOverlayController?.activeCellLinkSelection()?.focusTarget
         textView.undoManager?.registerUndo(withTarget: self) { coordinator in
-            coordinator.restoreTableEdit(previous)
+            coordinator.restoreTableEdit(previous, focus: inverse)
         }
         // Keep the active cell as the input owner while synchronizing the
         // restored source, avoiding a jump to the host's previous selection.
@@ -1016,6 +1019,12 @@ final class EditorCoordinator: NSObject,
         textBinding.wrappedValue = source
         tableOverlayController?.synchronizeActiveCellAfterHistory(in: source)
         refreshTableControls()
+        // Inserting a column can focus an address that doesn't exist after
+        // Undo. Restore the pre-command cell and range, without opening the
+        // keyboard for a command performed while reading.
+        if activeCell != nil, case let .tableCell(location, address, range) = focus {
+            focusTableCell(tableLocation: location, address: address, range: range)
+        }
         scrollView.setContentOffset(scrollOffset, animated: false)
         DispatchQueue.main.async { [weak scrollView] in scrollView?.setContentOffset(scrollOffset, animated: false) }
         textView.setNeedsDisplay()

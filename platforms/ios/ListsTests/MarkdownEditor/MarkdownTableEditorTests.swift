@@ -351,6 +351,168 @@ struct MarkdownTableEditorTests {
         #expect(source == original)
     }
 
+    @Test func wideTablesScrollLocallyKeepRowHandlesAndRevealTabDestinations() async throws {
+        var source = """
+        Above
+
+        | Model | Year | Asking | Distance | Region | Warranty |
+        | --- | ---: | ---: | ---: | --- | --- |
+        | Corolla | 2019 | $11,650 | 72,000 | City | 6 months |
+        | Mazda 3 | 2017 | $11,000 | 82,000 | North | None |
+
+        Below
+
+        | Day | Place |
+        | --- | --- |
+        | Friday | Library |
+        """
+        let host = configuredTextView(width: 354)
+        host.frame.size.height = 560
+        host.textContainer.size.width = host.bounds.width - 32
+        let coordinator = EditorCoordinator(text: Binding(get: { source }, set: { source = $0 }))
+        coordinator.textViewRef = host
+        host.delegate = coordinator
+        host.textStorage.replaceCharacters(in: NSRange(location: 0, length: 0), with: source)
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.windows.first { $0.isKeyWindow }
+        let window = UIWindow(windowScene: scene)
+        let controller = UIViewController()
+        window.rootViewController = controller
+        controller.view.addSubview(host)
+        window.makeKeyAndVisible()
+        defer { host.endEditing(true); window.isHidden = true; previous?.makeKeyAndVisible() }
+        coordinator.installTableControls(in: host)
+        host.layoutIfNeeded()
+        coordinator.refreshTableControls()
+        func element(_ id: String) throws -> UIView {
+            try #require(host.descendant(withAccessibilityIdentifier: "markdown.table." + id))
+        }
+        let viewport = try #require(try element("scroll.0") as? UIScrollView)
+        let narrow = try #require(try element("scroll.1") as? UIScrollView)
+        let last = try #require(viewport.descendant(withAccessibilityIdentifier: "markdown.table.cell.1.5") as? UITextView)
+        let first = try #require(viewport.descendant(withAccessibilityIdentifier: "markdown.table.cell.2.0") as? UITextView)
+        #expect(viewport.frame.maxX <= host.bounds.width)
+        #expect(viewport.contentSize.width > viewport.bounds.width + 180)
+        #expect(viewport.isScrollEnabled)
+        #expect(!narrow.isScrollEnabled)
+        #expect(narrow.contentSize.width == narrow.bounds.width)
+        #expect(viewport.contentOffset == .zero)
+        #expect(first.bounds.width >= 94 && last.bounds.width >= 94)
+        #expect(viewport.frame.maxY < narrow.frame.minY)
+        let originalMaxY = viewport.frame.maxY
+        let location = try #require(MarkdownTableParser.tables(in: source).first).fullRange.location
+        coordinator.focusTableCell(tableLocation: location, address: .init(row: 1, column: 5),
+                                   range: NSRange(location: 8, length: 0))
+        try await Task.sleep(for: .milliseconds(140))
+        #expect(last.isFirstResponder)
+        #expect(viewport.contentOffset.x > 180)
+        let visible = host.convert(last.bounds, from: last)
+        #expect(visible.maxX <= viewport.frame.maxX)
+        #expect(visible.minX > host.textContainerInset.left)
+        #expect(host.contentOffset.x == 0 && narrow.contentOffset.x == 0)
+        let row = try #require(viewport.descendant(withAccessibilityIdentifier: "markdown.table.row.menu"))
+        let center = host.convert(CGPoint(x: row.bounds.midX, y: row.bounds.midY), from: row)
+        #expect(center.x >= 0 && center.x <= host.textContainerInset.left + 5)
+        #expect(host.hitTest(center, with: nil) === row)
+        let offset = viewport.contentOffset.x
+        last.insertText("\nExtra cover")
+        try await Task.sleep(for: .milliseconds(160))
+        #expect(source.contains("6 months<br>Extra cover"))
+        #expect(abs(viewport.contentOffset.x - offset) <= 1)
+        #expect(viewport.frame.maxY > originalMaxY + 10)
+        #expect(viewport.frame.maxY < narrow.frame.minY)
+        #expect(source == host.textStorage.string)
+        let tab = try #require(last.keyCommands?.first { $0.input == "\t" && $0.modifierFlags.isEmpty })
+        let forwardSelector = try #require(tab.action)
+        #expect(UIApplication.shared.sendAction(forwardSelector, to: last, from: tab, for: nil))
+        try await Task.sleep(for: .milliseconds(140))
+        #expect(first.isFirstResponder)
+        #expect(viewport.contentOffset == .zero)
+        #expect(narrow.contentOffset == .zero)
+        let back = try #require(first.keyCommands?.first { $0.input == "\t" && $0.modifierFlags == .shift })
+        let backwardSelector = try #require(back.action)
+        #expect(UIApplication.shared.sendAction(backwardSelector, to: first, from: back, for: nil))
+        try await Task.sleep(for: .milliseconds(140))
+        #expect(last.isFirstResponder)
+        #expect(viewport.contentOffset.x > 180)
+        #expect(host.contentOffset.x == 0)
+        coordinator.refreshTableControls()
+        #expect(last.isFirstResponder)
+        #expect(source.hasSuffix("| Friday | Library |"))
+        host.textContainer.size.width = 880
+        host.frame.size.width = 912
+        coordinator.refreshTableControls()
+        #expect(!viewport.isScrollEnabled)
+        #expect(viewport.contentOffset == .zero)
+        #expect(last.isFirstResponder)
+        #expect(source == host.textStorage.string)
+    }
+
+    @Test(.serialized, arguments: [true, false])
+    func keyboardUndoAndRedoInsideANewColumnRestoreStructureFocusAndText(viaMenu: Bool) async throws {
+        let original = "Above\n\n| Day | Location |\n| --- | --- |\n| Monday | Library |\n\nBelow\n"
+        var source = original
+        let host = configuredTextView(width: 345)
+        let coordinator = EditorCoordinator(text: Binding(get: { source }, set: { source = $0 }))
+        coordinator.textViewRef = host
+        host.delegate = coordinator
+        host.textStorage.replaceCharacters(in: NSRange(location: 0, length: 0), with: source)
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.windows.first { $0.isKeyWindow }
+        let window = UIWindow(windowScene: scene)
+        let controller = UIViewController()
+        window.rootViewController = controller
+        controller.view.addSubview(host)
+        window.makeKeyAndVisible()
+        defer { host.endEditing(true); window.isHidden = true; previous?.makeKeyAndVisible() }
+        coordinator.installTableControls(in: host)
+        let table = try #require(MarkdownTableParser.tables(in: original).first)
+        let location = table.fullRange.location
+        let range = NSRange(location: 1, length: 4)
+        coordinator.focusTableCell(tableLocation: location, address: .init(row: 1, column: 1), range: range)
+        let command = MarkdownTableCommand.addColumnAfter.apply(to: original,
+            selection: table.bodyRows[0].cells[1].contentRange)
+        func field(_ column: Int) throws -> UITextView {
+            try #require(host.descendant(withAccessibilityIdentifier: "markdown.table.cell.1.\(column)") as? UITextView)
+        }
+        func press(_ cell: UITextView, redo: Bool) async throws {
+            let modifiers: UIKeyModifierFlags = redo ? [.shift, .command] : .command
+            let command = try #require(cell.keyCommands?.first { $0.input == "z" && $0.modifierFlags == modifiers })
+            #expect(command.wantsPriorityOverSystemBehavior)
+            let selector = try #require(command.action)
+            #expect(cell.canPerformAction(selector, withSender: command))
+            #expect(UIApplication.shared.sendAction(selector, to: nil, from: command, for: nil))
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(host.textStorage.string == source)
+        }
+        let locationCell = try field(1)
+        let action = try #require(locationCell.accessibilityCustomActions?.first { $0.name == "Add Column After" })
+        if viaMenu { #expect(locationCell.resignFirstResponder()) }
+        #expect(action.actionHandler?(action) == true)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(source == command.source)
+        #expect(try field(2).isFirstResponder)
+        try await press(field(2), redo: false)
+        #expect(source == original)
+        #expect(try field(1).text == "Library")
+        #expect(try field(1).selectedRange == range)
+        #expect(try field(1).isFirstResponder)
+        #expect(host.descendant(withAccessibilityIdentifier: "markdown.table.cell.1.2") == nil)
+        try await press(field(1), redo: true)
+        #expect(source == command.source)
+        let added = try field(2)
+        #expect(added.isFirstResponder)
+        added.insertText("Desk")
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(source.contains("Desk"))
+        try await press(added, redo: false)
+        #expect(source == command.source && added.text == "")
+        try await press(added, redo: true)
+        #expect(source.contains("Desk") && added.text == "Desk")
+        #expect(added.isFirstResponder)
+        #expect(source.hasPrefix("Above\n\n") && source.hasSuffix("\n\nBelow\n"))
+    }
+
     @Test func nativeReturnCreatesVisibleNewlineInsideCellAndSupportsDocumentUndo() async throws {
         // Run window-backed input cases sequentially so they cannot steal
         // each other's first responder while awaiting UIKit callbacks.

@@ -1226,10 +1226,8 @@ final class MarkdownStyler: NSTextStorage {
                 (container?.size.width ?? .greatestFiniteMagnitude)
                     - 2 * (container?.lineFragmentPadding ?? 0)
             )
-            let editorWidth = max(
-                1,
-                availableWidth / CGFloat(max(1, $0.columnCount))
-                    - 2 * MarkdownTableVisualMetrics.horizontalCellPadding
+            let editorWidth = MarkdownTableVisualMetrics.editorWidth(
+                viewport: availableWidth, columns: $0.columnCount, font: bodyFont
             )
             return MarkdownTableVisualMetrics.blockHeight(
                 for: $0,
