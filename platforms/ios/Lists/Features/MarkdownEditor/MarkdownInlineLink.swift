@@ -19,9 +19,10 @@ struct MarkdownInlineLink: Equatable, Sendable {
         return MarkdownAttachmentIndex.isSafeRelativePath(destination) == false
     }
 
-    private static let regex = try! NSRegularExpression(
-        pattern: #"(?<!!)(\[)([^\]\n]+)(\])(\()([^)\n]+)(\))"#
-    )
+    // The link builder escapes brackets in user labels. The editor, index and
+    // move-time rewrite must agree about their original UTF-16 ranges.
+    static let pattern = #"(\[)((?:\\[^\n]|[^\]\\\n])+)(\])(\()([^)\n]+)(\))"#
+    private static let regex = try! NSRegularExpression(pattern: "(?<!!)" + pattern)
     private static let bareURLRegex = try! NSRegularExpression(
         pattern: #"(?<![\(\[\w])https?://[^\s<>\)]+"#
     )
@@ -41,7 +42,7 @@ struct MarkdownInlineLink: Equatable, Sendable {
             let labelRange = match.range(at: 2)
             let destinationRange = match.range(at: 5)
             return MarkdownInlineLink(
-                label: ns.substring(with: labelRange),
+                label: MarkdownMediaReference.displayLabel(ns.substring(with: labelRange)),
                 destination: ns.substring(with: destinationRange),
                 labelRange: labelRange,
                 destinationRange: destinationRange,

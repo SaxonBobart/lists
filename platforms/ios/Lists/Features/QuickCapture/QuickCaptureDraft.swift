@@ -86,7 +86,15 @@ struct QuickCaptureDraft: Equatable {
         guard trimmed.isEmpty, selectedType == .note else { return trimmed }
         // A body-only note keeps its first line in the Markdown source too.
         let first = notes.drop(while: \.isWhitespace).prefix(while: { !$0.isNewline })
-        return String(first.prefix(72)).trimmingCharacters(in: .whitespaces)
+        let line = String(first).trimmingCharacters(in: .whitespaces)
+        guard line.utf8.count < 2048, line.contains("](") else { return String(line.prefix(72)) }
+        if let media = MarkdownMediaReference.block(in: line) {
+            return String((media.label.nilIfEmpty ?? "Attachment").prefix(72))
+        }
+        if let link = MarkdownInlineLink.links(in: line).first, link.markdownRange.length == line.utf16.count {
+            return String(link.label.prefix(72))
+        }
+        return String(line.prefix(72))
     }
 
     /// A native title field has one paragraph. Keep all the others, including
@@ -279,6 +287,21 @@ struct QuickCaptureDraft: Equatable {
         }
         if !endRepeatOn { value.endRepeatDate = .distantPast }
         return value
+    }
+
+    /// A link is relative to its owning list. Keep meaning when moving the
+    /// draft, including media in nested lists and links to individual headings.
+    mutating func move(to listID: String, items: [Item], lists: [ItemList], fileNames: [UUID: String]) {
+        guard listID != listId else { return }
+        let old = makeItem()
+        listId = listID
+        section = nil
+        guard notes.contains("](") else { return }
+        var moved = old
+        moved.listId = listID
+        notes = DocumentMarkdownIndex.rewritingPortableDestinations(
+            in: moved, oldSource: old, oldItems: items, oldLists: lists, oldDocumentFileNames: fileNames,
+            newItems: items, newLists: lists, newDocumentFileNames: fileNames)
     }
 
     func makeItem() -> Item {

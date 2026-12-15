@@ -82,18 +82,27 @@ enum DocumentMarkdownLinkBuilder {
 
     static func normalizedURL(from rawValue: String) -> URL? {
         let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        let candidate = trimmed.contains("://") ? trimmed : "https://\(trimmed)"
-        guard let url = URL(string: candidate),
-              url.scheme != nil,
-              (url.host?.isEmpty == false || url.scheme == "mailto") else {
-            return nil
+        guard !trimmed.isEmpty, !trimmed.contains(where: \.isNewline) else { return nil }
+        let mail = trimmed.lowercased().hasPrefix("mailto:")
+        let address = mail ? String(trimmed.dropFirst(7)) : trimmed
+        let recipient = String(address.prefix { $0 != "?" })
+        if mail || (!trimmed.contains("://") && recipient.contains("@") && !recipient.contains("/")) {
+            let parts = recipient.split(separator: "@", omittingEmptySubsequences: false)
+            guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty,
+                  !recipient.contains(where: \.isWhitespace), !recipient.contains("/") else { return nil }
+            return URL(string: "mailto:" + address)
         }
+        let candidate = trimmed.contains("://") ? trimmed : "https://\(trimmed)"
+        guard let url = URL(string: candidate), url.scheme != nil, url.host?.isEmpty == false else { return nil }
         return url
     }
 
     static func markdownLink(label rawLabel: String, url: URL) -> String {
-        markdownLink(label: rawLabel, destination: url.absoluteString)
+        let destination = url.absoluteString
+            .replacingOccurrences(of: "(", with: "%28")
+            .replacingOccurrences(of: ")", with: "%29")
+        let label = rawLabel.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? url.absoluteString
+        return markdownLink(label: label, destination: destination)
     }
 
     static func markdownLink(label rawLabel: String, destination: String) -> String {
@@ -193,6 +202,26 @@ enum DocumentMarkdownLinkBuilder {
         }
     }
 
+    /// Standalone blocks own their line. Leave an editable paragraph after
+    /// an insertion at the end, so typing next cannot destroy the preview.
+    static func blockReplacement(_ selection: DocumentLinkEditorSelection, in body: String,
+                                 markdown: String) -> Replacement {
+        guard case .body(let range) = selection.target else {
+            return replacement(selection, in: body, insertedMarkdown: markdown)
+        }
+        let ns = body as NSString
+        let valid = validSelection(range, in: body)
+        let leading = valid.location > 0 && ns.character(at: valid.location - 1) != 0x0A
+        let end = NSMaxRange(valid)
+        let hasBreak = end < ns.length && ns.character(at: end) == 0x0A
+        let inserted = (leading ? "\n" : "") + markdown + (hasBreak ? "" : "\n")
+        return Replacement(
+            body: ns.replacingCharacters(in: valid, with: inserted),
+            focusTarget: .body(NSRange(location: valid.location + inserted.utf16.count + (hasBreak ? 1 : 0),
+                                       length: 0))
+        )
+    }
+
     static func escapedLabel(_ label: String) -> String {
         label
             .replacingOccurrences(of: "\\", with: "\\\\")
@@ -205,7 +234,8 @@ enum DocumentMarkdownLinkBuilder {
         guard selection.location != NSNotFound,
               selection.location >= 0,
               selection.length >= 0,
-              NSMaxRange(selection) <= length else {
+              selection.location <= length,
+              selection.length <= length - selection.location else {
             return NSRange(location: length, length: 0)
         }
         return selection

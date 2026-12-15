@@ -134,7 +134,10 @@ source directly editable.
 `MarkdownCodeHighlighting` uses bundled Highlight.js through JavaScriptCore.
 `MarkdownSyntaxRenderer` uses local-only WebKit and bundled KaTeX/Mermaid.
 `MarkdownMedia` owns attachment boundaries, previews and local presentation
-preferences. `MarkdownAudioRecording` retains an interrupted recording manifest
+preferences. In Quick Capture, `CaptureEditingSession` holds the selection
+across pickers. `CaptureAttachmentDraft` stages files in a private temporary
+`FileStore` and imports referenced files by their generated names at save.
+`MarkdownAudioRecording` retains an interrupted recording manifest
 in Application Support until save/discard. No renderer fetches remote metadata.
 
 `DocumentMarkdownIndex` resolves paths and extracts GFM headings.

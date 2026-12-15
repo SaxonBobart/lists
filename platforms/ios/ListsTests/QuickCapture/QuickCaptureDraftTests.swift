@@ -362,4 +362,115 @@ struct QuickCaptureDraftTests {
         let event = Item(type: .event, title: "Show", listId: "inbox", due: day, dueAllDay: true, end: end)
         #expect(ScheduleSummary(event, now: now)?.date == "Today – Tomorrow · All day")
     }
+
+    @Test @MainActor func captureStagesOnlyReferencedAttachmentsAndRetriesWithoutDuplicates() async throws {
+        let store = try await TestStore.seeded()
+        let assets = CaptureAttachmentDraft()
+        let original = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")
+        let contents = Data("A receipt".utf8)
+        try contents.write(to: original)
+        defer { try? FileManager.default.removeItem(at: original) }
+        var note = Item(type: .note, title: "Weekend trip", listId: ItemList.inboxId)
+        let first = try await assets.stage(file: original, label: "Receipt [1]", item: note, lists: store.lists)
+        let second = try await assets.stage(file: original, label: "Receipt [2]", item: note, lists: store.lists)
+        let kept = try #require(MarkdownMediaReference.references(in: first).first)
+        let removed = try #require(MarkdownMediaReference.references(in: second).first)
+        #expect(kept.label == "Receipt [1]")
+        #expect(!first.contains(assets.root.path))
+        #expect((try? await store.attachmentURL(for: kept.path)) == nil)
+        let storage = MarkdownStyler()
+        storage.stagedAttachments = assets.previews
+        let preview = try #require(storage.mediaForDisplay(kept).url)
+        #expect(try Data(contentsOf: preview) == contents)
+
+        note.body = first + "\n" + first + "\n`" + second + "`"
+        try await assets.importReferenced(in: note, store: store)
+        try await assets.importReferenced(in: note, store: store)
+        try await store.add(note)
+        let saved = try await store.attachmentURL(for: kept.path)
+        #expect(try Data(contentsOf: saved) == contents)
+        #expect(!saved.path.contains(assets.root.lastPathComponent))
+        #expect((try? await store.attachmentURL(for: removed.path)) == nil)
+        #expect(store.item(note.id)?.body == note.body)
+    }
+
+    @Test @MainActor func cancellingCaptureClearsTransientFilesAndInvalidImagesStayOut() async throws {
+        let store = try await TestStore.seeded()
+        let item = Item(type: .note, title: "Draft", listId: ItemList.inboxId)
+        let original = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")
+        try Data("test".utf8).write(to: original)
+        defer { try? FileManager.default.removeItem(at: original) }
+        var assets: CaptureAttachmentDraft? = CaptureAttachmentDraft()
+        let root = try #require(assets?.root)
+        let markdown = try await assets?.stage(file: original, item: item, lists: store.lists)
+        let path = try #require(MarkdownMediaReference.references(in: markdown ?? "").first?.path)
+        #expect(FileManager.default.fileExists(atPath: root.path))
+        do {
+            _ = try await assets?.stage(image: Data("not an image".utf8), item: item, lists: store.lists)
+            Issue.record("An invalid image should be rejected.")
+        } catch { #expect(error is AttachmentStorageError) }
+        #expect(assets?.previews.count == 1)
+        assets = nil
+        #expect(!FileManager.default.fileExists(atPath: root.path))
+        #expect(FileManager.default.fileExists(atPath: original.path))
+        #expect((try? await store.attachmentURL(for: path)) == nil)
+    }
+
+    @Test func moveRebasesDocumentAndMediaWithoutChangingTextOrCode() throws {
+        let work = ItemList(id: "work", name: "Work", icon: "briefcase", color: .blue,
+                            createdAt: .now, modifiedAt: .now, position: 0)
+        var trips = work
+        trips.id = "trips"
+        trips.name = "Trips"
+        trips.parentId = work.id
+        let target = Item(type: .note, title: "Inspection [1]", listId: work.id)
+        let lists = [work, trips]
+        let origin = Item(type: .note, title: "Trip", listId: work.id)
+        let path = DocumentMarkdownIndex.portableDestination(from: origin, to: target, heading: "plans", lists: lists)
+        let link = DocumentMarkdownLinkBuilder.markdownLink(label: target.title, destination: path)
+        let body = link + "\n[Here](#own)\n![Photo](../Attachments/car.jpg)\n`" + link + "`"
+        var note = QuickCaptureDraft(selectedType: .note, notes: body, section: "Cars", listId: work.id)
+        note.move(to: trips.id, items: [target], lists: lists, fileNames: [:])
+        #expect(note.section == nil)
+        #expect(note.notes.contains("../../Attachments/car.jpg"))
+        #expect(note.notes.contains("[Here](#own)"))
+        #expect(note.notes.hasSuffix("`" + link + "`"))
+        let active = try #require(MarkdownInlineLink.links(in: note.notes).first)
+        #expect(active.destination == "../" + path)
+        #expect(DocumentMarkdownIndex.resolveInternalDestination(
+            active.destination, from: note.makeItem(), items: [target], lists: lists)?.itemId == target.id)
+        note.selectType(.task)
+        note.selectType(.note)
+        note.move(to: work.id, items: [target], lists: lists, fileNames: [:])
+        #expect(note.notes == body)
+    }
+
+    @Test func emailAndParenthesizedURLsMakeCompleteMarkdownLinks() throws {
+        for value in ["hello+trip@example.com", "mailto:hello+trip@example.com"] {
+            let url = try #require(DocumentMarkdownLinkBuilder.normalizedURL(from: value))
+            #expect(url.absoluteString == "mailto:hello+trip@example.com")
+        }
+        #expect(DocumentMarkdownLinkBuilder.normalizedURL(from: "mailto:not-a-recipient") == nil)
+        let url = try #require(DocumentMarkdownLinkBuilder.normalizedURL(from: "example.com/@me/trip_(notes)"))
+        let result = DocumentMarkdownLinkBuilder.markdownLink(label: "Trip [1]", url: url)
+        let link = try #require(MarkdownInlineLink.links(in: result).first)
+        #expect(link.label == "Trip [1]")
+        #expect(link.destination.removingPercentEncoding == "https://example.com/@me/trip_(notes)")
+        #expect(link.markdownRange.length == result.utf16.count)
+    }
+
+    @Test func bodyOnlyAttachmentUsesLabelAndNextKeystrokeStartsOutsideBlock() {
+        let media = "![Receipt](../Attachments/car.jpeg)"
+        let draft = QuickCaptureDraft(selectedType: .note, notes: media)
+        #expect(draft.saveTitle == "Receipt")
+        let start = "Trip 🧳"
+        for suffix in ["", "\nNext", "Next"] {
+            let replacement = DocumentMarkdownLinkBuilder.blockReplacement(
+                .init(range: NSRange(location: start.utf16.count, length: 0), selectedText: ""),
+                in: start + suffix, markdown: media)
+            let prefix = start + "\n" + media + "\n"
+            #expect(replacement.body == prefix + (suffix.isEmpty ? "" : "Next"))
+            #expect(replacement.caretRange == NSRange(location: prefix.utf16.count, length: 0))
+        }
+    }
 }

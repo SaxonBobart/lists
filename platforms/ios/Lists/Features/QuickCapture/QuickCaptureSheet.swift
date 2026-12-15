@@ -10,6 +10,8 @@ struct QuickCaptureSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var bridge = DocumentFocusBridge()
+    @State private var editingSession = CaptureEditingSession()
+    @State private var focusedOnce = false
     @State private var formatSession: MarkdownFormatPanelSession?
 
     private let pasteOnOpen: Bool
@@ -51,6 +53,7 @@ struct QuickCaptureSheet: View {
         _initialDraft = State(initialValue: initial)
     }
 
+    private var isBusy: Bool { isSaving || editingSession.transfer != nil }
     private var isDirty: Bool { draft.hasChanges(from: initialDraft) }
 
     var body: some View {
@@ -61,7 +64,7 @@ struct QuickCaptureSheet: View {
                     itemToOpenAfterDismiss = nil
                     onOpenCreatedItem(item)
                 }
-                .disabled(isSaving)
+                .disabled(isBusy)
                 .safeAreaInset(edge: .top, spacing: 0) {
                     QuickCaptureTypePicker(selection: Binding(
                         get: { draft.selectedType },
@@ -74,12 +77,12 @@ struct QuickCaptureSheet: View {
                     .glassEffect()
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
-                    .disabled(isSaving)
+                    .disabled(isBusy)
                 }
                 .background {
                     SheetDismissInterceptor(
-                        preventDismiss: isSaving || (isDirty && !showDiscardConfirm && !pendingDismiss),
-                        onAttempt: { if !isSaving { showDiscardConfirm = true } }
+                        preventDismiss: isBusy || (isDirty && !showDiscardConfirm && !pendingDismiss),
+                        onAttempt: { if !isBusy { showDiscardConfirm = true } }
                     )
                 }
                 .navigationTitle("New Item")
@@ -87,7 +90,8 @@ struct QuickCaptureSheet: View {
                 .toolbar { toolbar }
                 .task {
                     await Task.yield()
-                    guard !Task.isCancelled else { return }
+                    guard !Task.isCancelled, !focusedOnce else { return }
+                    focusedOnce = true
                     bridge.focusTitle()
                 }
                 .onAppear {
@@ -109,6 +113,7 @@ struct QuickCaptureSheet: View {
                         .tint(.primary)
                 }
         }
+        .modifier(CaptureEditingTools(draft: $draft, session: editingSession, bridge: bridge, store: store))
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
         .alert("Replace this draft?", isPresented: $confirmReplacement) {
@@ -137,7 +142,7 @@ struct QuickCaptureSheet: View {
                 Image(systemName: "xmark").accessibilityLabel("Cancel")
             }
             .tint(.primary)
-            .disabled(isSaving)
+            .disabled(isBusy)
             .accessibilityIdentifier("quickcapture.cancel")
             .popover(isPresented: $showDiscardConfirm) {
                 QuickCaptureDiscardPopover(
@@ -153,7 +158,7 @@ struct QuickCaptureSheet: View {
                     else { pasteIntoDraft() }
                 }
                 .accessibilityIdentifier("quickcapture.paste")
-                .disabled(isSaving)
+                .disabled(isBusy)
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
@@ -165,7 +170,7 @@ struct QuickCaptureSheet: View {
                     .accessibilityLabel("Add and Open")
             }
             .tint(ListsTokens.documentAccent)
-            .disabled(draft.saveTitle.isEmpty || isSaving)
+            .disabled(draft.saveTitle.isEmpty || isBusy)
             .accessibilityIdentifier("quickcapture.save.and.open.notes")
         }
         ToolbarSpacer(.fixed, placement: .topBarTrailing)
@@ -181,7 +186,7 @@ struct QuickCaptureSheet: View {
             .buttonStyle(.borderedProminent)
             .buttonBorderShape(.circle)
             .tint(ListsTokens.accent)
-            .disabled(draft.saveTitle.isEmpty || isSaving)
+            .disabled(draft.saveTitle.isEmpty || isBusy)
             .accessibilityIdentifier("quickcapture.save")
         }
     }
@@ -191,6 +196,7 @@ struct QuickCaptureSheet: View {
             QuickCaptureTitleSection(
                 draft: $draft,
                 bridge: bridge,
+                session: editingSession,
                 onBeginTitle: dismissFormatPanel,
                 onFormat: { session in withFormAnimation { formatSession = session } }
             )
@@ -230,10 +236,7 @@ struct QuickCaptureSheet: View {
                     selectedListId: draft.listId,
                     selectedList: selectedList
                 ) { list in
-                    if draft.listId != list.id {
-                        draft.listId = list.id
-                        draft.section = nil
-                    }
+                    draft.move(to: list.id, items: store.items, lists: store.lists, fileNames: store.documentFileNamesById)
                 }
                 .accessibilityIdentifier("quickcapture.list")
                 Button {
@@ -318,7 +321,7 @@ struct QuickCaptureSheet: View {
     }
 
     private func discardChanges() {
-        guard !isSaving else { return }
+        guard !isBusy else { return }
         showDiscardConfirm = false
         pendingDismiss = true
         DispatchQueue.main.async { dismiss() }
@@ -336,8 +339,15 @@ struct QuickCaptureSheet: View {
                 listId: draft.listId, section: draft.section, schedule: initialSchedule
             ))
             guard let item = copies.first else { return }
+            var next = QuickCaptureDraft.pasted(item)
+            if let source = originals.first, source.listId != item.listId {
+                next.listId = source.listId
+                next.move(to: item.listId, items: store.items, lists: store.lists, fileNames: store.documentFileNamesById)
+                next.section = item.section
+            }
             clipboardPayload = payload
-            draft = .pasted(item)
+            editingSession = CaptureEditingSession()
+            draft = next
             showsSchedule = false
             expandedPicker = .none
         } catch {
@@ -347,14 +357,16 @@ struct QuickCaptureSheet: View {
     }
 
     private func add(openCreatedItem: Bool) {
-        guard !isSaving, !draft.saveTitle.isEmpty else { return }
-        let item = draft.makeItem()
+        guard !isBusy, !draft.saveTitle.isEmpty else { return }
+        var item = draft.makeItem()
+        item.id = editingSession.id
         isSaving = true
         showSaveError = false
 
         Task {
             do {
                 var savedItem = item
+                try await editingSession.attachments.importReferenced(in: item, store: store)
                 if let clipboardPayload {
                     savedItem = try await ItemClipboard.shared.paste(clipboardPayload,
                         into: .init(listId: item.listId, section: item.section), store: store, editedRoot: item)

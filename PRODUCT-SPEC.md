@@ -364,6 +364,12 @@ nonempty line as its title and keeps the original body. Changing type keeps
 text, destination and chosen dates. Visiting Event alone leaves an undated
 task or note undated on return.
 
+Link inserts a URL, document or heading at the selection. The paperclip
+accepts photos, videos and files. Pasted images also stage in the draft.
+Unsaved files preview from private temporary copies. Saving brings only
+referenced files into the library. A note containing just an attachment
+uses its label as the title. Changing lists rebases relative links.
+
 The list stays visible. Details exposes the remaining schedule and organization
 fields. Both **Add** and **Add and Open** save one document. Replacing a changed draft
 with a copied item requires confirmation. Pasted edits preserve custom fields,

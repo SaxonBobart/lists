@@ -129,7 +129,7 @@ struct ReminderDeliveryNotice: View {
         VStack(alignment: .leading, spacing: 2) {
             if let status, let message = Self.message(for: status) {
                 Text(message)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color(uiColor: .secondaryLabel))
                     .fixedSize(horizontal: false, vertical: true)
                 Button(status == .notDetermined ? "Allow Notifications" : "Notification Settings") {
                     if status == .notDetermined {

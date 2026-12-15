@@ -207,6 +207,79 @@ struct ItemDocumentViewRenderTests {
         #expect(schedule)
     }
 
+    @MainActor @Observable final class DraftHost { var value = QuickCaptureDraft(selectedType: .note) }
+
+    @Test func capturePastedImagePreviewsBeforeSaveAndReopensAsARealFile() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.windows.first(where: \.isKeyWindow)
+        let window = UIWindow(windowScene: scene)
+        let bridge = DocumentFocusBridge()
+        let session = CaptureEditingSession()
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("ListsCaptureUITest-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = ItemStore(store: FileStore(root: directory))
+        try await store.bootstrap()
+        let initial = "Inspection 🚙"
+        let model = DraftHost()
+        model.value.notes = initial
+        let draft = Binding(get: { model.value }, set: { model.value = $0 })
+        let form = Form {
+            QuickCaptureTitleSection(draft: draft, bridge: bridge, session: session,
+                                     onBeginTitle: {}, onFormat: { _ in })
+        }
+        .modifier(CaptureEditingTools(draft: draft, session: session, bridge: bridge, store: store))
+        let host = UIHostingController(rootView: form)
+        window.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer {
+            window.endEditing(true)
+            window.isHidden = true
+            window.rootViewController = nil
+            previous?.makeKeyAndVisible()
+        }
+        host.view.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(250))
+        let editor = try #require(bridge.bodyView)
+        let coordinator = try #require(editor.delegate as? EditorCoordinator)
+        let storage = try #require(editor.textStorage as? MarkdownStyler)
+        #expect(bridge.attachmentMenu?().children.count == 2)
+        let trigger = try #require(coordinator.onRequestAttachment)
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 12, height: 6)).pngData { context in
+            UIColor.systemBlue.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 12, height: 6))
+        }
+        let end = NSRange(location: initial.utf16.count, length: 0)
+        bridge.focusBody(range: end)
+        trigger(.init(range: end, selectedText: ""), image)
+        for _ in 0..<50 where session.transfer != nil { try await Task.sleep(for: .milliseconds(20)) }
+        try await Task.sleep(for: .milliseconds(140))
+        host.view.layoutIfNeeded()
+        #expect(session.failure == nil)
+        let source = model.value.notes
+        #expect(source.hasPrefix(initial + "\n![Image]("))
+        #expect(storage.string == source)
+        let photo = try #require(MarkdownMediaReference.references(in: source).first)
+        #expect(storage.mediaForDisplay(photo).stagedFile != nil)
+        #expect(storage.mediaHeight(at: photo.range.location) != nil)
+        #expect(editor.subviews.contains { $0.accessibilityIdentifier == "markdown.media.overlay.\(photo.range.location)" })
+        #expect(editor.isFirstResponder)
+        #expect(editor.selectedRange == NSRange(location: source.utf16.count, length: 0))
+        #expect((try? await store.attachmentURL(for: photo.path)) == nil)
+        model.value.selectType(.task)
+        model.value.title = "Follow up"
+        let saved = model.value.makeItem()
+        try await session.attachments.importReferenced(in: saved, store: store)
+        try await store.add(saved)
+        try await store.flushPendingWrites()
+        let reopened = ItemStore(store: FileStore(root: directory))
+        try await reopened.bootstrap()
+        let url = try await reopened.attachmentURL(for: photo.path)
+        #expect(try Data(contentsOf: url) == image)
+        #expect(reopened.item(saved.id)?.body == source)
+        #expect(reopened.item(saved.id)?.type == .task)
+    }
+
     @Test func taskDocumentRouteRenders() async throws {
         let store = try await TestStore.seeded()
         var item = Item(

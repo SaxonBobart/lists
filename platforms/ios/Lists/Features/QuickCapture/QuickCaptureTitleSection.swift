@@ -5,6 +5,7 @@ import SwiftUI
 struct QuickCaptureTitleSection: View {
     @Binding var draft: QuickCaptureDraft
     let bridge: DocumentFocusBridge
+    let session: CaptureEditingSession
     let onBeginTitle: () -> Void
     let onFormat: (MarkdownFormatPanelSession) -> Void
     @State private var didOpenBody = false
@@ -42,7 +43,16 @@ struct QuickCaptureTitleSection: View {
                 if showsBody {
                     DocumentBodyEditor(
                         text: $draft.notes,
+                        stagedAttachments: session.attachments.previews,
                         bridge: bridge,
+                        onRequestDocumentLink: { selection in
+                            session.requestLink(selection)
+                            bridge.endEditing()
+                        },
+                        onRequestAttachment: { selection, data in
+                            session.requestAttachment(selection, image: data)
+                            bridge.endEditing()
+                        },
                         onFormatRequested: onFormat,
                         minHeight: draft.selectedType == .note ? 162 : 74,
                         leadingInset: bodyInset,

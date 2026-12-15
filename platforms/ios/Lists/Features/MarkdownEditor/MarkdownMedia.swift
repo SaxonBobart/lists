@@ -22,7 +22,8 @@ struct MarkdownMediaReference: Identifiable, Equatable {
     let isImage: Bool
     var id: Int { range.location }
     var attachmentIdentity: String { URL(fileURLWithPath: path).lastPathComponent }
-    var url: URL? { MarkdownAttachmentIndex.fileURL(path) }
+    var stagedFile: URL?
+    var url: URL? { stagedFile ?? MarkdownAttachmentIndex.fileURL(path) }
     var kind: Kind {
         let ext = URL(fileURLWithPath: path).pathExtension
         let type = UTType(filenameExtension: ext)
@@ -95,7 +96,7 @@ struct MarkdownMediaReference: Identifiable, Equatable {
         return result.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private static func displayLabel(_ source: String) -> String {
+    static func displayLabel(_ source: String) -> String {
         var result = ""
         var escaped = false
         for character in source {
@@ -657,7 +658,8 @@ final class MarkdownMediaOverlayController {
             references.removeValue(forKey: id); expandedStates.removeValue(forKey: id)
         }
         let preferences = MarkdownAttachmentPresentation(documentID: storage.documentID)
-        for ref in refs {
+        for reference in refs {
+            let ref = storage.mediaForDisplay(reference)
             guard let height = storage.mediaHeight(at: ref.range.location) else { continue }
             let glyph = textView.layoutManager.glyphIndexForCharacter(at: ref.range.location)
             let bounds = textView.layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)

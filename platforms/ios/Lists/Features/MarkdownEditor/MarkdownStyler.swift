@@ -160,6 +160,21 @@ final class MarkdownStyler: NSTextStorage {
         }
     }
     var documentID: UUID?
+    /// Only transient files explicitly staged by the owning capture session.
+    var stagedAttachments: [String: URL] = [:] {
+        didSet {
+            if oldValue != stagedAttachments { invalidateLayoutDependentStyling() }
+        }
+    }
+
+    func mediaForDisplay(_ reference: MarkdownMediaReference) -> MarkdownMediaReference {
+        guard !stagedAttachments.isEmpty,
+              let path = MarkdownAttachmentIndex.canonicalPath(reference.path),
+              let url = stagedAttachments[path] else { return reference }
+        var result = reference
+        result.stagedFile = url
+        return result
+    }
     var syntaxImages: [String: MarkdownRenderedImage] = [:]
     var syntaxFailures: Set<String> = []
     var syntaxDiagnostics: [String: String] = [:]
@@ -572,7 +587,7 @@ final class MarkdownStyler: NSTextStorage {
             let container = layoutManagers.first?.textContainers.first
             let width = max(1, (container?.size.width ?? 320) - 2 * (container?.lineFragmentPadding ?? 0) - 4)
             let expanded = MarkdownAttachmentPresentation(documentID: documentID).isExpanded(media)
-            let height = media.height(for: width, expanded: expanded)
+            let height = mediaForDisplay(media).height(for: width, expanded: expanded)
             let referenceStart = fullLine.location + line.prefix { $0 == " " || $0 == "\t" }.utf16.count
             mediaStarts[referenceStart] = height
             registerHideZeroWidth(fullLine, contextRange: nil)
@@ -1776,7 +1791,7 @@ final class MarkdownStyler: NSTextStorage {
     static let strikeRegex              = try! NSRegularExpression(pattern: #"(~~)([^~\n]+?)(~~)"#)
     static let highlightRegex           = try! NSRegularExpression(pattern: #"(==)([^=\n]+?)(==)"#)
     static let htmlMarkRegex            = try! NSRegularExpression(pattern: #"(<mark data-color="(yellow|orange|red|green|blue|purple)">)([^<\n]+?)(</mark>)"#)
-    static let linkRegex                = try! NSRegularExpression(pattern: #"(\[)([^\]\n]+)(\])(\()([^)\n]+)(\))"#)
+    static let linkRegex                = try! NSRegularExpression(pattern: MarkdownInlineLink.pattern)
     static let localImageRegex          = try! NSRegularExpression(pattern: #"^!\[([^\]\n]*)\]\(((?:\.\./)*Attachments/[^)\n]+)\)$"#)
     static let urlRegex                 = try! NSRegularExpression(pattern: #"(?<![\(\[\w])https?://[^\s<>)]+"#)
 }

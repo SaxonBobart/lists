@@ -126,6 +126,7 @@ struct DocumentTitleField: UIViewRepresentable {
 struct DocumentBodyEditor: UIViewRepresentable {
     @Binding var text: String
     var documentID: UUID? = nil
+    var stagedAttachments: [String: URL] = [:]
     var mode: MarkdownEditorMode = .live
     var bridge: DocumentFocusBridge? = nil
     var onRequestDocumentLink: ((DocumentLinkEditorSelection) -> Void)? = nil
@@ -148,6 +149,7 @@ struct DocumentBodyEditor: UIViewRepresentable {
     func makeUIView(context: Context) -> UITextView {
         let storage = MarkdownStyler()
         storage.documentID = documentID
+        storage.stagedAttachments = stagedAttachments
         let layout = MarkdownLayoutManager()
         let container = NSTextContainer(size: .zero)
         container.widthTracksTextView = true
@@ -315,6 +317,7 @@ struct DocumentBodyEditor: UIViewRepresentable {
 
     func updateUIView(_ uiView: UITextView, context: Context) {
         guard let storage = uiView.textStorage as? MarkdownStyler else { return }
+        if storage.stagedAttachments != stagedAttachments { storage.stagedAttachments = stagedAttachments }
         if storage.documentID != documentID {
             storage.documentID = documentID
             storage.invalidateLayoutDependentStyling()

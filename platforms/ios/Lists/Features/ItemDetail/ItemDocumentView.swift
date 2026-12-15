@@ -938,20 +938,12 @@ struct ItemDocumentView: View {
         _ markdown: String,
         selection: DocumentLinkEditorSelection
     ) {
-        let valid = DocumentMarkdownLinkBuilder.validSelection(selection.range, in: draft.body)
-        let ns = draft.body as NSString
-        let needsLeadingBreak = valid.location > 0 && ns.character(at: valid.location - 1) != 0x0A
-        let needsTrailingBreak = NSMaxRange(valid) < ns.length
-            && ns.character(at: NSMaxRange(valid)) != 0x0A
-        let inserted = (needsLeadingBreak ? "\n" : "")
-            + markdown
-            + (needsTrailingBreak ? "\n" : "")
-        focusBridge.replaceBody((draft.body as NSString).replacingCharacters(in: valid, with: inserted))
+        let replacement = DocumentMarkdownLinkBuilder.blockReplacement(selection, in: draft.body, markdown: markdown)
+        focusBridge.replaceBody(replacement.body)
         applyNow()
         pendingAttachmentSelection = nil
-        let caret = NSRange(location: valid.location + (inserted as NSString).length, length: 0)
         if restoresAttachmentEditorFocus {
-            DispatchQueue.main.async { focusBridge.focusBody(range: caret) }
+            DispatchQueue.main.async { focusBridge.focusEditor(replacement.focusTarget) }
         }
     }
 
@@ -1946,7 +1938,7 @@ struct ItemDocumentView: View {
 
 }
 
-private struct DocumentLinkPickerSheet: View {
+struct DocumentLinkPickerSheet: View {
     let selection: DocumentLinkEditorSelection
     let currentItemId: UUID
     let items: [Item]
@@ -2144,6 +2136,7 @@ private struct DocumentLinkPickerSheet: View {
                         .padding(.vertical, 6)
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("document.linkpicker.heading.back")
 
                 Button {
                     dismiss()
@@ -2237,7 +2230,7 @@ private struct DocumentLinkPickerSheet: View {
                 }
                 .accessibilityIdentifier("document.linkPicker.url.label")
 
-            TextField("URL", text: $urlText)
+            TextField("Web or Email Address", text: $urlText)
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
