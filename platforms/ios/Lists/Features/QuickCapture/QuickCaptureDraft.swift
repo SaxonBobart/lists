@@ -28,6 +28,9 @@ struct QuickCaptureDraft: Equatable {
     var completable: Bool = false
     var allDay: Bool = false
 
+    var originalRecurrence: Recurrence?
+    var timedSpan: DateInterval?
+
     static func newItem(
         type: Item.ItemType,
         listID: String,
@@ -54,16 +57,25 @@ struct QuickCaptureDraft: Equatable {
 
     static func pasted(_ item: Item) -> Self {
         let start = item.due ?? ReminderPreferences.defaultTime()
+        let parts = item.recurrence.map { RRuleParts.splitUntil(from: $0.rrule) }
+        let until = parts?.until.flatMap { ScheduleFormatting.parseUntil($0) }
+        let preset = parts.map { parts in
+            RepeatPreset.taskOptions.first { $0.rrule == parts.base } ?? .custom
+        } ?? .never
+        let early = item.reminder?.early.map { early in
+            EarlyReminderPreset.allCases.first { $0.value == early } ?? .custom
+        } ?? .none
         return Self(
             selectedType: item.type, title: item.title, tags: item.tags, notes: item.body,
             hasDate: item.due != nil, due: start, hasTime: item.due != nil && !item.dueAllDay,
             hasReminder: item.reminder?.enabled == true,
             hasAlarm: item.triggers?.alarm?.enabled == true, dueTimeZone: item.dueTimeZone,
-            repeatPreset: item.recurrence == nil ? .never : .custom, customRRule: item.recurrence?.rrule,
-            earlyPreset: item.reminder?.early == nil ? .none : .custom, customEarly: item.reminder?.early,
+            repeatPreset: preset, customRRule: preset == .custom ? parts?.base : nil,
+            endRepeatOn: until != nil, endRepeatDate: until ?? ScheduleFormatting.defaultEndRepeat(),
+            earlyPreset: early, customEarly: early == .custom ? item.reminder?.early : nil,
             flagged: item.flagged, priority: item.priority, section: item.section, listId: item.listId,
             endDate: item.end ?? EventDefaults.defaultEnd(for: start, allDay: item.dueAllDay),
-            completable: item.completable, allDay: item.dueAllDay
+            completable: item.completable, allDay: item.dueAllDay, originalRecurrence: item.recurrence
         )
     }
 
@@ -97,7 +109,9 @@ struct QuickCaptureDraft: Equatable {
 
     mutating func selectType(_ type: Item.ItemType, now: Date = .now) {
         guard selectedType != type else { return }
-        if type == .event && !hasDate {
+        if type == .event && hasDate && !hasTime && !allDay {
+            setEventAllDay(true)
+        } else if type == .event && !hasDate {
             due = EventDefaults.defaultStart(now: now)
             allDay = false
             endDate = EventDefaults.defaultEnd(for: due, allDay: false)
@@ -134,12 +148,35 @@ struct QuickCaptureDraft: Equatable {
         allDay = enabled
         if enabled {
             hasAlarm = false
-            if calendar.isDate(due, inSameDayAs: endDate) {
-                endDate = EventDefaults.defaultEnd(for: due, allDay: true, calendar: calendar)
+            timedSpan = DateInterval(start: due, end: max(due, endDate))
+            due = calendar.startOfDay(for: due)
+            let lastInstant = max(due, endDate.addingTimeInterval(-1))
+            endDate = EventDefaults.exclusiveEnd(through: lastInstant, calendar: calendar)
+        } else {
+            let lastDay = EventDefaults.lastDay(start: due, end: endDate, calendar: calendar)
+            let oldTime = timedSpan?.start ?? ReminderPreferences.defaultTime(on: due, calendar: calendar)
+            let parts = calendar.dateComponents([.hour, .minute, .second], from: oldTime)
+            due = calendar.date(bySettingHour: parts.hour ?? 9, minute: parts.minute ?? 0,
+                                second: parts.second ?? 0, of: due) ?? due
+            let duration = max(60, timedSpan?.duration ?? 3600)
+            let proposed = due.addingTimeInterval(duration)
+            if calendar.isDate(lastDay, inSameDayAs: proposed.addingTimeInterval(-1)) {
+                endDate = proposed
+            } else {
+                let time = calendar.dateComponents([.hour, .minute, .second], from: proposed)
+                let end = calendar.date(bySettingHour: time.hour ?? 10, minute: time.minute ?? 0,
+                                        second: time.second ?? 0, of: lastDay)
+                endDate = end.flatMap { $0 > due ? $0 : nil } ?? due.addingTimeInterval(3600)
             }
-        } else if endDate == EventDefaults.defaultEnd(for: due, allDay: true, calendar: calendar) {
-            endDate = EventDefaults.defaultEnd(for: due, allDay: false, calendar: calendar)
+            timedSpan = nil
         }
+        keepEventSchedule()
+    }
+
+    mutating func setEventEnd(_ end: Date, calendar: Calendar = .current) {
+        endDate = allDay
+            ? EventDefaults.exclusiveEnd(through: max(due, end), calendar: calendar)
+            : max(end, due.addingTimeInterval(60))
         keepEventSchedule()
     }
 
@@ -181,6 +218,7 @@ struct QuickCaptureDraft: Equatable {
 
     mutating func setAlarmEnabled(_ enabled: Bool, now: Date = .now) {
         if enabled {
+            if selectedType == .event && allDay { setEventAllDay(false) }
             setReminderEnabled(true, now: now)
             setTimeEnabled(true)
         }
@@ -231,6 +269,7 @@ struct QuickCaptureDraft: Equatable {
 
     private var normalizedForDismissal: Self {
         var value = self
+        value.timedSpan = nil
         value.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         value.section = normalizedSectionValue(section)
         if selectedType != .event {
@@ -287,7 +326,7 @@ struct QuickCaptureDraft: Equatable {
                 dueAllDay: hasDate && !hasTime,
                 reminder: scheduledDue != nil && hasReminder ? Reminder(enabled: true, early: early) : nil,
                 triggers: scheduledDue != nil && hasAlarm ? Triggers(alarm: TriggerToggle(enabled: true)) : nil,
-                recurrence: scheduledDue != nil ? composedRRule().map { Recurrence(rrule: $0) } : nil,
+                recurrence: scheduledDue != nil ? composedRecurrence() : nil,
                 timeZone: scheduledDue != nil ? dueTimeZone : nil
             )
 
@@ -298,7 +337,7 @@ struct QuickCaptureDraft: Equatable {
                 dueAllDay: allDay,
                 reminder: hasReminder ? Reminder(enabled: true, early: early) : nil,
                 triggers: hasAlarm ? Triggers(alarm: TriggerToggle(enabled: true)) : nil,
-                recurrence: composedRRule().map { Recurrence(rrule: $0) },
+                recurrence: composedRecurrence(),
                 timeZone: nil
             )
 
@@ -310,10 +349,46 @@ struct QuickCaptureDraft: Equatable {
         earlyPreset == .custom ? customEarly : earlyPreset.value
     }
 
-    private func composedRRule() -> String? {
-        let base = repeatPreset == .custom ? customRRule : repeatPreset.rrule
-        guard let base else { return nil }
-        return endRepeatOn ? "\(base);UNTIL=\(ScheduleFormatting.formatUntil(endRepeatDate))" : base
+    private func composedRecurrence() -> Recurrence? {
+        guard let base = repeatPreset == .custom ? customRRule : repeatPreset.rrule else { return nil }
+        if let originalRecurrence {
+            let parts = RRuleParts.splitUntil(from: originalRecurrence.rrule)
+            let until = parts.until.flatMap { ScheduleFormatting.parseUntil($0) }
+            if base == parts.base, endRepeatOn == (until != nil), !endRepeatOn || endRepeatDate == until {
+                return originalRecurrence
+            }
+        }
+        let rule = endRepeatOn ? "\(base);UNTIL=\(ScheduleFormatting.formatUntil(endRepeatDate))" : base
+        return Recurrence(rrule: rule)
     }
 
+    /// A schedule sheet borrows only the scheduling portion of a capture
+    /// draft. It never replaces the live document or its unrelated triggers.
+    func applyingSchedule(to live: Item, from initial: Self) -> Item? {
+        guard live.type == selectedType, live.deletedAt == nil else { return nil }
+        let previous = initial.makeItem()
+        let proposed = makeItem()
+        var result = live
+        if proposed.due != previous.due || proposed.dueAllDay != previous.dueAllDay || proposed.end != previous.end {
+            result.due = proposed.due
+            result.dueAllDay = proposed.dueAllDay
+            result.end = proposed.end
+        }
+        if selectedType == .event && initial.completable != completable {
+            result.completable = completable
+            if !completable {
+                result.done = false
+                result.completedAt = nil
+            }
+        }
+        if proposed.dueTimeZone != previous.dueTimeZone { result.dueTimeZone = proposed.dueTimeZone }
+        if proposed.reminder != previous.reminder { result.reminder = proposed.reminder }
+        if proposed.recurrence != previous.recurrence { result.recurrence = proposed.recurrence }
+        if proposed.triggers?.alarm != previous.triggers?.alarm {
+            var triggers = live.triggers ?? Triggers()
+            triggers.alarm = proposed.triggers?.alarm
+            result.triggers = triggers == Triggers() ? nil : triggers
+        }
+        return result
+    }
 }

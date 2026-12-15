@@ -219,7 +219,7 @@ dates and actual reminder times in the form, including early offsets.
 
 An event's schedule uses the Apple Calendar pattern, not the task Date/Time toggles: **Starts** and **Ends** rows each show a compact date pill, plus a time pill unless **All Day** is on; the All Day toggle drops the time component (`displayedComponents` `[.date]` vs `[.date, .hourAndMinute]`). Start and end are mandatory for events; shared defaults and loaded-data repair belong in `EventDefaults.normalize`.
 
-Event creation and editing both expose start and end. Inline document scheduling (`DocumentScheduleProperties`) and quick capture (`QuickCaptureEventScheduleRows`) use the same event defaults and range rules. Selecting Event always seeds a start and end; its scheduling controls do not use task-style Date/Time on-off switches.
+Creation and editing share `ItemScheduleFields` and `EventDateRows`. Selecting Event always seeds a start and end. All Day shows the last occupied date. The open page shows a tappable date range above the property buttons. An early alert gets its own line. A preset reminder in Quick Capture collapses into a tappable summary.
 
 ## Sections
 

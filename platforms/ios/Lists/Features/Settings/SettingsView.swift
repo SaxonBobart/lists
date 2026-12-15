@@ -196,6 +196,7 @@ struct SettingsView: View {
                 set: { newValue in
                     defaultReminderTime = newValue
                     ReminderPreferences.setDefaultTime(newValue, defaults: reminderDefaults)
+                    store.reminderPreferencesChanged()
                 }
             )
         )
@@ -300,7 +301,11 @@ struct SettingsView: View {
 
 
     private func refreshNotificationStatus() async {
+        let previous = notificationStatus
         notificationStatus = await notificationStatusProvider()
+        if notificationStatus != previous && notificationStatus != .denied && notificationStatus != .notDetermined {
+            store.reminderPreferencesChanged()
+        }
     }
 
 

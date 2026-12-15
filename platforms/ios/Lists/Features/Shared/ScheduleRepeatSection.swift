@@ -1,6 +1,7 @@
 import SwiftUI
 
-struct QuickCaptureRepeatAndEarlySection: View {
+struct ScheduleRepeatSection: View {
+    let idPrefix: String
     let repeatPresets: [RepeatPreset]
     @Binding var repeatPreset: RepeatPreset
     let repeatDisplay: String
@@ -27,6 +28,7 @@ struct QuickCaptureRepeatAndEarlySection: View {
                             Text(preset.displayName)
                         }
                     }
+                    .accessibilityIdentifier("\(idPrefix).repeat.\(preset.rawValue.lowercased())")
                 }
             } label: {
                 DetailFormPickerRowLabel(
@@ -36,7 +38,7 @@ struct QuickCaptureRepeatAndEarlySection: View {
                 )
             }
             .buttonStyle(.plain)
-            .accessibilityIdentifier("quickcapture.repeat")
+            .accessibilityIdentifier("\(idPrefix).repeat")
 
             if repeatPreset != .never {
                 Toggle(isOn: $endRepeatOn) {
@@ -47,20 +49,20 @@ struct QuickCaptureRepeatAndEarlySection: View {
                     )
                 }
                 .tint(.green)
-                .accessibilityIdentifier("quickcapture.repeat.end")
+                .accessibilityIdentifier("\(idPrefix).repeat.end")
 
                 if endRepeatOn {
                     DatePicker(
                         "",
                         selection: $endRepeatDate,
-                        in: Date()...,
+                        in: min(endRepeatDate, Date.now)...,
                         displayedComponents: .date
                     )
                     .datePickerStyle(.graphical)
                     .labelsHidden()
                     .tint(.blue)
                     .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 8, trailing: 16))
-                    .accessibilityIdentifier("quickcapture.repeat.end.date")
+                    .accessibilityIdentifier("\(idPrefix).repeat.end.date")
                 }
             }
 
@@ -77,6 +79,7 @@ struct QuickCaptureRepeatAndEarlySection: View {
                                 Text(preset.displayName)
                             }
                         }
+                        .accessibilityIdentifier("\(idPrefix).early.\(preset.rawValue.lowercased())")
                     }
                 } label: {
                     HStack {
@@ -93,7 +96,7 @@ struct QuickCaptureRepeatAndEarlySection: View {
                     }
                 }
                 .buttonStyle(.plain)
-                .accessibilityIdentifier("quickcapture.early.reminder")
+                .accessibilityIdentifier("\(idPrefix).early.reminder")
             }
         }
     }

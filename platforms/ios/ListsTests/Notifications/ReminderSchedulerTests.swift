@@ -292,6 +292,32 @@ struct ReminderSchedulerTests {
     }
 
 
+    @Test func anAllDayAlertUsesThePreferredWallTimeBeforeSubtractingItsOffset() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Australia/Sydney"))
+        let suite = "ReminderClock-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preference = try #require(calendar.date(from: .init(year: 2026, month: 3, day: 3, hour: 10, minute: 30)))
+        ReminderPreferences.setDefaultTime(preference, defaults: defaults, calendar: calendar)
+        let midnight = try #require(calendar.date(from: .init(year: 2026, month: 10, day: 4)))
+        let expected = try #require(calendar.date(from: .init(year: 2026, month: 10, day: 4, hour: 10, minute: 15)))
+        var event = Item(type: .event, title: "Show", listId: "inbox", due: midnight, dueAllDay: true,
+                         reminder: .init(enabled: true, early: .init(value: 15, unit: .minute)))
+        #expect(NotificationScheduler.effectiveFireDate(for: event, calendar: calendar, defaults: defaults) == expected)
+        event.dueAllDay = false
+        #expect(NotificationScheduler.effectiveFireDate(for: event, calendar: calendar, defaults: defaults)
+                == midnight.addingTimeInterval(-900))
+    }
+
+    @Test @MainActor func reminderDeliveryExplainsWhenAnAlertMayNotInterrupt() {
+        #expect(ReminderDeliveryNotice.message(for: .enabled) == nil)
+        #expect(ReminderDeliveryNotice.message(for: .quiet)?.contains("quietly") == true)
+        #expect(ReminderDeliveryNotice.message(for: .denied)?.contains("off") == true)
+        #expect(ReminderDeliveryNotice.message(for: .summarized)?.contains("delay") == true)
+        #expect(ReminderDeliveryNotice.message(for: .notDetermined)?.contains("Allow") == true)
+    }
+
     @Test func deliveryStatusDistinguishesPermissionFromAlertPresentation() {
         #expect(NotificationScheduler.deliveryStatus(
             authorizationStatus: .notDetermined,

@@ -1,77 +1,49 @@
 import SwiftUI
 
 struct EventDateRows: View {
-    @Binding var due: Date
-    @Binding var end: Date
-    @Binding var allDay: Bool
-    var completable: Binding<Bool>? = nil
-    var showsDividers: Bool = true
-    var idPrefix: String = "event"
+    let idPrefix: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var components: DatePickerComponents {
-        allDay ? [.date] : [.date, .hourAndMinute]
-    }
+    @Binding var due: Date
+    @Binding var endDate: Date
+    @Binding var allDay: Bool
 
     var body: some View {
-        Group {
-            HStack {
-                Text("Starts").foregroundStyle(.primary)
-                Spacer(minLength: 12)
-                DatePicker("", selection: startBinding, displayedComponents: components)
-                    .labelsHidden()
-                    .datePickerStyle(.compact)
-                    .tint(ListsTokens.accent)
-            }
-            .padding(.vertical, 4)
-            .accessibilityIdentifier("\(idPrefix).due")
-
-            if showsDividers { Divider() }
-
-            HStack {
-                Text("Ends").foregroundStyle(.primary)
-                Spacer(minLength: 12)
-                DatePicker("", selection: $end, in: due..., displayedComponents: components)
-                    .labelsHidden()
-                    .datePickerStyle(.compact)
-                    .tint(ListsTokens.accent)
-            }
-            .padding(.vertical, 4)
-            .accessibilityIdentifier("\(idPrefix).ends")
-
-            if showsDividers { Divider() }
-
-            if let completable {
-                Toggle(isOn: completable) {
-                    DetailFormRowLabel(title: "Completable", subtitle: nil, systemImage: "checkmark.circle")
-                }
-                .tint(.green)
-                .accessibilityIdentifier("\(idPrefix).completable")
-                if showsDividers { Divider() }
-            }
-
-            Toggle(isOn: $allDay) {
-                HStack(spacing: 12) {
-                    Image(systemName: "calendar")
-                        .imageScale(.small)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 24, alignment: .center)
-                    Text("All Day")
-                }
-            }
-            .tint(.green)
-            .padding(.vertical, 7)
-            .accessibilityIdentifier("\(idPrefix).allday")
+        DatePicker(
+            selection: $due,
+            displayedComponents: allDay ? [.date] : [.date, .hourAndMinute]
+        ) {
+            Text("Starts")
         }
+        .tint(ListsTokens.accent)
+        .accessibilityLabel("Starts")
+        .accessibilityIdentifier("\(idPrefix).due")
+
+        DatePicker(
+            selection: $endDate,
+            in: (allDay ? Calendar.current.startOfDay(for: due) : due.addingTimeInterval(60))...,
+            displayedComponents: allDay ? [.date] : [.date, .hourAndMinute]
+        ) {
+            Text("Ends")
+        }
+        .tint(ListsTokens.accent)
+        .accessibilityLabel("Ends")
+        .accessibilityIdentifier("\(idPrefix).ends")
+
+        Toggle(isOn: allDayBinding) {
+            DetailFormRowLabel(title: "All Day", subtitle: nil, systemImage: "calendar")
+        }
+        .tint(.green)
+        .accessibilityIdentifier("\(idPrefix).allday")
     }
 
-    /// Moving the start keeps the event's duration; the end shifts by the same
-    /// delta whether the host uses local state or a live-applying store binding.
-    private var startBinding: Binding<Date> {
+    private var allDayBinding: Binding<Bool> {
         Binding(
-            get: { due },
-            set: { newStart in
-                end = end.addingTimeInterval(newStart.timeIntervalSince(due))
-                due = newStart
+            get: { allDay },
+            set: { newValue in
+                withAnimation(reduceMotion ? nil : .smooth) {
+                    allDay = newValue
+                }
             }
         )
     }

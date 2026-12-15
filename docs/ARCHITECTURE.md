@@ -86,7 +86,10 @@ Standalone file previews belong to the containing list screen, independent of
 reused rows. Home uses native SwiftUI search and system dictation. A scoped
 navigation-item bridge keeps active search at the top by disabling toolbar
 integration, then restores the previous configuration when removed.
-Quick Capture uses the same item model with a testable `QuickCaptureDraft`.
+Quick Capture and existing-item Date & Time sheets share `ItemScheduleFields`
+and the schedule portion of `QuickCaptureDraft`. The sheet merges edits with
+the current item at confirmation. `ScheduleSummary` and the editor use
+`NotificationScheduler.effectiveFireDate` for the alert time.
 
 `CalendarPlannerView` is the shared calendar shell for user lists and applicable
 queries. `CalendarProjection` produces scoped entries and virtual occurrences;

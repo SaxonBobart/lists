@@ -294,4 +294,72 @@ struct QuickCaptureDraftTests {
         draft.moveStart(to: before, calendar: calendar)
         #expect(draft.makeItem().end == after)
     }
+
+    @Test func scheduleSheetOnlyMergesChangedFields() throws {
+        var source = Item(type: .task, title: "Before", listId: ItemList.inboxId,
+                          due: Date(timeIntervalSince1970: 1_800_000_000),
+                          recurrence: .init(rrule: "FREQ=WEEKLY;UNTIL=20280101",
+                                            excludedDates: ["2027-09-08T09:00:00.000Z"]))
+        source.triggers = Triggers(location: LocationTrigger(enabled: true, fire: .arrive))
+        let initial = QuickCaptureDraft.pasted(source)
+        #expect(initial.repeatPreset == .weekly)
+        #expect(initial.endRepeatOn)
+        #expect(initial.makeItem().recurrence == source.recurrence)
+        var edited = initial
+        edited.setAlarmEnabled(true)
+        var live = source
+        live.title = "Newer title"
+        live.body = "The note changed while the schedule sheet was open."
+        live.flagged = true
+        let withAlarm = try #require(edited.applyingSchedule(to: live, from: initial))
+        #expect(withAlarm.triggers?.alarm?.enabled == true)
+        #expect(withAlarm.triggers?.location == source.triggers?.location)
+        #expect(withAlarm.title == live.title && withAlarm.body == live.body && withAlarm.flagged)
+        #expect(withAlarm.recurrence == source.recurrence)
+        let saved = QuickCaptureDraft.pasted(withAlarm)
+        var silent = saved
+        silent.setDateEnabled(false)
+        let noDate = try #require(silent.applyingSchedule(to: withAlarm, from: saved))
+        #expect(noDate.due == nil && noDate.recurrence == nil && noDate.reminder == nil)
+        #expect(noDate.triggers == source.triggers)
+        live.type = .event
+        #expect(edited.applyingSchedule(to: live, from: initial) == nil)
+    }
+
+    @Test func choosingTheLastAllDayDateUsesAnExclusiveEndAndRestoresTheTimedRange() throws {
+        let cal = Calendar.current
+        let start = try #require(cal.date(from: .init(year: 2026, month: 10, day: 2, hour: 14)))
+        let end = start.addingTimeInterval(5400)
+        var draft = QuickCaptureDraft.newItem(type: .event, listID: "cars", section: nil,
+                                             schedule: .init(start: start, end: end, isAllDay: false))
+        draft.setEventAllDay(true)
+        #expect(draft.due == cal.startOfDay(for: start))
+        #expect(draft.endDate == cal.date(byAdding: .day, value: 1, to: draft.due))
+        draft.setEventAllDay(false)
+        #expect(draft.due == start)
+        #expect(draft.endDate == end)
+        draft.setEventAllDay(true)
+        let last = try #require(cal.date(byAdding: .day, value: 2, to: draft.due))
+        draft.setEventEnd(last)
+        #expect(EventDefaults.lastDay(start: draft.due, end: draft.endDate) == last)
+        #expect(draft.endDate == cal.date(byAdding: .day, value: 1, to: last))
+    }
+
+    @Test func compactScheduleSeparatesDueFromEarlyAlertAndNamesAllDaySpans() throws {
+        let cal = Calendar.current
+        let now = try #require(cal.date(from: .init(year: 2027, month: 1, day: 7, hour: 7)))
+        let start = now.addingTimeInterval(3600)
+        let task = Item(type: .task, title: "Call", listId: "inbox", due: start,
+                        reminder: .init(enabled: true, early: .init(value: 15, unit: .minute)))
+        let summary = try #require(ScheduleSummary(task, now: now))
+        #expect(summary.date.hasPrefix("Today"))
+        #expect(summary.reminder != nil && summary.reminder != summary.date)
+        #expect(summary.additionalReminder != nil)
+        #expect(!summary.isPastReminder)
+        #expect(ScheduleSummary(task, now: start)?.isPastReminder == true)
+        let day = cal.startOfDay(for: start)
+        let end = try #require(cal.date(byAdding: .day, value: 2, to: day))
+        let event = Item(type: .event, title: "Show", listId: "inbox", due: day, dueAllDay: true, end: end)
+        #expect(ScheduleSummary(event, now: now)?.date == "Today – Tomorrow · All day")
+    }
 }

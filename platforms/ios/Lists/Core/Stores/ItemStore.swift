@@ -1554,6 +1554,20 @@ public final class ItemStore {
         return updated
     }
 
+    @ObservationIgnored private var reminderPreferenceRefresh: Task<Void, Never>?
+
+    /// Preference changes affect already-scheduled reminders. Coalesce wheel
+    /// picker ticks and use the same partial-library safeguards as a reload.
+    func reminderPreferencesChanged() {
+        reminderPreferenceRefresh?.cancel()
+        guard items.contains(where: { $0.reminder?.enabled == true }) else { return }
+        reminderPreferenceRefresh = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            guard let self, !self.isBootstrapping, !self.isReloadingFromDisk else { return }
+            await self.reconcileNotificationsAfterLoad()
+        }
+    }
+
     /// A quarantined or incomplete recovery load is not authoritative about
     /// which item UUIDs still exist. Refresh reminders for every item we could
     /// decode, but do not let a partial snapshot delete notifications that may

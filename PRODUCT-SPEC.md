@@ -439,6 +439,10 @@ Behavior worth preserving:
   and item Type, with 44-point targets. Narrow layouts put Move/Type in More.
   Scheduling uses blue when configured, Flag orange when enabled, and priority
   yellow/orange/red for low/medium/high. Move uses the shared placement shelf.
+- A scheduled document shows a tappable value with the actual date or event
+  span. The same row identifies a reminder, shows a separate time for an
+  early alert, and names the repeat rule. The all-day end picker and summary
+  show the last included day. Storage keeps the exclusive end.
 - Tags edit beneath the title when requested. Saved tags display without an
   empty placeholder; ending an empty edit collapses the row.
 - Plus opens one compact property-creation sheet with name, type, options and
@@ -544,7 +548,12 @@ Non-alarm reminders use standard local notification scheduling.
 
 Alarm currently means an item has the alarm trigger enabled and appears in the Alarms smart list. Reminder delivery still uses normal local notification scheduling.
 
-Date-only reminders use the user's default reminder time.
+Date-only reminders use the user's default reminder time, followed by any
+early offset. Changing this preference refreshes scheduled notifications.
+Adding a date or time does not enable an alert. The shared editor preserves
+unrelated triggers and skipped occurrences on unrelated edits. When iOS
+permission is undecided, disabled, quiet or summarized, a reminder shows
+the delivery limitation. Only an explicit action can request permission.
 
 ## Recurrence
 

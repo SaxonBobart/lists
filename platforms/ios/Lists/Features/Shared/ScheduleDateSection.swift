@@ -1,6 +1,8 @@
 import SwiftUI
 
-struct QuickCaptureDateAndTimeSection: View {
+struct ScheduleDateSection: View {
+    let store: ItemStore
+    let idPrefix: String
     let selectedType: Item.ItemType
     @Binding var due: Date
     @Binding var endDate: Date
@@ -24,7 +26,8 @@ struct QuickCaptureDateAndTimeSection: View {
     var body: some View {
         Section {
             if selectedType == .event {
-                QuickCaptureEventScheduleRows(
+                EventDateRows(
+                    idPrefix: idPrefix,
                     due: $due,
                     endDate: $endDate,
                     allDay: $allDay
@@ -37,14 +40,14 @@ struct QuickCaptureDateAndTimeSection: View {
                 DetailFormRowLabel(title: "Reminder", subtitle: reminderSubtitle, systemImage: "bell")
             }
             .tint(.green)
-            .accessibilityIdentifier("quickcapture.reminder")
+            .accessibilityIdentifier("\(idPrefix).reminder")
 
             if expanded || hasAlarm {
                 Toggle(isOn: $hasAlarm) {
                     DetailFormRowLabel(title: "Alarm", systemImage: "alarm.waves.left.and.right")
                 }
                 .tint(.green)
-                .accessibilityIdentifier("quickcapture.alarm")
+                .accessibilityIdentifier("\(idPrefix).alarm")
             }
         } footer: {
             if hasAlarm {
@@ -52,8 +55,10 @@ struct QuickCaptureDateAndTimeSection: View {
             }
             if pastReminder {
                 Text("This reminder time has passed. Choose a later time to get a notification.")
-                    .foregroundStyle(ListsTokens.Semantic.warning)
-                    .accessibilityIdentifier("quickcapture.reminder.past")
+                    .foregroundStyle(.primary)
+                    .accessibilityIdentifier("\(idPrefix).reminder.past")
+            } else if hasReminder {
+                ReminderDeliveryNotice(store: store)
             }
         }
     }
@@ -65,9 +70,9 @@ struct QuickCaptureDateAndTimeSection: View {
             subtitle: hasDate ? dateSubtitle : nil,
             systemImage: "calendar",
             isOn: $hasDate,
-            tapTarget: hasDate ? onToggleDatePicker : nil
+            tapTarget: hasDate ? onToggleDatePicker : nil,
+            identifier: "\(idPrefix).due"
         )
-        .accessibilityIdentifier("quickcapture.due")
 
         if hasDate && datePickerExpanded {
             DatePicker(
@@ -76,7 +81,7 @@ struct QuickCaptureDateAndTimeSection: View {
                 displayedComponents: .date
             )
             .datePickerStyle(.graphical)
-            .accessibilityIdentifier("quickcapture.date.picker")
+            .accessibilityIdentifier("\(idPrefix).date.picker")
             .labelsHidden()
             .tint(.blue)
             .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 8, trailing: 16))
@@ -87,9 +92,9 @@ struct QuickCaptureDateAndTimeSection: View {
             subtitle: hasTime ? timeSubtitle : nil,
             systemImage: "clock",
             isOn: $hasTime,
-            tapTarget: hasTime ? onToggleTimePicker : nil
+            tapTarget: hasTime ? onToggleTimePicker : nil,
+            identifier: "\(idPrefix).time"
         )
-        .accessibilityIdentifier("quickcapture.time")
 
         if hasTime && timePickerExpanded {
             DatePicker(
@@ -98,7 +103,7 @@ struct QuickCaptureDateAndTimeSection: View {
                 displayedComponents: .hourAndMinute
             )
             .datePickerStyle(.wheel)
-            .accessibilityIdentifier("quickcapture.time.picker")
+            .accessibilityIdentifier("\(idPrefix).time.picker")
             .labelsHidden()
             .tint(.blue)
             .frame(maxWidth: .infinity, alignment: .center)
@@ -125,47 +130,7 @@ struct QuickCaptureDateAndTimeSection: View {
                 }
             }
             .buttonStyle(.plain)
-            .accessibilityIdentifier("quickcapture.timezone")
-        }
-    }
-}
-
-struct QuickCaptureReminderMenu: View {
-    let onRemind: (Date) -> Void
-    let onChooseDate: (Bool) -> Void
-
-    var body: some View {
-        Section {
-            Menu {
-                Button("In 15 Minutes", systemImage: "clock") {
-                    onRemind(Date.now.addingTimeInterval(15 * 60))
-                }
-                .accessibilityIdentifier("quickcapture.remind.quarter")
-                Button("In an Hour", systemImage: "clock") {
-                    onRemind(Date.now.addingTimeInterval(60 * 60))
-                }
-                .accessibilityIdentifier("quickcapture.remind.hour")
-                Button("Tomorrow at \(ScheduleFormatting.timeSubtitle(for: ReminderPreferences.defaultTime()))",
-                       systemImage: "sunrise") {
-                    if let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: .now) {
-                        onRemind(ReminderPreferences.defaultTime(on: tomorrow))
-                    }
-                }
-                .accessibilityIdentifier("quickcapture.remind.tomorrow")
-                Button("Choose Date and Time…", systemImage: "calendar.badge.clock") {
-                    onChooseDate(true)
-                }
-                .accessibilityIdentifier("quickcapture.remind.choose")
-                Divider()
-                Button("Due Date Without Reminder…", systemImage: "calendar") {
-                    onChooseDate(false)
-                }
-                .accessibilityIdentifier("quickcapture.date.only")
-            } label: {
-                DetailFormPickerRowLabel(title: "Remind Me", value: "", systemImage: "bell")
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("quickcapture.remind")
+            .accessibilityIdentifier("\(idPrefix).timezone")
         }
     }
 }

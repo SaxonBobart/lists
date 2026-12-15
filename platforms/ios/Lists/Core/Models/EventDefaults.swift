@@ -14,6 +14,19 @@ enum EventDefaults {
         return start.addingTimeInterval(3_600)
     }
 
+    /// All-day spans are half-open on disk. Both the compact value and the
+    /// date picker show the final occupied day, including on DST transitions.
+    static func lastDay(start: Date, end: Date, calendar: Calendar = .current) -> Date {
+        let day = calendar.startOfDay(for: start)
+        let exclusive = calendar.startOfDay(for: end)
+        guard exclusive > day else { return day }
+        return calendar.date(byAdding: .day, value: -1, to: exclusive) ?? day
+    }
+
+    static func exclusiveEnd(through day: Date, calendar: Calendar = .current) -> Date {
+        defaultEnd(for: calendar.startOfDay(for: day), allDay: true, calendar: calendar)
+    }
+
     static func normalize(_ item: inout Item, now: Date = .now, calendar: Calendar = .current) {
         guard item.type == .event else { return }
         if item.due == nil {

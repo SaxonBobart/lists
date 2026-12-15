@@ -162,6 +162,7 @@ struct DetailFormSplitToggleRow: View {
     @Binding var isOn: Bool
     let tapTarget: (() -> Void)?
     let verticalPadding: CGFloat
+    let identifier: String
 
     init(
         title: String,
@@ -169,7 +170,8 @@ struct DetailFormSplitToggleRow: View {
         systemImage: String,
         isOn: Binding<Bool>,
         tapTarget: (() -> Void)? = nil,
-        verticalPadding: CGFloat = 0
+        verticalPadding: CGFloat = 0,
+        identifier: String
     ) {
         self.title = title
         self.subtitle = subtitle
@@ -177,6 +179,7 @@ struct DetailFormSplitToggleRow: View {
         _isOn = isOn
         self.tapTarget = tapTarget
         self.verticalPadding = verticalPadding
+        self.identifier = identifier
     }
 
     var body: some View {
@@ -189,12 +192,15 @@ struct DetailFormSplitToggleRow: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Color.primary)
+                .accessibilityIdentifier(identifier + ".edit")
             } else {
                 DetailFormRowLabel(title: title, subtitle: subtitle, systemImage: systemImage)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Toggle("", isOn: $isOn)
+            Toggle(title, isOn: $isOn)
                 .labelsHidden()
+                .accessibilityLabel(title)
+                .accessibilityIdentifier(identifier)
                 .tint(.green)
         }
         .padding(.vertical, verticalPadding)

@@ -924,10 +924,14 @@ public actor NotificationScheduler {
 
     /// Computes the actual fire date taking `reminder.early` offset into
     /// account.
-    nonisolated static func effectiveFireDate(for item: Item) -> Date? {
-        guard let due = item.due else { return nil }
+    nonisolated static func effectiveFireDate(
+        for item: Item, calendar cal: Calendar = .current, defaults: UserDefaults = .standard
+    ) -> Date? {
+        guard let stored = item.due else { return nil }
+        let due = item.dueAllDay
+            ? ReminderPreferences.defaultTime(on: stored, defaults: defaults, calendar: cal)
+            : stored
         guard let early = item.reminder?.early else { return due }
-        let cal = Calendar.current
         let component: Calendar.Component
         switch early.unit {
         case .minute: component = .minute

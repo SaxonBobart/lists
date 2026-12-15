@@ -81,9 +81,6 @@ struct ItemDocumentView: View {
     @State private var needsRestoredKeyboardRefresh = false
 
     // Sub-sheet presentation
-    @State private var showRepeatCustom = false
-    @State private var showEarlyCustom = false
-    @State private var showTimeZonePicker = false
     @State private var showSectionPicker = false
     @State private var showingDeleteConfirm = false
     @State private var persistenceOperation: PersistenceOperation?
@@ -328,23 +325,6 @@ struct ItemDocumentView: View {
                 DispatchQueue.main.async { focusBridge.focusBody(range: range) }
             })
             }
-        }
-        .sheet(isPresented: $showRepeatCustom) {
-            CustomRepeatSheet(initialRRule: parsedRepeat.custom,
-                              startDate: draft.due ?? .now) { rrule in
-                setRecurrence(base: rrule, until: parsedRepeat.until)
-            }
-        }
-        .sheet(isPresented: $showEarlyCustom) {
-            EarlyReminderCustomSheet(
-                initialValue: draft.reminder?.early?.value ?? 5,
-                initialUnit: draft.reminder?.early?.unit ?? .minute
-            ) { value, unit in
-                setEarlyReminder(EarlyReminder(value: value, unit: unit))
-            }
-        }
-        .sheet(isPresented: $showTimeZonePicker) {
-            TimeZonePickerSheet(identifier: timeZoneBinding)
         }
         .sheet(isPresented: $showSectionPicker) {
             SectionPickerSheet(store: store, listId: draft.listId, section: sectionBinding)
@@ -680,11 +660,12 @@ struct ItemDocumentView: View {
         dismiss()
     }
 
-    /// Keyboard shortcuts open the same on-demand property picker.
     private func openDetails() {
         closeFormatPanel(refocusesBody: false)
         focusBridge.endEditing()
-        editingProperty = .date
+        editingProperty = nil
+        applyNow()
+        showingDateTimeEditor = true
     }
 
     /// The quick bar's tags button: reveal the tag field (if hidden) and focus
@@ -1131,11 +1112,11 @@ struct ItemDocumentView: View {
         case .priority: draft.priority != .none
         case .tags: !draft.tags.isEmpty
         case .date: draft.due != nil || draft.end != nil || draft.reminder?.enabled == true
-            || draft.triggers?.alarm?.enabled == true || parsedRepeat.preset != .never
+            || draft.triggers?.alarm?.enabled == true || draft.recurrence != nil
         case .time: hasTime
         case .reminder: draft.reminder?.enabled == true
         case .alarm: draft.triggers?.alarm?.enabled == true
-        case .repeatRule: parsedRepeat.preset != .never
+        case .repeatRule: draft.recurrence != nil
         case .earlyReminder: draft.reminder?.early != nil
         case .allDay: draft.dueAllDay
         case .completable: draft.completable
@@ -1157,6 +1138,12 @@ struct ItemDocumentView: View {
 
     private var inlineProperties: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if let schedule = ScheduleSummary(draft) {
+                ScheduleSummaryButton(summary: schedule, identifier: "document.schedule", onEdit: openDetails)
+                if schedule.reminder != nil && !schedule.isPastReminder {
+                    ReminderDeliveryNotice(store: store)
+                }
+            }
             DocumentPropertyToolbar {
                 ForEach(toolbarPropertyFields) { field in
                     propertyToolbarButton(field)
@@ -1290,8 +1277,7 @@ struct ItemDocumentView: View {
                     draft.flagged.toggle()
                     applyNow()
                 case .date:
-                    applyNow()
-                    showingDateTimeEditor = true
+                    openDetails()
                 case .list:
                     applyNow()
                     showingListPicker = true
@@ -1382,46 +1368,10 @@ struct ItemDocumentView: View {
         }
     }
 
-    private var eventDateEditor: some View {
-        VStack(spacing: 8) {
-            DocumentPropertyRow(title: "Starts", systemImage: "calendar") {
-                DatePicker("Starts", selection: Binding(get: { dueBinding.wrappedValue }, set: { value in
-                    let offset = value.timeIntervalSince(draft.due ?? value)
-                    draft.end = (draft.end ?? draft.due ?? value).addingTimeInterval(offset)
-                    draft.due = value
-                    applyNow()
-                }), displayedComponents: draft.dueAllDay ? [.date] : [.date, .hourAndMinute])
-                    .labelsHidden().datePickerStyle(.compact).accessibilityIdentifier("document.due")
-            }
-            DocumentPropertyRow(title: "Ends", systemImage: "calendar.badge.checkmark") {
-                DatePicker("Ends", selection: endBinding, in: dueBinding.wrappedValue...,
-                           displayedComponents: draft.dueAllDay ? [.date] : [.date, .hourAndMinute])
-                    .labelsHidden().datePickerStyle(.compact).accessibilityIdentifier("document.ends")
-            }
-        }
-    }
-
     @ViewBuilder
     private func propertyEditor(_ field: DocumentPropertyKind) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            if field == .date && draft.type == .event {
-                eventDateEditor
-            } else if field == .date {
-                propertyControl(.date)
-                if draft.due != nil { propertyControl(.time) }
-            } else {
-                propertyControl(field)
-            }
-            if field == .date && draft.due != nil {
-                DisclosureGroup("Scheduling") {
-                    propertyControl(.reminder)
-                    propertyControl(.alarm)
-                    propertyControl(.repeatRule)
-                    propertyControl(.earlyReminder)
-                    propertyControl(.timeZone)
-                    if draft.type == .event { propertyControl(.allDay); propertyControl(.completable) }
-                }.font(.subheadline).accessibilityIdentifier("document.schedule.disclosure")
-            }
+            propertyControl(field)
             if field == .tags {
                 DocumentTagsRow(tags: tagsBinding, focusToken: tagFocusToken,
                                 isVisible: true, alignsToLeadingControl: false)
@@ -1468,72 +1418,9 @@ struct ItemDocumentView: View {
                 Button(draft.tags.isEmpty ? "Add tags" : draft.tags.joined(separator: ", ")) { revealTagField() }
                     .accessibilityIdentifier("document.tags.edit")
             }
-        case .date:
-            DocumentPropertyRow(title: "Date", systemImage: field.icon) {
-                if draft.due != nil {
-                    DatePicker("Date", selection: dueBinding, displayedComponents: .date)
-                        .labelsHidden().datePickerStyle(.compact).accessibilityIdentifier("document.due")
-                } else {
-                    Button("Set date") { hasDateBinding.wrappedValue = true }.accessibilityIdentifier("document.due")
-                }
-            }
-        case .time:
-            DocumentPropertyRow(title: "Time", systemImage: field.icon) {
-                if hasTime {
-                    DatePicker("Time", selection: dueBinding, displayedComponents: .hourAndMinute)
-                        .labelsHidden().datePickerStyle(.compact).accessibilityIdentifier("document.time")
-                } else {
-                    Button("Set time") { hasTimeBinding.wrappedValue = true }.accessibilityIdentifier("document.time")
-                }
-            }
-        case .reminder:
-            DocumentPropertyToggle(title: "Reminder", systemImage: field.icon, isOn: reminderBinding, identifier: "document.reminder")
-        case .alarm:
-            DocumentPropertyToggle(title: "Alarm", systemImage: field.icon, isOn: alarmBinding, identifier: "document.alarm")
-        case .repeatRule:
-            DocumentPropertyRow(title: "Repeat", systemImage: field.icon) {
-                Menu {
-                    ForEach(RepeatPreset.taskOptions, id: \.self) { preset in
-                        Button(preset.displayName) { setRepeatPreset(preset) }
-                            .accessibilityIdentifier("document.repeat.\(preset.rawValue.lowercased())")
-                    }
-                } label: { Text(draft.due == nil ? "Add a date first" : parsedRepeat.preset == .never ? "Set repeat" : currentRepeatDisplay) }
-                .disabled(draft.due == nil)
-                .accessibilityIdentifier("document.repeat")
-            }
-            if parsedRepeat.preset != .never {
-                if parsedRepeat.until != nil {
-                    DocumentPropertyRow(title: "Until", systemImage: "calendar") {
-                        DatePicker("End repeat", selection: endRepeatDateBinding, in: Date()..., displayedComponents: .date)
-                            .labelsHidden().datePickerStyle(.compact).accessibilityIdentifier("document.repeat.enddate")
-                    }
-                }
-                Button(parsedRepeat.until == nil ? "Add end date" : "Remove end date") { endRepeatBinding.wrappedValue.toggle() }
-                    .font(.caption).frame(minHeight: 44).accessibilityIdentifier("document.repeat.end")
-            }
-        case .earlyReminder:
-            DocumentPropertyRow(title: "Early reminder", systemImage: field.icon) {
-                Menu {
-                    ForEach(EarlyReminderPreset.allCases, id: \.self) { preset in
-                        Button(preset.displayName) {
-                            if preset == .custom { showEarlyCustom = true } else { setEarlyReminder(preset.value) }
-                        }
-                        .accessibilityIdentifier("document.earlyreminder.\(preset.rawValue.lowercased())")
-                    }
-                } label: { Text(draft.reminder?.enabled == true ? currentEarlyDisplay : "Enable a reminder first") }
-                .disabled(draft.reminder?.enabled != true)
-                .accessibilityIdentifier("document.earlyreminder")
-            }
-        case .allDay:
-            DocumentPropertyToggle(title: "All day", systemImage: field.icon, isOn: allDayBinding, identifier: "document.allday")
-        case .completable:
-            DocumentPropertyToggle(title: "Completable", systemImage: field.icon, isOn: completableBinding, identifier: "document.completable")
-        case .timeZone:
-            DocumentPropertyRow(title: "Time zone", systemImage: field.icon) {
-                Button(hasTime ? TimeZoneLabel.display(for: draft.dueTimeZone) : "Set a time first") { showTimeZonePicker = true }
-                    .disabled(!hasTime)
-                    .accessibilityIdentifier("document.timezone")
-            }
+        case .date, .time, .reminder, .alarm, .repeatRule, .earlyReminder, .allDay, .completable, .timeZone:
+            Button("Edit Date & Time", systemImage: "calendar", action: openDetails)
+                .accessibilityIdentifier("document.schedule.edit")
         case .history:
             DocumentPropertyRow(title: "History", systemImage: field.icon) {
                 NavigationLink("Completion history") { RecurrenceHistoryView(itemId: draft.id, store: store) }
@@ -1865,13 +1752,6 @@ struct ItemDocumentView: View {
         )
     }
 
-    private var timeZoneBinding: Binding<String?> {
-        Binding(
-            get: { draft.dueTimeZone },
-            set: { draft.dueTimeZone = $0; applyNow() }
-        )
-    }
-
     private var flaggedBinding: Binding<Bool> {
         Binding(
             get: { draft.flagged },
@@ -1888,254 +1768,10 @@ struct ItemDocumentView: View {
 
     private var hasTime: Bool { draft.due != nil && !draft.dueAllDay }
 
-    /// Date on → seed a friendly due + auto-enable Reminder (mirrors the form
-    /// sheets' cascades). Date off → everything hanging off the date goes too.
-    private var hasDateBinding: Binding<Bool> {
-        Binding(
-            get: { draft.due != nil },
-            set: { newValue in
-                // An event must keep a start date — ignore turning Date off.
-                if !newValue && draft.type == .event { return }
-                withAnimation(.smooth) {
-                    if newValue {
-                        draft.due = draft.due ?? Self.defaultDue()
-                        draft.dueAllDay = true
-                        if draft.reminder?.enabled != true {
-                            draft.reminder = Reminder(enabled: true, early: nil)
-                        }
-                    } else {
-                        draft.due = nil
-                        draft.dueAllDay = false
-                        draft.end = nil
-                        draft.reminder = nil
-                        draft.triggers = nil
-                        draft.recurrence = nil
-                    }
-                }
-                applyNow()
-            }
-        )
-    }
-
-    private var hasTimeBinding: Binding<Bool> {
-        Binding(
-            get: { hasTime },
-            set: { newValue in
-                withAnimation(.smooth) {
-                    if newValue {
-                        draft.due = draft.due ?? Self.defaultDue()
-                        draft.dueAllDay = false
-                        if draft.reminder?.enabled != true {
-                            draft.reminder = Reminder(enabled: true, early: nil)
-                        }
-                    } else {
-                        draft.dueAllDay = draft.due != nil
-                        draft.triggers = nil
-                    }
-                }
-                applyNow()
-            }
-        )
-    }
-
-    private var dueBinding: Binding<Date> {
-        Binding(
-            get: { draft.due ?? Self.defaultDue() },
-            set: { newValue in
-                // Events keep their span via `EventDateRows`; tasks have no end.
-                draft.due = newValue
-                applyNow()
-            }
-        )
-    }
-
-    private var endBinding: Binding<Date> {
-        Binding(
-            get: { draft.end ?? draft.due ?? .now },
-            set: { draft.end = $0; applyNow() }
-        )
-    }
-
-    /// All-day toggle for events: flips `dueAllDay`, which drops the time pills
-    /// from the Starts/Ends pickers. Start + end stay set either way.
-    private var allDayBinding: Binding<Bool> {
-        Binding(
-            get: { draft.dueAllDay },
-            set: { newValue in
-                withAnimation(.smooth) { draft.dueAllDay = newValue }
-                applyNow()
-            }
-        )
-    }
-
-    private var reminderBinding: Binding<Bool> {
-        Binding(
-            get: { draft.reminder?.enabled ?? false },
-            set: { newValue in
-                withAnimation(.smooth) {
-                    if newValue {
-                        if draft.due == nil {
-                            draft.due = Self.defaultDue()
-                            draft.dueAllDay = true
-                        }
-                        draft.reminder = Reminder(enabled: true, early: draft.reminder?.early)
-                    } else {
-                        draft.reminder = nil
-                        draft.triggers = nil
-                    }
-                }
-                applyNow()
-            }
-        )
-    }
-
-    private var alarmBinding: Binding<Bool> {
-        Binding(
-            get: { draft.triggers?.alarm?.enabled ?? false },
-            set: { newValue in
-                withAnimation(.smooth) {
-                    if newValue {
-                        if draft.due == nil {
-                            draft.due = Self.defaultDue()
-                        }
-                        draft.dueAllDay = false
-                        if draft.reminder?.enabled != true {
-                            draft.reminder = Reminder(enabled: true, early: draft.reminder?.early)
-                        }
-                        draft.triggers = Triggers(alarm: TriggerToggle(enabled: true))
-                    } else {
-                        draft.triggers = nil
-                    }
-                }
-                applyNow()
-            }
-        )
-    }
-
-    private var completableBinding: Binding<Bool> {
-        Binding(
-            get: { draft.completable },
-            set: { newValue in
-                draft.completable = newValue
-                if !newValue {
-                    draft.done = false
-                    draft.completedAt = nil
-                }
-                applyNow()
-            }
-        )
-    }
-
-    // MARK: - Recurrence plumbing
-
     private var showsRecurrenceHistory: Bool {
         guard draft.recurrence != nil, draft.due != nil else { return false }
         return draft.type == .task || (draft.type == .event && draft.completable)
     }
-
-    /// Current recurrence decomposed into preset + custom base + UNTIL date,
-    /// re-derived from the draft on every read so the controls and the model
-    /// can't drift apart.
-    private var parsedRepeat: (preset: RepeatPreset, custom: String?, until: Date?) {
-        guard let rrule = draft.recurrence?.rrule, !rrule.isEmpty else { return (.never, nil, nil) }
-        let parts = RRuleParts.splitUntil(from: rrule)
-        let base = parts.base
-        let until = parts.until.flatMap { ScheduleFormatting.parseUntil($0) }
-        for preset in RepeatPreset.taskOptions where preset != .custom && preset != .never {
-            if preset.rrule == base {
-                return (preset, nil, until)
-            }
-        }
-        return (.custom, base, until)
-    }
-
-    private func setRepeatPreset(_ preset: RepeatPreset) {
-        switch preset {
-        case .never:
-            draft.recurrence = nil
-            applyNow()
-        case .custom:
-            showRepeatCustom = true
-        default:
-            setRecurrence(base: preset.rrule, until: parsedRepeat.until)
-        }
-    }
-
-    private func setRecurrence(base: String?, until: Date?) {
-        guard let base, !base.isEmpty else {
-            draft.recurrence = nil
-            applyNow()
-            return
-        }
-        if let until {
-            draft.recurrence = Recurrence(rrule: "\(base);UNTIL=\(ScheduleFormatting.formatUntil(until))")
-        } else {
-            draft.recurrence = Recurrence(rrule: base)
-        }
-        applyNow()
-    }
-
-    private var endRepeatBinding: Binding<Bool> {
-        Binding(
-            get: { parsedRepeat.until != nil },
-            set: { newValue in
-                let current = parsedRepeat
-                withAnimation(.smooth) {
-                    setRecurrence(
-                        base: current.preset == .custom ? current.custom : current.preset.rrule,
-                        until: newValue ? Self.defaultEndRepeat() : nil
-                    )
-                }
-            }
-        )
-    }
-
-    private var endRepeatDateBinding: Binding<Date> {
-        Binding(
-            get: { parsedRepeat.until ?? Self.defaultEndRepeat() },
-            set: { newValue in
-                let current = parsedRepeat
-                setRecurrence(
-                    base: current.preset == .custom ? current.custom : current.preset.rrule,
-                    until: newValue
-                )
-            }
-        )
-    }
-
-    private var currentRepeatDisplay: String {
-        let current = parsedRepeat
-        if current.preset == .custom {
-            return current.custom.flatMap { RecurrenceRule.parse($0)?.shortLabel } ?? "Custom"
-        }
-        return current.preset.displayName
-    }
-
-    // MARK: - Early reminder plumbing
-
-    private func setEarlyReminder(_ early: EarlyReminder?) {
-        draft.reminder = Reminder(enabled: true, early: early)
-        applyNow()
-    }
-
-    private var currentEarlyPreset: EarlyReminderPreset {
-        guard let early = draft.reminder?.early else { return .none }
-        for preset in EarlyReminderPreset.allCases where preset != .none && preset != .custom {
-            if let v = preset.value, v.value == early.value && v.unit == early.unit {
-                return preset
-            }
-        }
-        return .custom
-    }
-
-    private var currentEarlyDisplay: String {
-        if currentEarlyPreset == .custom {
-            return CustomEarlyReminder.displayName(for: draft.reminder?.early)
-        }
-        return currentEarlyPreset.displayName
-    }
-
-    // MARK: - Type switching
 
     /// Type-flip rule: an event is a calendar block — switching to Event makes
     /// it a plain (non-completable) event so its glyph becomes the calendar, and
@@ -2192,13 +1828,6 @@ struct ItemDocumentView: View {
         }
     }
 
-    private static func defaultDue() -> Date {
-        ReminderPreferences.defaultTime()
-    }
-
-    private static func defaultEndRepeat() -> Date {
-        ScheduleFormatting.defaultEndRepeat()
-    }
 
 }
 

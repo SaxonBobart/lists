@@ -20,11 +20,8 @@ struct QuickCaptureSheet: View {
     @State private var initialDraft: QuickCaptureDraft
     @State private var showsDetails = false
 
-    private enum ExpandedPicker { case none, date, time }
-    @State private var expandedPicker: ExpandedPicker = .none
-    @State private var showRepeatCustom = false
-    @State private var showEarlyCustom = false
-    @State private var showTimeZonePicker = false
+    @State private var expandedPicker: SchedulePicker = .none
+    @State private var showsSchedule = false
     @State private var showSectionPicker = false
     @State private var showDiscardConfirm = false
     @State private var isSaving = false
@@ -70,6 +67,7 @@ struct QuickCaptureSheet: View {
                         get: { draft.selectedType },
                         set: { type in
                             expandedPicker = .none
+                            showsSchedule = false
                             draft.selectType(type)
                         }
                     ))
@@ -105,24 +103,6 @@ struct QuickCaptureSheet: View {
                         }
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
-                }
-                .sheet(isPresented: $showRepeatCustom) {
-                    CustomRepeatSheet(initialRRule: draft.customRRule, startDate: draft.due) { rule in
-                        draft.customRRule = rule
-                        draft.repeatPreset = .custom
-                    }
-                }
-                .sheet(isPresented: $showEarlyCustom) {
-                    EarlyReminderCustomSheet(
-                        initialValue: draft.customEarly?.value ?? 5,
-                        initialUnit: draft.customEarly?.unit ?? .minute
-                    ) { value, unit in
-                        draft.customEarly = EarlyReminder(value: value, unit: unit)
-                        draft.earlyPreset = .custom
-                    }
-                }
-                .sheet(isPresented: $showTimeZonePicker) {
-                    TimeZonePickerSheet(identifier: $draft.dueTimeZone)
                 }
                 .sheet(isPresented: $showSectionPicker) {
                     SectionPickerSheet(store: store, listId: draft.listId, section: $draft.section)
@@ -215,8 +195,18 @@ struct QuickCaptureSheet: View {
                 onFormat: { session in withFormAnimation { formatSession = session } }
             )
 
-            if draft.selectedType == .event || draft.hasDate || showsDetails {
-                schedule
+            if draft.selectedType == .event || showsDetails || showsSchedule {
+                ItemScheduleFields(store: store, draft: $draft, expandedPicker: $expandedPicker,
+                                   showsDetails: showsDetails, idPrefix: "quickcapture", endEditing: endEditing)
+            } else if draft.hasDate, let schedule = ScheduleSummary(draft.makeItem()) {
+                Section {
+                    ScheduleSummaryButton(summary: schedule, identifier: "quickcapture.schedule") {
+                        endEditing()
+                        withFormAnimation { showsSchedule = true }
+                    }
+                } footer: {
+                    if draft.hasReminder && !schedule.isPastReminder { ReminderDeliveryNotice(store: store) }
+                }
             } else if draft.selectedType == .task {
                 QuickCaptureReminderMenu { date in
                     withFormAnimation {
@@ -226,14 +216,12 @@ struct QuickCaptureSheet: View {
                 } onChooseDate: { withReminder in
                     endEditing()
                     withFormAnimation {
+                        showsSchedule = true
                         if withReminder { draft.setReminderEnabled(true) }
                         else { draft.setDateEnabled(true) }
                         expandedPicker = .date
                     }
                 }
-            }
-            if draft.hasScheduledDate && (showsDetails || draft.repeatPreset != .never || draft.earlyPreset != .none) {
-                repeats
             }
 
             Section {
@@ -252,6 +240,7 @@ struct QuickCaptureSheet: View {
                     endEditing()
                     withFormAnimation {
                         expandedPicker = .none
+                        showsSchedule = false
                         showsDetails.toggle()
                     }
                 } label: {
@@ -293,64 +282,6 @@ struct QuickCaptureSheet: View {
         .background(Color(.systemGroupedBackground))
     }
 
-    private var schedule: some View {
-        QuickCaptureDateAndTimeSection(
-            selectedType: draft.selectedType,
-            due: Binding(get: { draft.due }, set: { draft.moveStart(to: $0) }),
-            endDate: Binding(get: { draft.endDate }, set: { end in
-                draft.endDate = max(end, draft.due.addingTimeInterval(60))
-                draft.keepEventSchedule()
-            }),
-            allDay: Binding(get: { draft.allDay }, set: { draft.setEventAllDay($0) }),
-            expanded: showsDetails,
-            reminderSubtitle: draft.reminderSubtitle,
-            pastReminder: draft.hasReminder && NotificationScheduler.singleReminderFireDate(for: draft.makeItem()) == nil,
-            hasDate: Binding(get: { draft.hasDate }, set: { enabled in
-                changePicker(enabled ? .date : .none) { draft.setDateEnabled(enabled) }
-            }),
-            hasTime: Binding(get: { draft.hasTime }, set: { enabled in
-                changePicker(enabled ? .time : .none) { draft.setTimeEnabled(enabled) }
-            }),
-            hasReminder: Binding(get: { draft.hasReminder }, set: { enabled in
-                let pickTime = enabled && !draft.hasScheduledDate
-                changePicker(pickTime ? .time : .none) { draft.setReminderEnabled(enabled) }
-            }),
-            hasAlarm: Binding(get: { draft.hasAlarm }, set: { enabled in
-                changePicker(enabled && draft.selectedType != .event ? .time : .none) {
-                    draft.setAlarmEnabled(enabled)
-                }
-            }),
-            datePickerExpanded: expandedPicker == .date,
-            timePickerExpanded: expandedPicker == .time,
-            dateSubtitle: ScheduleFormatting.relativeDateSubtitle(for: draft.due),
-            timeSubtitle: ScheduleFormatting.timeSubtitle(for: draft.due),
-            timeZoneLabel: TimeZoneLabel.display(for: draft.dueTimeZone),
-            onToggleDatePicker: { changePicker(expandedPicker == .date ? .none : .date) {} },
-            onToggleTimePicker: { changePicker(expandedPicker == .time ? .none : .time) {} },
-            onShowTimeZonePicker: { showTimeZonePicker = true }
-        )
-    }
-
-    private var repeats: some View {
-        QuickCaptureRepeatAndEarlySection(
-            repeatPresets: RepeatPreset.taskOptions,
-            repeatPreset: $draft.repeatPreset,
-            repeatDisplay: currentRepeatDisplay,
-            endRepeatOn: $draft.endRepeatOn,
-            endRepeatDate: $draft.endRepeatDate,
-            endRepeatSubtitle: ScheduleFormatting.longDate(draft.endRepeatDate),
-            hasReminder: draft.hasReminder,
-            earlyPreset: $draft.earlyPreset,
-            earlyDisplay: currentEarlyDisplay,
-            onShowRepeatCustom: { showRepeatCustom = true },
-            onShowEarlyCustom: { showEarlyCustom = true }
-        )
-        .onChange(of: draft.repeatPreset) { _, preset in
-            if preset == .never { draft.endRepeatOn = false }
-            else if draft.selectedType == .event { draft.keepEventSchedule() }
-        }
-    }
-
     private var activeLists: [ItemList] {
         store.lists.filter { $0.deletedAt == nil }.sorted { $0.position < $1.position }
     }
@@ -374,28 +305,6 @@ struct QuickCaptureSheet: View {
         if draft.completable && draft.selectedType == .event { fields.append("Completable") }
         fields += draft.tags.map { "#" + $0 }
         return fields.isEmpty ? nil : fields.joined(separator: " · ")
-    }
-
-    private var currentRepeatDisplay: String {
-        if draft.repeatPreset == .custom {
-            return draft.customRRule.flatMap { RecurrenceRule.parse($0)?.shortLabel } ?? "Custom"
-        }
-        return draft.repeatPreset.displayName
-    }
-
-    private var currentEarlyDisplay: String {
-        if draft.earlyPreset == .custom {
-            return CustomEarlyReminder.displayName(for: draft.customEarly)
-        }
-        return draft.earlyPreset.displayName
-    }
-
-    private func changePicker(_ picker: ExpandedPicker, update: () -> Void) {
-        if picker != .none { endEditing() }
-        withFormAnimation {
-            update()
-            expandedPicker = picker
-        }
     }
 
     private func dismissFormatPanel() {
@@ -429,6 +338,7 @@ struct QuickCaptureSheet: View {
             guard let item = copies.first else { return }
             clipboardPayload = payload
             draft = .pasted(item)
+            showsSchedule = false
             expandedPicker = .none
         } catch {
             saveErrorMessage = error.localizedDescription
