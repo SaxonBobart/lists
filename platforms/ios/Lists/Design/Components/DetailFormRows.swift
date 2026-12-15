@@ -151,7 +151,7 @@ struct DetailFormListMenuRow: View {
             }
         }
         .buttonStyle(.plain)
-        .tint(.primary)
+        .tint(ListsTokens.neutralControlTint)
     }
 }
 

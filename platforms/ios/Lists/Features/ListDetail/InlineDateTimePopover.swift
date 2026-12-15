@@ -51,13 +51,15 @@ struct InlineDateTimePopover: View {
             .listSectionSpacing(.compact)
             .scrollContentBackground(.hidden)
             .background(Color(.systemGroupedBackground))
+            #if !os(visionOS)
             .scrollEdgeEffectStyle(.soft, for: .top)
+            #endif
             .navigationTitle("Date & Time")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
-                        .tint(.primary)
+                        .tint(ListsTokens.neutralControlTint)
                         .accessibilityIdentifier("inline.datetime.cancel")
                 }
                 ToolbarItem(placement: .topBarTrailing) {

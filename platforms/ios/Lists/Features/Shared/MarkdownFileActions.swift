@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 struct MarkdownExportDocument: FileDocument {
     static var contentType: UTType {
-        if #available(iOS 27.0, *) { return .markdown }
+        if #available(iOS 27.0, visionOS 27.0, *) { return .markdown }
         return UTType(MarkdownCopyPayload.markdownTypeIdentifier) ?? .plainText
     }
 
@@ -51,7 +51,7 @@ struct MarkdownFileExporter: ViewModifier {
                 document = nil
             }
             .itemMutationErrorAlert($error, title: "Couldn’t Export Markdown")
-            .overlay { if preparing { ProgressView("Preparing File…").padding().glassEffect(in: .rect(cornerRadius: 20)) } }
+            .overlay { if preparing { ProgressView("Preparing File…").padding().floatingSurface(in: .rect(cornerRadius: 20)) } }
     }
 
     private func prepare(_ format: PortableMarkdown.Format) {
@@ -93,7 +93,7 @@ struct MarkdownFileImporter: ViewModifier {
                 MarkdownImportReview(request: request, store: store) { id in imported = id }
             }
             .disabled(reading)
-            .overlay { if reading { ProgressView("Reading Markdown…").padding().glassEffect(in: .rect(cornerRadius: 20)) } }
+            .overlay { if reading { ProgressView("Reading Markdown…").padding().floatingSurface(in: .rect(cornerRadius: 20)) } }
             .itemMutationErrorAlert($error, title: "Couldn’t Read Markdown")
     }
 

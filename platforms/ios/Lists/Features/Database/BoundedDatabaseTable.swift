@@ -110,7 +110,9 @@ struct BoundedDatabaseTable<Header: View, RowContent: View>: UIViewControllerRep
         collection.bounces = false
         collection.alwaysBounceHorizontal = false
         collection.alwaysBounceVertical = false
+        #if !os(visionOS)
         collection.keyboardDismissMode = .interactive
+        #endif
         collection.contentInsetAdjustmentBehavior = .never
         collection.accessibilityIdentifier = "database.table.scroll"
         focus.collection = collection

@@ -9,8 +9,14 @@ The Mac destination uses Mac Catalyst with the Mac interface idiom.
 App and widget each have a sandbox. Only the app requests user-selected
 file access and capabilities for optional imports and recording. The
 same product identifiers use separate containers on separate devices.
-The shared logic and hosted editor tests run on Mac. The iOS pixel
+The shared logic and hosted editor tests build for Mac and visionOS. The iOS pixel
 references and their SnapshotTesting dependency are scoped to iOS.
+
+The app, widget and test host have native visionOS destinations with
+device family 7. `ListsEditingTextView` hands its bar to UIKit on iOS and
+Mac. On visionOS, `SpatialEditingTools` observes focus within one document,
+including table cells, and presents that bar in a bottom ornament.
+An inline row keeps its own controls beside the edit.
 
 ## Runtime and storage
 
@@ -43,7 +49,7 @@ only the remaining delay. A copy never inherits it. The isolated DEBUG
 `--reminder-sample-data` library has a snoozed task for UI checks.
 `ContentView` hosts loading/recovery state and the shared `CalendarPreferences`;
 `SidebarView` owns navigation, search and the persistent `ItemMoveSession`.
-The phone uses a navigation stack. On iPad and Mac, `SidebarSelection` resolves an
+The phone uses a navigation stack. On iPad, Mac and visionOS, `SidebarSelection` resolves an
 identity against live lists and pins inside one adaptive split view. The
 document's own stack handles linked pages and temporary saved views. The
 optional Contents inspector shares its navigator with the phone sheet.

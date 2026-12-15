@@ -68,8 +68,12 @@ struct TodayView: View {
                 .bottomControlPlacement()
             }
         }
+        #if os(visionOS)
+        .navigationTitle("Today · \(date.formatted(.dateTime.weekday(.wide).day().month(.wide)))")
+        #else
         .navigationTitle("Today")
         .navigationSubtitle(Text(date.formatted(.dateTime.weekday(.wide).day().month(.wide))))
+        #endif
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             date = .now
         }

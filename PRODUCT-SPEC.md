@@ -15,7 +15,7 @@ This is the single behavior standard for the app. iOS is the source of truth for
 - Lists may have sections.
 - Items may have one parent item for sub-item hierarchy workflows.
 - Lists may nest under other lists (Apple Notes-style hybrid): any list can hold items and child lists.
-- Home stays the starting point on iPhone. On iPad and Mac the same list tree and
+- Home stays the starting point on iPhone. On iPad, Mac and Apple Vision Pro the same list tree and
   pinned destinations can stay beside the selected list. The detail starts
   with the default capture list. Renaming or moving the list keeps it selected.
   A narrow window collapses the sidebar into the navigation stack. Quick Add
@@ -24,6 +24,9 @@ This is the single behavior standard for the app. iOS is the source of truth for
   Calendar button opens the global Scheduled calendar directly. The button
   works even if Scheduled is hidden. It leaves the saved List or Calendar
   choice alone unless the person changes View As.
+- On Apple Vision Pro the window opens with space for the sidebar and the
+  selected list. Formatting follows the focused body or table cell in a
+  window ornament. Inline editing keeps item controls next to the row.
 - Each Mac has its own local library. Opening a managed file uses the
   system Quick Look panel, with Share available for unsupported formats.
   A new installation has no access to a library on another device.
@@ -502,7 +505,8 @@ or move to finish. A link can open a blank draft and cannot save it.
 
 The small widget shows the current month and opens Calendar. When the
 background is removed or the text needs more space, the date takes priority.
-The medium widget adds Today and blank task, note and event drafts. Lock
+The medium widget adds Today and blank task, note and event drafts. At a
+distance, the visionOS widget simplifies to the date. Lock
 Screen date widgets open Today. The three iOS Control Center actions each open a
 blank draft after authentication. Settings → Siri & Widgets leads to the
 app's Shortcuts page. Shared displays never receive names, counts or notes.
@@ -632,7 +636,7 @@ Behavior worth preserving:
   jumping to a heading places the caret at the end of its first line.
   Following another document and going Back restores the previous reading
   position or editing selection. Code samples do not create backlinks.
-  On a wide iPad, Contents can stay open beside the document as you write.
+  On a wide iPad, Mac or Apple Vision Pro window, Contents can stay open beside the document as you write.
   Heading changes update the outline after a short pause. Folds follow
   heading anchors through edits. Option-Command-O toggles Contents.
   Compact windows use the same sheet as iPhone. Find shows each match in

@@ -1426,7 +1426,7 @@ private struct MarkdownTableFieldPayload {
     let address: MarkdownTableCellAddress
 }
 
-private final class MarkdownTableCellTextView: UITextView {
+private final class MarkdownTableCellTextView: ListsEditingTextView {
     var tablePayload: MarkdownTableFieldPayload?
     weak var tableController: MarkdownTableOverlayController?
     var isSynchronizingSource = false
@@ -1862,7 +1862,7 @@ final class MarkdownTableOverlayController: NSObject,
               let payload = field.tablePayload else { return }
         field.markdownStorage.cursorRange = field.selectedRange
         updateMeasurement(for: field)
-        (field.inputAccessoryView as? MarkdownReminderToolbar)?
+        (field.editingBar as? MarkdownReminderToolbar)?
             .setEditingTableCell(true)
         tableViews.values.forEach { $0.deactivateTableSelection() }
         tableViews.values
@@ -1885,7 +1885,7 @@ final class MarkdownTableOverlayController: NSObject,
             liveCellMeasurements[payload.table.fullRange.location]?[payload.address] = nil
             self.textView?.invalidateIntrinsicContentSize()
         }
-        (field.inputAccessoryView as? MarkdownReminderToolbar)?
+        (field.editingBar as? MarkdownReminderToolbar)?
             .setEditingTableCell(false)
         coordinator?.tableCellFormattingDidChange()
         coordinator?.copySelectionDidChange()
@@ -2902,7 +2902,7 @@ private final class MarkdownTableOverlayView: UIView,
         field.textContainer.lineFragmentPadding = 0
         field.showsVerticalScrollIndicator = false
         field.showsHorizontalScrollIndicator = false
-        field.inputAccessoryView = textView.inputAccessoryView
+        field.editingBar = textView.editingBar
         field.delegate = target
         field.tableController = target
         insertSubview(field, belowSubview: rowGutter)

@@ -100,7 +100,7 @@ struct SectionPickerSheet: View {
                         Image(systemName: "xmark")
                             .accessibilityLabel("Cancel")
                     }
-                    .tint(.primary)
+                    .tint(ListsTokens.neutralControlTint)
                     .disabled(isCreatingSection)
                     .accessibilityIdentifier("section.cancel")
                 }

@@ -83,7 +83,7 @@ struct QuickCaptureSheet: View {
                             draft.selectType(type)
                         }
                     ))
-                    .glassEffect()
+                    .floatingSurface(in: Capsule())
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
                     .disabled(isBusy)
@@ -94,6 +94,9 @@ struct QuickCaptureSheet: View {
                         onAttempt: { if !isBusy { showDiscardConfirm = true } }
                     )
                 }
+                #if os(visionOS)
+                .modifier(SpatialEditingTools(bridge: bridge, showingFormat: formatSession != nil))
+                #endif
                 .navigationTitle("New Item")
                 .navigationBarTitleDisplayMode(.inline)
                 #if targetEnvironment(macCatalyst)
@@ -134,7 +137,7 @@ struct QuickCaptureSheet: View {
                 }
                 .sheet(isPresented: $showSectionPicker) {
                     SectionPickerSheet(store: store, listId: draft.listId, section: $draft.section)
-                        .tint(.primary)
+                        .tint(ListsTokens.neutralControlTint)
                 }
         }
         .modifier(CaptureEditingTools(draft: $draft, session: editingSession, bridge: bridge, store: store))
@@ -219,7 +222,7 @@ struct QuickCaptureSheet: View {
             Button(action: requestClose) {
                 Image(systemName: "xmark").accessibilityLabel("Cancel")
             }
-            .tint(.primary)
+            .tint(ListsTokens.neutralControlTint)
             .disabled(isBusy)
             .accessibilityIdentifier("quickcapture.cancel")
             .popover(isPresented: $showDiscardConfirm) {
@@ -248,7 +251,9 @@ struct QuickCaptureSheet: View {
             .disabled(draft.saveTitle.isEmpty || isBusy)
             .accessibilityIdentifier("quickcapture.save.and.open.notes")
         }
+        #if !os(visionOS)
         ToolbarSpacer(.fixed, placement: .topBarTrailing)
+        #endif
         ToolbarItem(placement: .topBarTrailing) {
             Button {
                 add(openCreatedItem: false)
@@ -345,7 +350,9 @@ struct QuickCaptureSheet: View {
             }
         }
         .listSectionSpacing(.compact)
+        #if !os(visionOS)
         .scrollDismissesKeyboard(.interactively)
+        #endif
         .scrollContentBackground(.hidden)
         .background(Color(.systemGroupedBackground))
     }

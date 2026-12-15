@@ -600,7 +600,9 @@ private struct SearchStripFixture: View {
             }
             let item = try #require(navigationControllers(host).first?.topViewController?.navigationItem)
             #expect(item.preferredSearchBarPlacement == .stacked)
+            #if !os(visionOS)
             #expect(!item.searchBarPlacementAllowsToolbarIntegration)
+            #endif
             let frame = field.convert(field.bounds, to: window)
             #expect(frame.minY >= 0)
             #expect(frame.maxY < window.bounds.height / 3, "Focused search stays at the top, matching the supplied reference")

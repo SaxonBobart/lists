@@ -38,7 +38,9 @@ struct DocumentPreviewPicker: View {
                     if showLists { listChoices } else { itemChoices }
                 }
             }
+            #if !os(visionOS)
             .scrollDismissesKeyboard(.immediately)
+            #endif
         }
     }
 
@@ -179,7 +181,7 @@ struct LinkedCompletionNotice: View {
         }
         .font(.subheadline)
         .padding(.leading, 16).padding(.trailing, 4).padding(.vertical, 3)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24))
+        .floatingSurface(in: RoundedRectangle(cornerRadius: 24))
         .padding(.horizontal).padding(.bottom, 4)
         .task(id: change.id) {
             guard !voiceOver else { return }

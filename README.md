@@ -2,8 +2,8 @@
 
 Lists keeps tasks, notes and events as local Markdown documents with YAML
 frontmatter. Write a note, give it a deadline or turn it into an event.
-The text, links and attachments stay with it. Lists runs on iPhone, iPad
-and Mac. It is unpublished and still in development. No account or Lists
+The text, links and attachments stay with it. The project builds for iPhone,
+iPad, Mac and Apple Vision Pro. It is unpublished and still in development. No account or Lists
 cloud service is required. A dated
 [Home reference](design/screens/home-2026-10-27.jpg) uses an isolated sample library.
 
@@ -37,8 +37,10 @@ cloud service is required. A dated
 - Quick Capture, in-place edits, multi-select, move, copy/cut/paste and
   Recently Deleted work on the same library. Search supports system
   dictation where available.
-- iPad and Mac have a sidebar, document inspector and hardware keyboard
-  shortcuts. Mac uses Mac Catalyst with the Mac interface idiom.
+- iPad, Mac and Apple Vision Pro can keep the list tree beside your work.
+  On wide screens, Contents can stay beside the text as you write.
+  Mac uses Mac Catalyst with the Mac interface idiom. The native visionOS
+  app presents formatting tools in a window ornament.
 - Shortcuts can create a task, reminder, note or event and open Today or
   Calendar. The calendar widget shows the date and offers shortcuts without
   displaying any personal entries. Settings explains the available actions.
@@ -80,7 +82,7 @@ Display preferences and incoming-calendar connection mappings stay device-local.
 ## Build and test
 
 The active project is `platforms/ios/`. Development uses Xcode 27 and
-Swift 6.4 in Swift 6 language mode. The minimum iOS version is 26. XcodeGen
+Swift 6.4 in Swift 6 language mode. The minimum iOS and visionOS versions are 26. XcodeGen
 owns project generation and Xcode resolves the Swift packages.
 
 ```sh
@@ -89,7 +91,7 @@ xcodegen generate
 open Lists.xcodeproj
 ```
 
-Choose an installed iPhone or iPad simulator, a supported device or My Mac
+Choose an installed iPhone, iPad or visionOS simulator, a supported device or My Mac
 (Mac Catalyst) and run scheme `Lists`. Signing requires a suitable development
 team. To work with examples in Debug, add `--linked-document-sample-data`
 as a launch argument. This selects an isolated sample library. Remove the
@@ -97,7 +99,7 @@ argument to return to the ordinary library.
 
 `ListsTests` uses Swift Testing for logic/integration coverage and XCTest with
 SnapshotTesting for iOS visual contracts. The logic and integration tests
-also run in the Mac app host. For iOS, choose an available simulator UUID.
+also build for Mac and visionOS hosts. For iOS, choose an available simulator UUID.
 
 ```sh
 LISTS_SIMULATOR_ID="paste-an-available-simulator-UUID"

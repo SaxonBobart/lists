@@ -75,7 +75,9 @@ struct MarkdownTextView: UIViewRepresentable {
         textView.commandDelegate = context.coordinator
         textView.backgroundColor = .clear
         textView.alwaysBounceVertical = true
+        #if !os(visionOS)
         textView.keyboardDismissMode = .interactive
+        #endif
         textView.textContainerInset = UIEdgeInsets(top: 16, left: 16, bottom: 24, right: 16)
         // Markdown source must be preserved verbatim — smart-dashes /
         // smart-quotes / autocorrect would mutate `--`, `"`, `...`, etc.
@@ -93,7 +95,7 @@ struct MarkdownTextView: UIViewRepresentable {
             .underlineColor: UIColor(ListsTokens.accent)
         ]
         textView.accessibilityIdentifier = "markdown.editor"
-        textView.inputAccessoryView = MarkdownReminderToolbar(
+        textView.editingBar = MarkdownReminderToolbar(
             coordinator: context.coordinator,
             onFormatRequested: onFormatRequested
         )
@@ -195,7 +197,7 @@ struct MarkdownTextView: UIViewRepresentable {
             storage.mode = mode
         }
         context.coordinator.refreshTableControls()
-        (uiView.inputAccessoryView as? MarkdownReminderToolbar)?
+        ((uiView as? ListsEditingTextView)?.editingBar as? MarkdownReminderToolbar)?
             .updateFormatRequestedHandler(onFormatRequested)
     }
 

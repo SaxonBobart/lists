@@ -315,7 +315,9 @@ private struct DatabaseItemsContent: View {
                                 }
                                 .frame(maxWidth: .infinity, minHeight: 120, alignment: .top)
                             }
+                            #if !os(visionOS)
                             .scrollDismissesKeyboard(.interactively)
+                            #endif
                         }
                         .frame(width: columnWidth).frame(maxHeight: .infinity)
                         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))

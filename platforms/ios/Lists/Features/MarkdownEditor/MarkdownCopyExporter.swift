@@ -36,7 +36,7 @@ struct MarkdownCopyPayload {
     let htmlData: Data?
 
     static var markdownTypeIdentifier: String {
-        if #available(iOS 27.0, *) {
+        if #available(iOS 27.0, visionOS 27.0, *) {
             return UTType.markdown.identifier
         }
         return UTType(filenameExtension: "md")?.identifier

@@ -126,6 +126,7 @@ final class MarkdownFormatPanelSession: Identifiable {
 
     func suppressKeyboard() {
         guard let textView, !isSuppressingKeyboard else { return }
+        #if !os(visionOS)
         originalInputView = textView.inputView
         originalInputAccessoryView = textView.inputAccessoryView
 
@@ -137,6 +138,7 @@ final class MarkdownFormatPanelSession: Identifiable {
         textView.inputView = inputView
         textView.inputAccessoryView = accessoryView
         textView.reloadInputViews()
+        #endif
         coordinator?.formatPanelSession = self
         refreshFormatState()
         isSuppressingKeyboard = true
@@ -148,6 +150,7 @@ final class MarkdownFormatPanelSession: Identifiable {
             if coordinator?.formatPanelSession === self {
                 coordinator?.formatPanelSession = nil
             }
+            #if !os(visionOS)
             textView.inputView = originalInputView
             textView.inputAccessoryView = originalInputAccessoryView
             originalInputView = nil
@@ -155,6 +158,7 @@ final class MarkdownFormatPanelSession: Identifiable {
             emptyInputView = nil
             emptyAccessoryView = nil
             textView.reloadInputViews()
+            #endif
             isSuppressingKeyboard = false
         }
         if refocusesTextView {
@@ -259,20 +263,26 @@ private struct MarkdownFormatPanel: View {
         .background(Color.clear)
     }
 
-    private var panel: some View {
-        GlassEffectContainer(spacing: 16) {
-            VStack(alignment: .leading, spacing: 8) {
-                header
-                styleRow
-                controlRows
-            }
-            .padding(.horizontal, Metrics.panelHorizontalPadding)
-            .padding(.top, 14)
-            .padding(.bottom, 38)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.regular, in: panelShape)
-            .accessibilityElement(children: .contain)
+    @ViewBuilder private var panel: some View {
+        #if os(visionOS)
+        panelContent
+        #else
+        GlassEffectContainer(spacing: 16) { panelContent }
+        #endif
+    }
+
+    private var panelContent: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            header
+            styleRow
+            controlRows
         }
+        .padding(.horizontal, Metrics.panelHorizontalPadding)
+        .padding(.top, 14)
+        .padding(.bottom, 38)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .floatingSurface(in: panelShape)
+        .accessibilityElement(children: .contain)
     }
 
     private var panelShape: UnevenRoundedRectangle {
@@ -301,7 +311,7 @@ private struct MarkdownFormatPanel: View {
                 Image(systemName: "xmark")
                     .font(.system(size: 26, weight: .medium))
                     .frame(width: 50, height: 50)
-                    .glassEffect(.regular.interactive(), in: Circle())
+                    .floatingSurface(in: Circle(), interactive: true)
             }
             .buttonStyle(.plain)
             .foregroundStyle(.primary)

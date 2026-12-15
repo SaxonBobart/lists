@@ -4,7 +4,7 @@ import UIKit
 
 /// A plain `UITextView` styled to sit flush in the inline editor, with a
 /// lightweight placeholder shown while empty.
-final class PlaceholderTextView: UITextView {
+final class PlaceholderTextView: ListsEditingTextView {
     /// Direct keyboard insertions can bypass the delegate's proposed edit.
     /// Only a title field that owns Return installs this hook.
     var handleLineBreaks: ((UITextView, String) -> Bool)?

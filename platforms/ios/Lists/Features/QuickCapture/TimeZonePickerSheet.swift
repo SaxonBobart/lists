@@ -75,7 +75,7 @@ struct TimeZonePickerSheet: View {
                         Image(systemName: "xmark")
                             .accessibilityLabel("Cancel")
                     }
-                    .tint(.primary)
+                    .tint(ListsTokens.neutralControlTint)
                     .accessibilityIdentifier("timezone.cancel")
                 }
             }

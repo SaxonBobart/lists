@@ -16,7 +16,7 @@ struct CalendarYearLayout {
     let columns: Int
     let rows: Int
 
-    static let controlsClearance: CGFloat = ListsDensity.usesMacControls ? 24 : 88
+    static let controlsClearance: CGFloat = ListsDensity.usesCalendarHeader ? 24 : 88
 
     init(size: CGSize, monthLine: CGFloat, yearLine: CGFloat, weekNumbers: Bool,
          largeText: Bool = false, showWeekends: Bool = true) {
@@ -24,7 +24,7 @@ struct CalendarYearLayout {
         self.yearLine = yearLine
         let narrow = size.width < 375
         let spacious = size.width >= 600 && size.height >= 780
-        if ListsDensity.usesMacControls && size.width >= 680 && !largeText {
+        if ListsDensity.usesCalendarHeader && size.width >= 680 && !largeText {
             columns = 4
         } else {
             columns = largeText && size.width < 600 ? 2 : 3
@@ -117,7 +117,7 @@ struct CalendarYearView: View {
                 .scrollTargetLayout()
                 .padding(.horizontal, layout.sideMargin)
                 .padding(.top, 16)
-                .padding(.bottom, ListsDensity.usesMacControls ? 24 : 100)
+                .padding(.bottom, ListsDensity.usesCalendarHeader ? 24 : 100)
             }
             .scrollPosition(id: $scrolledYear, anchor: .top)
             .accessibilityIdentifier("calendar.year.scroll")

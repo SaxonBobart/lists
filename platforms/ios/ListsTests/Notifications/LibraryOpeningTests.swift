@@ -204,12 +204,22 @@ struct LibraryOpeningTests {
             }
             return nil
         }
+        // Spatial presentations live in their own window. Follow the
+        // presentation chain from the scene that received the request.
+        @MainActor func currentEditor(_ text: String) -> UITextView? {
+            var controller: UIViewController = host
+            while let next = controller.presentedViewController {
+                controller = next
+            }
+            guard let content = controller.viewIfLoaded, content.window != nil else { return nil }
+            return editor(content, containing: text)
+        }
         @MainActor func awaitEditor(_ text: String) async throws -> UITextView {
             for _ in 0..<80 {
-                if let input = editor(window, containing: text) { return input }
+                if let input = currentEditor(text) { return input }
                 try await Task.sleep(for: .milliseconds(50))
             }
-            return try #require(editor(window, containing: text))
+            return try #require(currentEditor(text))
         }
         let first = try await awaitEditor("Decisions")
         try await Task.sleep(for: .milliseconds(700))

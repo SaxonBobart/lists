@@ -110,7 +110,11 @@ struct DocumentNavigatorSheet: View {
                     Spacer()
                     Button("Hide Contents", systemImage: "xmark", action: onClose)
                         .labelStyle(.iconOnly)
+                        #if os(visionOS)
+                        .buttonStyle(.bordered)
+                        #else
                         .buttonStyle(.glass)
+                        #endif
                         .buttonBorderShape(.circle)
                         .controlSize(.large)
                         .accessibilityIdentifier("document.navigator.close")

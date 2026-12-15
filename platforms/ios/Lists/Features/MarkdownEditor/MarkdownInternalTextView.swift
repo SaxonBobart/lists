@@ -53,7 +53,7 @@ extension UITextView {
 /// `MarkdownTextView`. Also routes `paste(_:)` through
 /// `MarkdownPasteDelegate` so the coordinator can normalise
 /// pasteboard content via `PasteHandler.normalize`.
-final class MarkdownInternalTextView: UITextView {
+final class MarkdownInternalTextView: ListsEditingTextView {
     weak var codeCompletion: MarkdownCodeCompletionController?
     weak var indentDelegate: MarkdownIndentDelegate?
     weak var markdownPasteDelegate: MarkdownPasteDelegate?

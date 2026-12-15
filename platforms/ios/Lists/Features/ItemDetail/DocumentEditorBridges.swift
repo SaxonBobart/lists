@@ -40,6 +40,7 @@ struct DocumentTitleField: UIViewRepresentable {
         tv.returnKeyType = .next
         tv.tintColor = UIColor(ListsTokens.accent)
         tv.adjustsFontForContentSizeCategory = true
+        tv.accessibilityLabel = String(localized: "Title")
         tv.accessibilityIdentifier = identifier
         bridge.titleView = tv
         return tv
@@ -193,6 +194,7 @@ struct DocumentBodyEditor: UIViewRepresentable {
             .underlineStyle: NSUnderlineStyle.single.rawValue,
             .underlineColor: UIColor(ListsTokens.accent)
         ]
+        textView.accessibilityLabel = String(localized: "Notes")
         textView.accessibilityIdentifier = identifier
         context.coordinator.onRequestDocumentLink = onRequestDocumentLink
         context.coordinator.onRequestAttachment = onRequestAttachment
@@ -200,7 +202,7 @@ struct DocumentBodyEditor: UIViewRepresentable {
         context.coordinator.onOpenLink = onOpenLink
         context.coordinator.onTableBandSelectionChanged = onTableSelectionChanged
         context.coordinator.onCopySelectionChanged = onCopySelectionChanged
-        textView.inputAccessoryView = MarkdownReminderToolbar(
+        textView.editingBar = MarkdownReminderToolbar(
             coordinator: context.coordinator,
             showsDismiss: showsDismiss,
             onDocumentLink: onRequestDocumentLink == nil ? nil : { [weak coordinator = context.coordinator] in
@@ -347,7 +349,7 @@ struct DocumentBodyEditor: UIViewRepresentable {
             uiView.textContainer.lineFragmentPadding = 0
             context.coordinator.refreshTableControls()
         }
-        (uiView.inputAccessoryView as? MarkdownReminderToolbar)?
+        ((uiView as? ListsEditingTextView)?.editingBar as? MarkdownReminderToolbar)?
             .updateFormatRequestedHandler(onFormatRequested)
         context.coordinator.onRequestDocumentLink = onRequestDocumentLink
         context.coordinator.onRequestAttachment = onRequestAttachment

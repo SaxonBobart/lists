@@ -92,6 +92,16 @@ enum ListsTokens {
     // links, plus icons, swipe-action tints). Colored smart-list tiles and
     // list icons keep their own hues.
 
+    /// Tint colors the *fill* of bordered buttons on visionOS. In particular,
+    /// setting it to primary puts white symbols on solid white controls there.
+    #if os(visionOS)
+    static let neutralControlTint: Color? = nil
+    static let onPrimary: Color = .black
+    #else
+    static let neutralControlTint: Color = .primary
+    static let onPrimary = Color(.systemBackground)
+    #endif
+
     static let accent: Color        = .blue
     static let accentSoft: Color    = Color.blue.opacity(0.10)
     static let accentPress: Color   = Color.blue.opacity(0.6)

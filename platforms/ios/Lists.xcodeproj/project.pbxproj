@@ -31,6 +31,7 @@
 		10103A17332A9D46AEF62DEC /* ScheduleFormattingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F78B414991F1792176C0BB7C /* ScheduleFormattingTests.swift */; };
 		1029D125B11E2CEBD19913C5 /* SectionPickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2715B4454D9F248B4EFD5425 /* SectionPickerSheet.swift */; };
 		10C16A7E3D5142CEAC22C167 /* InlineEditToolbar.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAE067CA810E44BB8D1008C3 /* InlineEditToolbar.swift */; };
+		123B69F8785731110E1088C2 /* PlatformControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 122BB985614F29A39792DF9D /* PlatformControls.swift */; };
 		12C0783CA636AA133352831E /* ListDetailDropTargetResolverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BC73F00717E42CDE779AD3F /* ListDetailDropTargetResolverTests.swift */; };
 		12C0E6CD0A97D8D83E8ACA23 /* ToolbarAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 397A0864C6F5BEFB2C45212F /* ToolbarAction.swift */; };
 		12F0DFCB7BF6095AA5B137A5 /* ExtensionParsers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63A5E8988ACF9D773B9B14EC /* ExtensionParsers.swift */; };
@@ -79,6 +80,7 @@
 		38BD4956E57D34C6A16EA7A2 /* SnapshotEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CE9F8F7B2E69D63CDFF9CC7 /* SnapshotEnvironment.swift */; };
 		3986A269469561EBD8F1B48F /* ItemDetailRouting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58F84DFCF7531355EB666AB4 /* ItemDetailRouting.swift */; };
 		3A289DE97DA3F78CA78E159B /* LibraryOpeningTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AEC9209DA12109A240E9DB3 /* LibraryOpeningTests.swift */; };
+		3A9B190BD6C90116371A0FD5 /* EditingTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32CD5B08253D36B86231A9EB /* EditingTools.swift */; };
 		3B23DA5D4DD33531367D2ADD /* IndentHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04E73763669A96A6D3AF9AFB /* IndentHandler.swift */; };
 		3BD90A28EA25C415632A2F1C /* RecentlyDeletedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5CF206074D0CBB0C74E5280 /* RecentlyDeletedView.swift */; };
 		3C3C6DAF1BBD1C59C9300DD0 /* ItemScheduleFields.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1ED0E79C24392B795803F2F /* ItemScheduleFields.swift */; };
@@ -135,6 +137,7 @@
 		5D5E3CC47350D73AF08D10E9 /* PortableMarkdownTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F154815A9BCE2015BFA545D /* PortableMarkdownTests.swift */; };
 		5E36C0E3866F36EDC7EB66F9 /* TagsOverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCF428D9017CA6B7A365D118 /* TagsOverviewView.swift */; };
 		5F1F4679E3DCEDCE2A0A4CEB /* EventDateRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97E1F1B2609E808D75B25EA9 /* EventDateRows.swift */; };
+		611DC5B322E09077ED0DA21F /* SpatialWorkspaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 008A91FBC9A5C204BECDF5A4 /* SpatialWorkspaceTests.swift */; };
 		62A6923045BC8B231730C36E /* CalendarProjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77E04123F5F3C935BEA4779D /* CalendarProjection.swift */; };
 		65147141856E3895B5A99271 /* ListsCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00112706A031BACC1E8A79EC /* ListsCommands.swift */; };
 		656FF62A78A108CB944739F3 /* SearchResultsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D706F3C1C1288B38A420E916 /* SearchResultsView.swift */; };
@@ -373,6 +376,7 @@
 
 /* Begin PBXFileReference section */
 		00112706A031BACC1E8A79EC /* ListsCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListsCommands.swift; sourceTree = "<group>"; };
+		008A91FBC9A5C204BECDF5A4 /* SpatialWorkspaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpatialWorkspaceTests.swift; sourceTree = "<group>"; };
 		00D21E096BC72AAF23E0B477 /* DatabaseGrouping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DatabaseGrouping.swift; sourceTree = "<group>"; };
 		0126AA4F25AA3CF09B31A086 /* TagFilterChip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TagFilterChip.swift; sourceTree = "<group>"; };
 		0340A5AC13015EA1CD63AAB7 /* MarkdownSyntaxRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownSyntaxRenderer.swift; sourceTree = "<group>"; };
@@ -390,6 +394,7 @@
 		0EE7A6667EF0C742D3A08351 /* SmartListEventTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartListEventTests.swift; sourceTree = "<group>"; };
 		1186232AE0254EF6D109E7F2 /* ItemPreviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemPreviewTests.swift; sourceTree = "<group>"; };
 		11EB644810E09B4D14D30C60 /* NavigationIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationIntents.swift; sourceTree = "<group>"; };
+		122BB985614F29A39792DF9D /* PlatformControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlatformControls.swift; sourceTree = "<group>"; };
 		1586004A41EFB5E96BC80A27 /* RepeatCustomSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RepeatCustomSheet.swift; sourceTree = "<group>"; };
 		16047E134A74CB2A97FB530C /* MarkdownTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownTable.swift; sourceTree = "<group>"; };
 		1700484110E43309373D617C /* String+NilIfEmpty.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "String+NilIfEmpty.swift"; sourceTree = "<group>"; };
@@ -429,6 +434,7 @@
 		312874396B87B648CC4AD422 /* ItemPriorityPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemPriorityPresentation.swift; sourceTree = "<group>"; };
 		31A65DE16E8526AAC09AA7A8 /* DocumentQuickDetailsBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentQuickDetailsBar.swift; sourceTree = "<group>"; };
 		329D9E06B84423CDFE2B5284 /* Reminder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Reminder.swift; sourceTree = "<group>"; };
+		32CD5B08253D36B86231A9EB /* EditingTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditingTools.swift; sourceTree = "<group>"; };
 		32CF0FC1DE191EF07BD72B85 /* TimeZonePickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeZonePickerSheet.swift; sourceTree = "<group>"; };
 		337F4509BABDF5C306D7281C /* ListDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListDetailView.swift; sourceTree = "<group>"; };
 		33E6E400425A0563D204537E /* SidebarListsCollectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarListsCollectionView.swift; sourceTree = "<group>"; };
@@ -1073,6 +1079,7 @@
 			isa = PBXGroup;
 			children = (
 				8E5407562ECF7FD7EB8776E2 /* DetailFormRows.swift */,
+				32CD5B08253D36B86231A9EB /* EditingTools.swift */,
 				8996B3B889708E610D19C5CF /* EmojiTextField.swift */,
 				97E1F1B2609E808D75B25EA9 /* EventDateRows.swift */,
 				194B2454F56858079AADC915 /* FloatingAddButton.swift */,
@@ -1083,6 +1090,7 @@
 				550C55F23C35572F399A1FEF /* KeyboardGlassBar.swift */,
 				C870F69112BF07C388CF1F52 /* ListIconGlyph.swift */,
 				981CB78E7BECA5A477BAB4B3 /* PlaceholderTextView.swift */,
+				122BB985614F29A39792DF9D /* PlatformControls.swift */,
 				7E441981CCD8964C41E75727 /* SheetCloseButton.swift */,
 				691DE1D35B9F9FEE34E34E37 /* SheetDismissInterceptor.swift */,
 				48D727CD18CE8BB90DD60789 /* TagInputView.swift */,
@@ -1130,6 +1138,7 @@
 				A3D7E9E1A8DEC3538CEACE7A /* DatabaseRenderTests.swift */,
 				55F06810B6D9B42EDDCEC865 /* DocumentPreviewTests.swift */,
 				2F16E6B94FF5B3759D7D5249 /* ItemDocumentViewRenderTests.swift */,
+				008A91FBC9A5C204BECDF5A4 /* SpatialWorkspaceTests.swift */,
 				E6154F14AF0439629224F46D /* WindowLayoutTests.swift */,
 			);
 			path = ItemDetail;
@@ -1734,6 +1743,7 @@
 				F91B19E97F40278790232229 /* SmartListTileCountTests.swift in Sources */,
 				F3BBD58C57A71A60F25A0DC7 /* SmartListTileSnapshotTests.swift in Sources */,
 				38BD4956E57D34C6A16EA7A2 /* SnapshotEnvironment.swift in Sources */,
+				611DC5B322E09077ED0DA21F /* SpatialWorkspaceTests.swift in Sources */,
 				DDE429258ACEC37DA7D9D081 /* StoreConcurrencyTests.swift in Sources */,
 				700EBBD117E2D1317A89BEF6 /* TagCountTests.swift in Sources */,
 				747B9CEC4DE486B524C35163 /* TagInputViewSnapshotTests.swift in Sources */,
@@ -1811,6 +1821,7 @@
 				E75603700CA36CDBE82A32CC /* EarlyReminderPreset.swift in Sources */,
 				2AF5E0956EF73B3ADD47569F /* EditListsSheet.swift in Sources */,
 				87D912D42C29877D71A3195F /* EditSectionsSheet.swift in Sources */,
+				3A9B190BD6C90116371A0FD5 /* EditingTools.swift in Sources */,
 				72152FB98CAF97299FF0FF64 /* EditorCoordinator.swift in Sources */,
 				3F51E77712E58E2F468F1B6D /* EditorIntent.swift in Sources */,
 				914C9CC828993616D88BDB6D /* EditorWritingTools.swift in Sources */,
@@ -1919,6 +1930,7 @@
 				B55B74E6BCA50928D5E3A7A5 /* ParentPickerSheet.swift in Sources */,
 				7F2508E96BBCBB95C35ABE17 /* PasteHandler.swift in Sources */,
 				E0048E0FD54C4B03D8CEBA5E /* PlaceholderTextView.swift in Sources */,
+				123B69F8785731110E1088C2 /* PlatformControls.swift in Sources */,
 				FA6A3DFBD3B8AD8E64457DFA /* PortableMarkdown.swift in Sources */,
 				226F9BDF688341B6EFBEB792 /* QuickCaptureDetailsSection.swift in Sources */,
 				9242806544C8822C1AD599DE /* QuickCaptureDiscardPopover.swift in Sources */,
@@ -2067,11 +2079,12 @@
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
+				SDKROOT = auto;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
 				SWIFT_VERSION = 6;
+				XROS_DEPLOYMENT_TARGET = 26.0;
 			};
 			name = Debug;
 		};
@@ -2127,11 +2140,12 @@
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
+				SDKROOT = auto;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
 				SWIFT_VERSION = 6;
+				XROS_DEPLOYMENT_TARGET = 26.0;
 			};
 			name = Release;
 		};
@@ -2151,10 +2165,14 @@
 					"@executable_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "$(LISTS_BUNDLE_ID)";
-				SDKROOT = iphoneos;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator xros xrsimulator";
 				SUPPORTS_MACCATALYST = YES;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				TARGETED_DEVICE_FAMILY = "1,2,6";
+				"TARGETED_DEVICE_FAMILY[sdk=xr*]" = 7;
 			};
 			name = Debug;
 		};
@@ -2173,11 +2191,15 @@
 					"@executable_path/../../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "$(LISTS_BUNDLE_ID).widgets";
-				SDKROOT = iphoneos;
+				SDKROOT = auto;
 				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator xros xrsimulator";
 				SUPPORTS_MACCATALYST = YES;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				TARGETED_DEVICE_FAMILY = "1,2,6";
+				"TARGETED_DEVICE_FAMILY[sdk=xr*]" = 7;
 			};
 			name = Release;
 		};
@@ -2187,6 +2209,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = NO;
 				"EXCLUDED_SOURCE_FILE_NAMES[sdk=macosx*]" = "*SnapshotTests.swift SnapshotEnvironment.swift";
+				"EXCLUDED_SOURCE_FILE_NAMES[sdk=xr*]" = "*SnapshotTests.swift SnapshotEnvironment.swift";
 				GENERATE_INFOPLIST_FILE = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -2194,9 +2217,13 @@
 					"@loader_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "$(LISTS_BUNDLE_ID).tests";
-				SDKROOT = iphoneos;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator xros xrsimulator";
 				SUPPORTS_MACCATALYST = YES;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
 				TARGETED_DEVICE_FAMILY = "1,2,6";
+				"TARGETED_DEVICE_FAMILY[sdk=xr*]" = 7;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Lists.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Lists";
 			};
 			name = Debug;
@@ -2216,11 +2243,15 @@
 					"@executable_path/../../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "$(LISTS_BUNDLE_ID).widgets";
-				SDKROOT = iphoneos;
+				SDKROOT = auto;
 				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator xros xrsimulator";
 				SUPPORTS_MACCATALYST = YES;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				TARGETED_DEVICE_FAMILY = "1,2,6";
+				"TARGETED_DEVICE_FAMILY[sdk=xr*]" = 7;
 			};
 			name = Debug;
 		};
@@ -2230,6 +2261,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = NO;
 				"EXCLUDED_SOURCE_FILE_NAMES[sdk=macosx*]" = "*SnapshotTests.swift SnapshotEnvironment.swift";
+				"EXCLUDED_SOURCE_FILE_NAMES[sdk=xr*]" = "*SnapshotTests.swift SnapshotEnvironment.swift";
 				GENERATE_INFOPLIST_FILE = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -2237,9 +2269,13 @@
 					"@loader_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "$(LISTS_BUNDLE_ID).tests";
-				SDKROOT = iphoneos;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator xros xrsimulator";
 				SUPPORTS_MACCATALYST = YES;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
 				TARGETED_DEVICE_FAMILY = "1,2,6";
+				"TARGETED_DEVICE_FAMILY[sdk=xr*]" = 7;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Lists.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Lists";
 			};
 			name = Release;
@@ -2259,10 +2295,14 @@
 					"@executable_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "$(LISTS_BUNDLE_ID)";
-				SDKROOT = iphoneos;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator xros xrsimulator";
 				SUPPORTS_MACCATALYST = YES;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				TARGETED_DEVICE_FAMILY = "1,2,6";
+				"TARGETED_DEVICE_FAMILY[sdk=xr*]" = 7;
 			};
 			name = Release;
 		};

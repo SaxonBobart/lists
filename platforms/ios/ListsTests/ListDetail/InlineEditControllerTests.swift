@@ -38,7 +38,7 @@ struct InlineEditControllerTests {
         let item = Item(type: .task, title: "Toolbar", listId: "A")
         try await store.add(item)
         let controller = InlineEditController(itemId: item.id, store: store)
-        let toolbar = try #require(controller.titleView.inputAccessoryView as? InlineEditToolbar)
+        let toolbar = try #require(controller.titleView.editingBar as? InlineEditToolbar)
         func button(_ id: String) throws -> UIButton {
             func find(_ view: UIView) -> UIButton? {
                 if let button = view as? UIButton, button.accessibilityIdentifier == id { return button }

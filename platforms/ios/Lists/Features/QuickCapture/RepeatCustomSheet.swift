@@ -39,7 +39,7 @@ struct CustomRepeatSheet: View {
                     Button { dismiss() } label: {
                         Image(systemName: "xmark").accessibilityLabel("Cancel")
                     }
-                    .tint(.primary)
+                    .tint(ListsTokens.neutralControlTint)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -48,12 +48,14 @@ struct CustomRepeatSheet: View {
                     } label: {
                         Image(systemName: "checkmark").fontWeight(.semibold).accessibilityLabel("Done")
                     }
-                    .tint(.primary)
+                    .tint(ListsTokens.neutralControlTint)
                 }
+                #if !os(visionOS)
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
                     Button("Done") { intervalFocused = false }
                 }
+                #endif
             }
             .tint(ListsTokens.accent)
         }

@@ -30,7 +30,7 @@ enum ListsRadius {
 /// removing SwiftUI's 44pt minimum row height and controlling vertical
 /// spacing exclusively via `listRowInsets`.
 enum RowMetrics {
-    static let insets = EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20)
+    static let insets = EdgeInsets(top: ListsDensity.rowPadY, leading: 20, bottom: ListsDensity.rowPadY, trailing: 20)
     static let leadingSpacing: CGFloat = 12
     static let iconBaselineOffset: CGFloat = 4
 }
@@ -42,12 +42,23 @@ enum ListsDensity {
     #else
     static let usesMacControls = false
     #endif
+    #if os(visionOS)
+    static let usesSpatialControls = true
+    #else
+    static let usesSpatialControls = false
+    #endif
+    static let usesCalendarHeader = usesMacControls || usesSpatialControls
+    static let monthRowHeight: CGFloat = usesSpatialControls ? 60 : 50
+
+    /// Match the recommended eye and hand target size in compact custom rows.
+    static let actionSize: CGFloat = usesSpatialControls ? 60 : 44
+    static let sidebarVerticalInset: CGFloat = usesSpatialControls ? 16 : (usesMacControls ? 5 : 7)
     static let sidebarInset: CGFloat = usesMacControls ? 10 : 16
     static let addDiameter: CGFloat = usesMacControls ? 40 : 64
     static let bottomInset: CGFloat = usesMacControls ? 16 : 28
 
-    static let rowHeight:  CGFloat = 56
-    static let rowPadY:    CGFloat = 10
+    static let rowHeight:  CGFloat = usesSpatialControls ? 60 : 56
+    static let rowPadY:    CGFloat = usesSpatialControls ? 14 : 10
     static let rowPadX:    CGFloat = 16
     static let rowGap:     CGFloat = 10
     static let sectionPad: CGFloat = 10

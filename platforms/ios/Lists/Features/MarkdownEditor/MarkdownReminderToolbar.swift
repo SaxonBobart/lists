@@ -9,7 +9,7 @@ final class MarkdownReminderToolbar: KeyboardGlassBar, UIScrollViewDelegate {
         static let snapSlots = 5
         static let snapAdvanceThreshold: CGFloat = 0.24
         static let flickVelocityThreshold: CGFloat = 0.18
-        static let minimumButtonSlotWidth: CGFloat = 50
+        static let minimumButtonSlotWidth: CGFloat = max(50, ListsDensity.actionSize)
         static let symbolPointSize: CGFloat = 21
         static let formatPointSize: CGFloat = 20
     }
@@ -306,7 +306,7 @@ final class MarkdownReminderToolbar: KeyboardGlassBar, UIScrollViewDelegate {
     }
 
     private func constrainToolbarButton(_ button: UIButton) {
-        button.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        button.heightAnchor.constraint(equalToConstant: Self.buttonHeight).isActive = true
         let width = button.widthAnchor.constraint(equalToConstant: itemSlotWidth)
         width.isActive = true
         itemWidthConstraints.append(width)
@@ -378,8 +378,8 @@ final class MarkdownReminderToolbar: KeyboardGlassBar, UIScrollViewDelegate {
         button.configuration = config
         button.accessibilityIdentifier = id
         button.translatesAutoresizingMaskIntoConstraints = false
-        button.widthAnchor.constraint(equalToConstant: 44).isActive = true
-        button.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        button.widthAnchor.constraint(equalToConstant: Self.buttonHeight).isActive = true
+        button.heightAnchor.constraint(equalToConstant: Self.buttonHeight).isActive = true
         button.addAction(UIAction { _ in action() }, for: .touchUpInside)
     }
 }

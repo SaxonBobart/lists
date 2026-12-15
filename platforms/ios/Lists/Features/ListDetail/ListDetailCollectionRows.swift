@@ -284,7 +284,11 @@ struct SubListBrowserView: View {
                 }
                 Spacer()
                 Button("Done", action: onClose)
+                    #if os(visionOS)
+                    .buttonStyle(.bordered)
+                    #else
                     .buttonStyle(.glass)
+                    #endif
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("list.sublists.close")
             }

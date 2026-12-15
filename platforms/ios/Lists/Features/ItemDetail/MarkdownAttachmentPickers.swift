@@ -4,6 +4,7 @@ import VisionKit
 import CoreTransferable
 import UniformTypeIdentifiers
 
+#if !os(visionOS)
 struct MarkdownCameraPicker: UIViewControllerRepresentable {
     let onComplete: (UIImage?) -> Void
 
@@ -40,6 +41,7 @@ struct MarkdownCameraPicker: UIViewControllerRepresentable {
     }
 }
 
+#endif
 struct MarkdownDocumentScanner: UIViewControllerRepresentable {
     let onComplete: ([UIImage]) -> Void
     var onFailure: (Error) -> Void = { _ in }
@@ -96,6 +98,7 @@ struct MarkdownPickedFile: Transferable, Sendable {
     }
 }
 
+#if !os(visionOS)
 struct MarkdownVideoCameraPicker: UIViewControllerRepresentable {
     let onComplete: (URL?) -> Void
     func makeCoordinator() -> Coordinator { Coordinator(onComplete: onComplete) }
@@ -116,3 +119,4 @@ struct MarkdownVideoCameraPicker: UIViewControllerRepresentable {
         func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { onComplete(nil) }
     }
 }
+#endif

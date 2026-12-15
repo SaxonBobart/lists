@@ -486,7 +486,9 @@ final class EditorCoordinator: NSObject,
         let result = intent.apply(to: storage.string, selection: textView.selectedRange)
         if result.source != storage.string {
             applyResult(result, to: textView, storage: storage)
+            #if !os(visionOS)
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            #endif
         }
     }
 

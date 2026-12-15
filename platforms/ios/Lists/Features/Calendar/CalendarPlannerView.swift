@@ -135,7 +135,7 @@ struct CalendarPlannerView: View {
             Color(.systemBackground).ignoresSafeArea()
 
             VStack(spacing: 0) {
-                #if targetEnvironment(macCatalyst)
+                #if targetEnvironment(macCatalyst) || os(visionOS)
                 if documentLinkSession?.isActive != true {
                     calendarControls
                     Divider()
@@ -206,7 +206,7 @@ struct CalendarPlannerView: View {
             }.accessibilityIdentifier("calendar.overdue.sheet")
         }
         .onGeometryChange(for: Int.self) { CalendarTimelineGeometry.adaptiveColumns(width: $0.size.width) } action: { adaptiveTimelineColumns = $0 }
-        #if !targetEnvironment(macCatalyst)
+        #if !targetEnvironment(macCatalyst) && !os(visionOS)
         .overlay(alignment: .bottom) {
             if documentLinkSession?.isActive != true {
                 calendarControls
@@ -344,7 +344,7 @@ struct CalendarPlannerView: View {
     }
 
     private var rangeBar: some View {
-        Text(monthDisplayDate ?? anchor, format: ListsDensity.usesMacControls ? .dateTime.month(.wide).year() : .dateTime.month(.wide))
+        Text(monthDisplayDate ?? anchor, format: ListsDensity.usesCalendarHeader ? .dateTime.month(.wide).year() : .dateTime.month(.wide))
             .font(.largeTitle.bold())
             .contentTransition(.opacity)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: monthDisplayDate)
@@ -1056,7 +1056,7 @@ struct CalendarWeekStrip: View {
                                     .frame(width: 36, height: 36)
                                     .animation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.72), value: selected)
                                     Text(day, format: .dateTime.day()).font(.body)
-                                        .foregroundStyle(selected ? (today ? Color.white : Color(.systemBackground))
+                                        .foregroundStyle(selected ? (today ? Color.white : ListsTokens.onPrimary)
                                             : (today ? tint : Color.primary))
                                 }
                                 .frame(width: cellWidth, height: 38)
@@ -1137,7 +1137,7 @@ struct CalendarMenuScope: ViewModifier {
                             .fixedSize(horizontal: true, vertical: false)
                         }
                         #if !targetEnvironment(macCatalyst)
-                        .tint(.primary)
+                        .tint(ListsTokens.neutralControlTint)
                         #endif
                         .accessibilityLabel("Back to \(context.parentLabel)")
                         .accessibilityIdentifier("calendar.level.back")
@@ -1297,8 +1297,11 @@ struct CalendarBottomControls: View {
     @State private var availableWidth: CGFloat = 393
 
     var body: some View {
-        #if targetEnvironment(macCatalyst)
-        macBar
+        #if targetEnvironment(macCatalyst) || os(visionOS)
+        windowBar
+            #if os(visionOS)
+            .tint(ListsTokens.neutralControlTint)
+            #endif
         #else
         BottomControlRow(spacing: availableWidth < 350 ? 2 : 8, alignment: .bottom) {
             Spacer(minLength: 0)
@@ -1308,8 +1311,8 @@ struct CalendarBottomControls: View {
                     layoutPicker
                 } label: {
                     Image(systemName: monthLayout.symbol).font(.system(size: 22))
-                        .frame(width: 64, height: 64).glassEffect(.regular.interactive(), in: Circle())
-                }.buttonStyle(.plain).tint(.primary)
+                        .frame(width: 64, height: 64).floatingSurface(in: Circle(), interactive: true)
+                }.buttonStyle(.plain).tint(ListsTokens.neutralControlTint)
                 .accessibilityLabel("Month layout, \(monthLayout.label)")
                 .accessibilityIdentifier("calendar.month.layout")
             }
@@ -1319,7 +1322,7 @@ struct CalendarBottomControls: View {
                 Image(systemName: "1.calendar")
                     .font(.system(size: 22))
                     .frame(width: 64, height: 64)
-                    .glassEffect(.regular.interactive(), in: Circle())
+                    .floatingSurface(in: Circle(), interactive: true)
             }
             .foregroundStyle(.primary)
             .accessibilityLabel(viewKind == .year ? "Go to \(yearLabel)" : "Today")
@@ -1330,34 +1333,34 @@ struct CalendarBottomControls: View {
         #endif
     }
 
-    #if targetEnvironment(macCatalyst)
-    private var macBar: some View {
+    #if targetEnvironment(macCatalyst) || os(visionOS)
+    private var windowBar: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 8) {
-                macDateControls
+                dateControls
                 Spacer(minLength: 0)
-                macViewPicker.pickerStyle(.segmented).fixedSize()
-                macLayoutMenu
+                windowViewPicker.pickerStyle(.segmented).fixedSize()
+                layoutMenu
                 Spacer(minLength: 0)
-                macActions
+                windowActions
             }
             HStack(spacing: 5) {
-                macDateControls
+                dateControls
                 Spacer(minLength: 0)
-                macViewPicker.pickerStyle(.menu).fixedSize()
-                macLayoutMenu
+                windowViewPicker.pickerStyle(.menu).fixedSize()
+                layoutMenu
                 Spacer(minLength: 0)
-                macActions
+                windowActions
             }
             VStack(spacing: 6) {
                 HStack(spacing: 6) {
-                    macDateControls
+                    dateControls
                     Spacer(minLength: 0)
-                    macActions
+                    windowActions
                 }
                 HStack(spacing: 6) {
-                    macViewPicker.pickerStyle(.menu)
-                    macLayoutMenu
+                    windowViewPicker.pickerStyle(.menu)
+                    layoutMenu
                 }
             }
         }
@@ -1365,7 +1368,7 @@ struct CalendarBottomControls: View {
         .padding(.vertical, 8)
     }
 
-    @ViewBuilder private var macDateControls: some View {
+    @ViewBuilder private var dateControls: some View {
         if let onStep {
             Button("Previous", systemImage: "chevron.backward") { onStep(-1) }
                 .labelStyle(.iconOnly)
@@ -1383,7 +1386,7 @@ struct CalendarBottomControls: View {
         }
     }
 
-    @ViewBuilder private var macLayoutMenu: some View {
+    @ViewBuilder private var layoutMenu: some View {
         if viewKind == .month {
             Menu {
                 layoutPicker
@@ -1397,7 +1400,7 @@ struct CalendarBottomControls: View {
         }
     }
 
-    @ViewBuilder private var macActions: some View {
+    @ViewBuilder private var windowActions: some View {
         Button(action: onOverdue) {
             HStack(spacing: 4) {
                 Image(systemName: "tray")
@@ -1411,12 +1414,16 @@ struct CalendarBottomControls: View {
         if let onAdd {
             Button(addLabel, systemImage: "plus", action: onAdd)
                 .labelStyle(.iconOnly)
+                #if os(visionOS)
+                .buttonStyle(.borderedProminent)
+                .tint(tint)
+                #endif
                 .help(addLabel)
                 .accessibilityIdentifier("calendar.add")
         }
     }
 
-    private var macViewPicker: some View {
+    private var windowViewPicker: some View {
         Picker("Calendar View", selection: $viewKind) {
             ForEach([CalendarViewKind.day, .twoDay, .month, .year, .list]) { kind in
                 Text(kind == .day ? "Day" : kind.label)
@@ -1444,7 +1451,7 @@ struct CalendarBottomControls: View {
                 .font(.system(size: 25, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 64, height: 64)
-                .glassEffect(.regular.tint(tint).interactive(), in: Circle())
+                .floatingSurface(in: Circle(), tint: tint, interactive: true)
         }
         .accessibilityLabel(addLabel)
         .accessibilityIdentifier("calendar.add")
@@ -1464,16 +1471,17 @@ struct CalendarBottomControls: View {
             Image(systemName: viewKind.systemImage)
                 .font(.system(size: 22))
                 .frame(width: 64, height: 64)
-                .glassEffect(.regular.interactive(), in: Circle())
+                .floatingSurface(in: Circle(), interactive: true)
         }
         .buttonStyle(.plain)
-        .tint(.primary)
+        .tint(ListsTokens.neutralControlTint)
         .accessibilityLabel("Calendar view, \(viewKind.label)")
         .accessibilityIdentifier("calendar.view.menu")
     }
 
 }
 
+#if !os(visionOS)
 /// Native toolbar-item badges are also available when the item hosts a custom button.
 private struct CalendarOverdueBadgeButton: UIViewRepresentable {
     let count: Int
@@ -1521,3 +1529,4 @@ private struct CalendarOverdueBadgeButton: UIViewRepresentable {
         required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     }
 }
+#endif

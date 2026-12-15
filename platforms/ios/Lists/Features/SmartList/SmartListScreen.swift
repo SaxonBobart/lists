@@ -51,7 +51,11 @@ struct SmartListScreen: View {
             let count = NotesOverview.total(groups)
             calendarScopedContent(groups: groups)
                 .safeAreaBar(edge: .bottom, spacing: 0) { addControl }
+                #if os(visionOS)
+                .navigationTitle("Notes (\(count))")
+                #else
                 .navigationSubtitle(count == 1 ? Text("1 Note") : Text("\(count) Notes"))
+                #endif
                 .modifier(LibrarySearchPresentation(text: $noteQuery, isPresented: $noteSearchActive,
                                                     focused: $searchFocused, prompt: "Search Notes"))
                 .onChange(of: noteSearchActive) { _, active in

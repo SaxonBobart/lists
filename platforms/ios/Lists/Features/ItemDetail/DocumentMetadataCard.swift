@@ -15,7 +15,7 @@ struct DocumentPropertyRow<Value: View>: View {
                 .foregroundStyle(.secondary)
         }
         .font(.subheadline)
-        .frame(minHeight: 44)
+        .frame(minHeight: ListsDensity.actionSize)
         .contentShape(Rectangle())
     }
 }
@@ -31,7 +31,7 @@ struct DocumentPropertyToggle: View {
             Toggle(isOn: $isOn) {
                 Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
                     .font(.body)
-                    .frame(width: 44, height: 44)
+                    .frame(width: ListsDensity.actionSize, height: ListsDensity.actionSize)
             }
             .toggleStyle(.button)
             .buttonStyle(.plain)
@@ -218,7 +218,7 @@ struct DocumentListHierarchyPicker: View {
                                 hasChildren: row.hasChildren, isCollapsed: collapsed.contains(row.id),
                                 count: store.openItemCount(in: row.id))
                             .padding(.vertical, 7).padding(.horizontal, 16)
-                            .frame(minHeight: 44)
+                            .frame(minHeight: ListsDensity.actionSize)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(row.list.name)
@@ -231,7 +231,7 @@ struct DocumentListHierarchyPicker: View {
                                     else { collapsed.insert(row.id) }
                                     UserDefaults.standard.set(Array(collapsed).sorted(), forKey: "sidebar.collapsed.v1")
                                 } label: {
-                                    Color.clear.frame(width: 44, height: 44).contentShape(Rectangle())
+                                    Color.clear.frame(width: ListsDensity.actionSize, height: ListsDensity.actionSize).contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel(collapsed.contains(row.id) ? "Expand \(row.list.name)" : "Collapse \(row.list.name)")

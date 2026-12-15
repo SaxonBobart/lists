@@ -70,6 +70,15 @@ struct InlineItemEditor: View {
                 InlineTextField(textView: controller.titleView, revision: titleRevision)
                     .alignmentGuide(.titleCenter) { d in d[VerticalAlignment.center] }
                 metaLine
+                #if os(visionOS)
+                if let bar = controller.titleView.editingBar {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        EditingBarView(bar: bar)
+                            .frame(width: 400, height: KeyboardGlassBar.pillHeight + 2 * KeyboardGlassBar.keyboardVerticalInset)
+                            .background(.regularMaterial, in: Capsule())
+                    }
+                }
+                #endif
                 if !liveItem.plainTextBody.isEmpty {
                     Text(liveItem.plainTextBody)
                         .font(ListsTypography.subheadline)

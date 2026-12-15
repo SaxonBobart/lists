@@ -15,7 +15,7 @@ struct SheetCloseButton: View {
                 .font(.system(size: 22, weight: .medium))
                 .foregroundStyle(.primary)
                 .frame(width: 52, height: 52)
-                .glassEffect(.regular, in: Circle())
+                .floatingSurface(in: Circle())
                 .contentShape(Circle())
                 .accessibilityLabel(accessibilityLabel)
         }

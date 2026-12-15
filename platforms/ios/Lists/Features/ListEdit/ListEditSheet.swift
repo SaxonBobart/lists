@@ -84,7 +84,9 @@ struct ListEditSheet: View {
                 )
             }
             .disabled(activeOperation != nil)
+            #if !os(visionOS)
             .scrollDismissesKeyboard(.interactively)
+            #endif
             .background(Color(.systemGroupedBackground))
             .navigationTitle(existing == nil ? "New List" : "Edit List")
             .navigationBarTitleDisplayMode(.inline)
@@ -172,7 +174,7 @@ struct ListEditSheet: View {
                             .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(.primary)
                             .frame(width: 40, height: 40)
-                            .glassEffect(.regular, in: Circle())
+                            .floatingSurface(in: Circle())
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)

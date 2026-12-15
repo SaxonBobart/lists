@@ -49,14 +49,6 @@ struct FloatingAddButton: View {
     @State private var longPressFired: Bool = false
     @State private var longPressTask: Task<Void, Never>?
 
-    private var glassStyle: Glass {
-        if let tint {
-            return .regular.tint(tint).interactive()
-        } else {
-            return .regular.interactive()
-        }
-    }
-
     init(
         tint: Color? = nil,
         glyphColor: Color? = nil,
@@ -92,7 +84,7 @@ struct FloatingAddButton: View {
             .font(.system(size: ListsDensity.usesMacControls ? 17 : 25, weight: .semibold))
             .foregroundStyle(glyphColor ?? (tint == nil ? Color.primary : Color.white))
             .frame(width: size, height: size)
-            .glassEffect(glassStyle, in: Circle())
+            .floatingSurface(in: Circle(), tint: tint, interactive: true)
     }
 
     @ViewBuilder
@@ -114,7 +106,7 @@ struct FloatingAddButton: View {
                     .frame(width: size)
             }
             .frame(minHeight: size)
-            .glassEffect(.regular.interactive(), in: Capsule())
+            .floatingSurface(in: Capsule(), interactive: true)
             .opacity(isDragging ? 0 : 1)
             .overlay { if isDragging { roundButton } }
             .accessibilityElement(children: .ignore)
@@ -212,7 +204,9 @@ struct FloatingAddButton: View {
             guard !Task.isCancelled, touchDown, !isDragging else { return }
             longPressFired = true
             isInteracting = false
+            #if !os(visionOS)
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            #endif
             onLongPress?()
         }
     }

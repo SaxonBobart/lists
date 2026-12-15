@@ -50,7 +50,7 @@ struct DocumentBreadcrumbSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done", action: onDone)
-                        .tint(.primary)
+                        .tint(ListsTokens.neutralControlTint)
                         .accessibilityIdentifier("document.breadcrumb.done")
                 }
             }

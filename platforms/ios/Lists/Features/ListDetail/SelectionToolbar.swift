@@ -40,8 +40,8 @@ struct SelectionToolbar: View {
         let message: String
     }
 
-    private let pillHeight: CGFloat = 44
-    private let buttonHeight: CGFloat = 38
+    private let pillHeight: CGFloat = ListsDensity.actionSize
+    private let buttonHeight: CGFloat = ListsDensity.usesSpatialControls ? 60 : 38
     private let horizontalInset: CGFloat = 14
 
     private var isEmpty: Bool { selection.isEmpty }
@@ -57,10 +57,10 @@ struct SelectionToolbar: View {
         }
         .frame(height: pillHeight)
         .padding(.horizontal, horizontalInset)
-        .glassEffect(.regular, in: Capsule())
+        .floatingSurface(in: Capsule())
         .sheet(isPresented: $showSectionPicker) {
             SectionPickerSheet(store: store, listId: listId, section: sectionBinding)
-                .tint(.primary)
+                .tint(ListsTokens.neutralControlTint)
         }
         .sheet(isPresented: $showTagSheet) { tagSheet }
         .disabled(isBusy)
@@ -145,13 +145,13 @@ struct SelectionToolbar: View {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Cancel", systemImage: "xmark") { showTagSheet = false }
                         .labelStyle(.iconOnly)
-                        .tint(.primary)
+                        .tint(ListsTokens.neutralControlTint)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Add", systemImage: "checkmark") { applyTag() }
                         .labelStyle(.iconOnly)
                         .fontWeight(.semibold)
-                        .tint(.primary)
+                        .tint(ListsTokens.neutralControlTint)
                         .disabled(newTag.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }

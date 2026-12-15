@@ -234,7 +234,9 @@ struct ItemDocumentView: View {
             }
         }
         .background(ListsTokens.Background.base)
+        #if !os(visionOS)
         .scrollDismissesKeyboard(.interactively)
+        #endif
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
         .toolbar { toolbarContent }
@@ -396,7 +398,7 @@ struct ItemDocumentView: View {
         }
         .sheet(isPresented: $showSectionPicker) {
             SectionPickerSheet(store: store, listId: draft.listId, section: sectionBinding)
-                .tint(.primary)
+                .tint(ListsTokens.neutralControlTint)
         }
         .sheet(item: $scheduleStart, onDismiss: {
             if let live = store.item(draft.id) { draft = live }
@@ -419,6 +421,20 @@ struct ItemDocumentView: View {
     // The inspector installs its own presentation and navigation scope.
     // Keep the phone stack untouched, even while an inspector is collapsed.
     @ViewBuilder private var adaptiveDocument: some View {
+        #if os(visionOS)
+        HStack(spacing: 0) {
+            documentContent
+            if showsContentsInspector {
+                Divider()
+                navigatorSheet.frame(width: 324)
+            }
+        }
+        // Measure the whole workspace. Measuring the shrunken writing column
+        // here would immediately close Contents as soon as it appeared.
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 720 } action: { fits in
+            if !fits { showsContentsInspector = false }
+        }
+        #else
         if UIDevice.current.userInterfaceIdiom == .phone {
             documentContent
         } else {
@@ -432,6 +448,7 @@ struct ItemDocumentView: View {
                     if size == .compact { showsContentsInspector = false }
                 }
         }
+        #endif
     }
 
     private var attachmentContent: some View {
@@ -443,6 +460,7 @@ struct ItemDocumentView: View {
             titleVisibility: .visible
         ) {
             Button("Photos and Videos", systemImage: "photo.on.rectangle") { showingPhotoPicker = true }.accessibilityIdentifier("document.attachment.photos")
+            #if !os(visionOS)
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
                 Button("Take Photo", systemImage: "camera") { showingCamera = true }.accessibilityIdentifier("document.attachment.camera")
                 Button("Record Video", systemImage: "video") {
@@ -450,6 +468,7 @@ struct ItemDocumentView: View {
                     else { attachmentFailureMessage = "Stop and save the current recording before recording video."; restoreAttachmentSelection() }
                 }.accessibilityIdentifier("document.attachment.video")
             }
+            #endif
             if VNDocumentCameraViewController.isSupported {
                 Button("Scan Document", systemImage: "doc.viewfinder") { showingScanner = true }.accessibilityIdentifier("document.attachment.scan")
             }
@@ -513,6 +532,9 @@ struct ItemDocumentView: View {
 
     var body: some View {
         attachmentContent
+        #if os(visionOS)
+        .modifier(SpatialEditingTools(bridge: focusBridge, showingFormat: formatPanelSession != nil))
+        #endif
         #if targetEnvironment(macCatalyst)
         .modifier(MacEditorCommands(editor: focusBridge, capture: false))
         .onChange(of: focusBridge.menuFindRequest) { _, _ in findInDocument() }
@@ -533,6 +555,7 @@ struct ItemDocumentView: View {
             focusBridge.attachmentMenu = keyboardAttachmentMenu
         }
         .onDisappear { MarkdownAudioRecording.shared.visibleDocuments.remove(recordingPresentationID); focusBridge.attachmentMenu = nil }
+        #if !os(visionOS)
         .fullScreenCover(isPresented: $showingVideoCamera, onDismiss: restoreAttachmentSelectionIfNeeded) {
             MarkdownVideoCameraPicker { url in
                 showingVideoCamera = false
@@ -551,6 +574,7 @@ struct ItemDocumentView: View {
             }
             .ignoresSafeArea()
         }
+        #endif
         .fullScreenCover(isPresented: $showingScanner, onDismiss: restoreAttachmentSelectionIfNeeded) {
             MarkdownDocumentScanner { images in
                 showingScanner = false
@@ -649,7 +673,7 @@ struct ItemDocumentView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Contents", systemImage: "list.bullet", action: openNavigator)
                     .labelStyle(.iconOnly)
-                    .tint(showsContentsInspector ? ListsTokens.accent : Color.primary)
+                    .tint(showsContentsInspector ? ListsTokens.accent : ListsTokens.neutralControlTint)
                     .accessibilityAddTraits(showsContentsInspector ? .isSelected : [])
                     .keyboardShortcut("o", modifiers: [.command, .option])
                     .accessibilityIdentifier("document.outline")
@@ -660,7 +684,7 @@ struct ItemDocumentView: View {
                 Button(showsPropertyTools ? "Hide Details" : "Show Details",
                        systemImage: "slider.horizontal.3", action: toggleDetails)
                     .labelStyle(.iconOnly)
-                    .tint(showsPropertyTools ? ListsTokens.accent : Color.primary)
+                    .tint(showsPropertyTools ? ListsTokens.accent : ListsTokens.neutralControlTint)
                     .accessibilityIdentifier("document.details")
             }
         }
@@ -675,12 +699,15 @@ struct ItemDocumentView: View {
                 Image(systemName: "chevron.backward")
                     .accessibilityLabel("Back")
             }
-            .tint(Color.primary)
+            .tint(ListsTokens.neutralControlTint)
             .accessibilityIdentifier("document.back")
         }
         ToolbarItem(placement: .topBarLeading) {
             if showsCollapsedTitle { collapsedToolbarTitle }
-        }.sharedBackgroundVisibility(.hidden)
+        }
+        #if !os(visionOS)
+        .sharedBackgroundVisibility(.hidden)
+        #endif
         documentToolbarActions
         ToolbarItem(placement: .topBarTrailing) {
             Button {
@@ -691,7 +718,7 @@ struct ItemDocumentView: View {
                 Image(systemName: "paperclip")
                     .accessibilityLabel("Attachments")
             }
-            .tint(Color.primary)
+            .tint(ListsTokens.neutralControlTint)
             .accessibilityIdentifier("document.attachments.open")
         }
         ToolbarItem(placement: .topBarTrailing) {
@@ -761,7 +788,7 @@ struct ItemDocumentView: View {
                 Label("More", systemImage: "ellipsis")
                     .labelStyle(.iconOnly)
             }
-            .tint(Color.primary)
+            .tint(ListsTokens.neutralControlTint)
             .accessibilityIdentifier("document.menu")
             .itemMutationErrorAlert($itemActionError)
         }
@@ -1021,6 +1048,7 @@ struct ItemDocumentView: View {
             }
         }
         var actions: [UIMenuElement] = [action("Photos and Videos", "photo.on.rectangle", "document.attachment.photos") { showingPhotoPicker = true }]
+        #if !os(visionOS)
         if UIImagePickerController.isSourceTypeAvailable(.camera) {
             actions.append(action("Take Photo", "camera", "document.attachment.camera") { showingCamera = true })
             actions.append(action("Record Video", "video", "document.attachment.video") {
@@ -1028,6 +1056,7 @@ struct ItemDocumentView: View {
                 else { attachmentFailureMessage = "Stop and save the current recording before recording video."; restoreAttachmentSelection() }
             })
         }
+        #endif
         if VNDocumentCameraViewController.isSupported {
             actions.append(action("Scan Document", "doc.viewfinder", "document.attachment.scan") { showingScanner = true })
         }
@@ -1456,7 +1485,7 @@ struct ItemDocumentView: View {
                     .accessibilityHidden(true)
             }
             .foregroundStyle(.primary)
-            .frame(minHeight: 44)
+            .frame(minHeight: ListsDensity.actionSize)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1574,7 +1603,7 @@ struct ItemDocumentView: View {
                 applyNow(); showingDatabaseProperties = true
             } label: {
                 Image(systemName: "plus").font(.body.weight(.medium))
-                    .frame(width: 44, height: 44)
+                    .frame(width: ListsDensity.actionSize, height: ListsDensity.actionSize)
                     .background(Color(.tertiarySystemFill), in: Circle())
             }
             .buttonStyle(.plain)
@@ -1702,7 +1731,7 @@ struct ItemDocumentView: View {
             }
         }
         .foregroundStyle(color)
-        .frame(width: 44, height: 44)
+        .frame(width: ListsDensity.actionSize, height: ListsDensity.actionSize)
         .background(Color(.tertiarySystemFill), in: Circle())
         .contentShape(Circle())
     }
@@ -1720,7 +1749,7 @@ struct ItemDocumentView: View {
         Image(systemName: symbol)
             .font(.body)
             .foregroundStyle(active ? Color.blue : Color.primary)
-            .frame(width: 44, height: 44)
+            .frame(width: ListsDensity.actionSize, height: ListsDensity.actionSize)
             .background(Color(.tertiarySystemFill), in: Circle())
             .contentShape(Circle())
     }
@@ -2512,7 +2541,7 @@ struct DocumentLinkPickerSheet: View {
                     .accessibilityIdentifier("document.linkPicker.document.search")
             }
             .padding(.horizontal, 14)
-            .frame(height: 44)
+            .frame(height: ListsDensity.actionSize)
             .background(Color(.secondarySystemFill), in: Capsule())
 
             if availableDocuments.isEmpty {

@@ -41,6 +41,8 @@ struct ListsApp: App {
         }
         #if targetEnvironment(macCatalyst)
         .defaultSize(width: 1152, height: 768)
+        #elseif os(visionOS)
+        .defaultSize(width: 1240, height: 820)
         #endif
         .commands { ListsCommands(openings: library.openings) }
     }

@@ -52,7 +52,7 @@ final class InlineEditToolbar: KeyboardGlassBar {
     /// so adjacent active (blue) fills read as distinct rather than running
     /// together — while `.equalSpacing` keeps the end buttons pinned at the 4pt
     /// concentric inset, so they still fill the pill's rounded corners exactly.
-    private static let iconButtonWidth: CGFloat = 44
+    private static let iconButtonWidth: CGFloat = ListsDensity.actionSize
 
     convenience init(delegate: InlineEditToolbarDelegate) {
         self.init()

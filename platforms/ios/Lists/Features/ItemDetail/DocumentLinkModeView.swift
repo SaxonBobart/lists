@@ -405,7 +405,7 @@ struct DocumentLinkShelfView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .floatingSurface(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .accessibilityIdentifier("document.linkMode.shelf")
         .accessibilityHint("Open a list and tap the document to link.")
     }
@@ -459,7 +459,7 @@ struct DocumentLinkShelfView: View {
             .scrollIndicators(.hidden)
         }
         .padding(12)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .floatingSurface(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .accessibilityIdentifier("document.linkMode.headingChooser")
     }
 

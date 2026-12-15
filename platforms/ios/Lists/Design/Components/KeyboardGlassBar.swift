@@ -10,11 +10,15 @@ import UIKit
 /// distance from the keyboard — pixel-identical across the app.
 class KeyboardGlassBar: UIView {
     /// Liquid Glass pill (iOS 26). Bar content lives in `pillContent`.
+    #if os(visionOS)
+    private let pill = UIVisualEffectView(effect: nil)
+    static let pillHeight: CGFloat = 60
+    #else
     private let pill = UIVisualEffectView(effect: UIGlassEffect())
-
     static let pillHeight: CGFloat = 48
-    static let buttonHeight: CGFloat = 44
-    static let buttonWidth: CGFloat = 50
+    #endif
+    static let buttonHeight: CGFloat = ListsDensity.actionSize
+    static let buttonWidth: CGFloat = max(50, buttonHeight)
     static let edgeInset: CGFloat = 8
     /// Horizontal inset used by compact button rows inside the 48pt pill. The
     /// markdown bar uses its own scroll rhythm, but inline-edit bars still use
@@ -98,10 +102,12 @@ class KeyboardGlassBar: UIView {
     }
 
     private func syncHeightWithSafeArea() {
+        #if !os(visionOS)
         let height = preferredHeight
         guard frame.height != height else { return }
         frame.size.height = height
         superview?.setNeedsLayout()
+        #endif
     }
 
     // MARK: Shared button styling

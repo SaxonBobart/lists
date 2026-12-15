@@ -54,7 +54,7 @@ struct EarlyReminderCustomSheet: View {
                         Image(systemName: "xmark")
                             .accessibilityLabel("Cancel")
                     }
-                    .tint(.primary)
+                    .tint(ListsTokens.neutralControlTint)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -64,7 +64,7 @@ struct EarlyReminderCustomSheet: View {
                         Image(systemName: "checkmark")
                             .accessibilityLabel("Apply")
                     }
-                    .tint(.primary)
+                    .tint(ListsTokens.neutralControlTint)
                 }
             }
         }

@@ -26,6 +26,9 @@ and specified in [PRODUCT-SPEC](../PRODUCT-SPEC.md).
 - Exercise the iPad sidebar and Mac window at different widths with a hardware
   keyboard. Verify sandboxed file access, keyboard commands, and Mac alert
   delivery in signed builds.
+- Check visionOS on Apple Vision Pro. Try gaze and pinch selection in nested
+  lists, keyboard and ornament focus across table cells, resizing with
+  Contents open, and calendar widget readability at different distances.
 - Review Markdown round trips with external editors. Change both copies
   between export and import and verify that recovery preserves each one.
 

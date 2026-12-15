@@ -238,7 +238,21 @@ final class CalendarTimelineController: UIViewController, UIGestureRecognizerDel
     private var creationMoved = false
     private var feedbackDay = 0
     private var settleDuration: Double = 0.25
+    #if !os(visionOS)
     private lazy var pageFeedback = UISelectionFeedbackGenerator(view: view)
+    #endif
+
+    private func preparePageFeedback() {
+        #if !os(visionOS)
+        pageFeedback.prepare()
+        #endif
+    }
+
+    private func pageHaptic() {
+        #if !os(visionOS)
+        pageFeedback.selectionChanged()
+        #endif
+    }
     private var settling: CADisplayLink?
     private var settleStart: CFTimeInterval = 0
     private var settleFrom: CGFloat = 0
@@ -443,7 +457,7 @@ final class CalendarTimelineController: UIViewController, UIGestureRecognizerDel
                 dismissEditMenu()
                 pagePan = true
                 panOriginProgress = pageProgress
-                pageFeedback.prepare()
+                preparePageFeedback()
             }
         case .changed:
             if pagePan {
@@ -484,8 +498,8 @@ final class CalendarTimelineController: UIViewController, UIGestureRecognizerDel
         configuration.onPageProgress(pageProgress)
         let day = Int(pageProgress.rounded())
         if day != feedbackDay {
-            pageFeedback.selectionChanged()
-            pageFeedback.prepare()
+            pageHaptic()
+            preparePageFeedback()
             feedbackDay = day
         }
     }
@@ -514,7 +528,7 @@ final class CalendarTimelineController: UIViewController, UIGestureRecognizerDel
     private func completePage() {
         settling?.invalidate()
         settling = nil
-        if feedbackDay != settleDirection { pageFeedback.selectionChanged() }
+        if feedbackDay != settleDirection { pageHaptic() }
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
         withTransaction(transaction) {
@@ -532,8 +546,8 @@ final class CalendarTimelineController: UIViewController, UIGestureRecognizerDel
         scroll.panGestureRecognizer.isEnabled = false
         active = .init(mode: mode, target: target, origin: point, location: point)
         creationMoved = false
-        pageFeedback.prepare()
-        if mode != .create { pageFeedback.selectionChanged() }
+        preparePageFeedback()
+        if mode != .create { pageHaptic() }
         configuration.onSelect(target?.id)
         displayLink?.invalidate()
         displayLink = CADisplayLink(target: self, selector: #selector(tick(_:)))
@@ -546,7 +560,7 @@ final class CalendarTimelineController: UIViewController, UIGestureRecognizerDel
         if let active, active.mode == .create, !creationMoved,
            hypot(active.location.x - active.origin.x, active.location.y - active.origin.y) > 4 {
             creationMoved = true
-            pageFeedback.selectionChanged()
+            pageHaptic()
         }
         configuration.onPreview(active)
     }
@@ -581,7 +595,7 @@ final class CalendarTimelineController: UIViewController, UIGestureRecognizerDel
 
     private func finish(cancelled: Bool) {
         let result = active
-        if !cancelled, let result, result.mode != .create { pageFeedback.selectionChanged() }
+        if !cancelled, let result, result.mode != .create { pageHaptic() }
         stopTracking()
         configuration.onFinish(cancelled ? nil : result)
         if !cancelled { updateEditMenu() }

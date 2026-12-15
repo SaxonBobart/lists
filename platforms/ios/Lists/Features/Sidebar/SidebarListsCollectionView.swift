@@ -187,7 +187,7 @@ extension SidebarListsCollectionView {
         /// Trailing region that toggles a list's child visibility instead of
         /// navigating. Matches the visible chevron column plus comfortable tap
         /// padding.
-        private static let disclosureTapWidth: CGFloat = 56
+        private static let disclosureTapWidth: CGFloat = ListsDensity.usesSpatialControls ? 60 : 56
 
         private enum RowState: Equatable {
             case list(name: String, color: String, icon: String, count: Int,
@@ -305,7 +305,7 @@ extension SidebarListsCollectionView {
                         count: count
                     )
                 }
-                .margins(.vertical, ListsDensity.usesMacControls ? 5 : 7)
+                .margins(.vertical, ListsDensity.sidebarVerticalInset)
                 .margins(.horizontal, ListsDensity.sidebarInset)
                 var background = UIBackgroundConfiguration.listCell()
                 if ListsDensity.usesMacControls {
@@ -358,7 +358,7 @@ extension SidebarListsCollectionView {
                         if !ListsDensity.usesMacControls { DecorativeChevron() }
                     }
                 }
-                .margins(.vertical, ListsDensity.usesMacControls ? 5 : 7)
+                .margins(.vertical, ListsDensity.sidebarVerticalInset)
                 .margins(.horizontal, ListsDensity.sidebarInset)
                 let selected = parent.selectedDestination == .recentlyDeleted
                 var background = UIBackgroundConfiguration.listCell()

@@ -41,7 +41,7 @@ struct MoveShelfView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
-                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .floatingSurface(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .padding(.horizontal, 16)
                 .padding(.bottom, 12)
                 .accessibilityIdentifier("move.shelf")

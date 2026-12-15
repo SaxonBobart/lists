@@ -3,6 +3,7 @@ options:
   bundleIdPrefix: io.github.saxonbobart.lists
   deploymentTarget:
     iOS: "26.0"
+    visionOS: "26.0"
   developmentLanguage: en
   createIntermediateGroups: true
   groupSortPosition: top
@@ -29,7 +30,10 @@ packages:
 targets:
   Lists:
     type: application
-    platform: iOS
+    supportedDestinations: [iOS, macCatalyst, visionOS]
+    deploymentTarget:
+      iOS: "26.0"
+      visionOS: "26.0"
     sources:
       - path: Lists
         excludes: [Resources/EditorRenderers]
@@ -78,6 +82,7 @@ targets:
         "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": Lists/ListsMac.entitlements
         "ENABLE_HARDENED_RUNTIME[sdk=macosx*]": YES
         TARGETED_DEVICE_FAMILY: "1,2,6"
+        "TARGETED_DEVICE_FAMILY[sdk=xr*]": "7"
         SUPPORTS_MACCATALYST: YES
         DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
         SWIFT_EMIT_LOC_STRINGS: YES
@@ -88,7 +93,10 @@ targets:
 
   ListsWidgets:
     type: app-extension
-    platform: iOS
+    supportedDestinations: [iOS, macCatalyst, visionOS]
+    deploymentTarget:
+      iOS: "26.0"
+      visionOS: "26.0"
     sources:
       - path: ListsWidgets
       - path: Lists/App/ListsRoute.swift
@@ -107,6 +115,7 @@ targets:
         "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": ListsWidgets/ListsWidgetsMac.entitlements
         "ENABLE_HARDENED_RUNTIME[sdk=macosx*]": YES
         TARGETED_DEVICE_FAMILY: "1,2,6"
+        "TARGETED_DEVICE_FAMILY[sdk=xr*]": "7"
         SUPPORTS_MACCATALYST: YES
         DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
         SKIP_INSTALL: YES
@@ -116,7 +125,10 @@ targets:
 
   ListsTests:
     type: bundle.unit-test
-    platform: iOS
+    supportedDestinations: [iOS, macCatalyst, visionOS]
+    deploymentTarget:
+      iOS: "26.0"
+      visionOS: "26.0"
     sources:
       - path: ListsTests
         excludes:
@@ -131,10 +143,12 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: "$(LISTS_BUNDLE_ID).tests"
         # The stored pixel references describe iOS controls and metrics.
         "EXCLUDED_SOURCE_FILE_NAMES[sdk=macosx*]": "*SnapshotTests.swift SnapshotEnvironment.swift"
+        "EXCLUDED_SOURCE_FILE_NAMES[sdk=xr*]": "*SnapshotTests.swift SnapshotEnvironment.swift"
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Lists.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Lists"
         BUNDLE_LOADER: "$(TEST_HOST)"
         GENERATE_INFOPLIST_FILE: YES
         TARGETED_DEVICE_FAMILY: "1,2,6"
+        "TARGETED_DEVICE_FAMILY[sdk=xr*]": "7"
         SUPPORTS_MACCATALYST: YES
         DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
 

@@ -166,7 +166,7 @@ struct SidebarView: View {
         .environment(\.attachmentMoveSession, moveSession)
         .environment(\.moveShelfHeight, moveSession.isActive ? moveShelfHeight : 0)
         #if !targetEnvironment(macCatalyst)
-        .tint(.primary)
+        .tint(ListsTokens.neutralControlTint)
         #endif
         .itemMutationErrorAlert($operationError, title: "Couldn’t Update List")
     }
@@ -338,7 +338,9 @@ struct SidebarView: View {
                         .font(.title2.bold())
                         .fixedSize()
                 }
+                #if !os(visionOS)
                 .sharedBackgroundVisibility(.hidden)
+                #endif
             }
             if !isSearchActive && !isDestinationModeActive {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -440,7 +442,8 @@ struct SidebarView: View {
 
     private var showsSidebarControls: Bool { usesSplitView && sizeClass == .regular }
     private var sidebarControlSize: CGFloat {
-        ListsDensity.usesMacControls ? 32 : (showsSidebarControls ? 52 : 64)
+        if ListsDensity.usesSpatialControls { return 60 }
+        return ListsDensity.usesMacControls ? 32 : (showsSidebarControls ? 52 : 64)
     }
 
     private var bottomSearchControls: some View {
@@ -456,8 +459,11 @@ struct SidebarView: View {
                 Button("Search", systemImage: "magnifyingglass", action: activateSearch)
                     .labelStyle(.iconOnly)
                     .font(.title2)
+                    #if os(visionOS)
+                    .buttonStyle(.plain)
+                    #endif
                     .frame(width: sidebarControlSize, height: sidebarControlSize)
-                    .glassEffect(.regular.interactive(), in: Circle())
+                    .floatingSurface(in: Circle(), interactive: true)
                     .accessibilityIdentifier("sidebar.search.open")
                 Spacer(minLength: 0)
             }
@@ -475,8 +481,8 @@ struct SidebarView: View {
             }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Close Search")
-                .frame(width: 44, height: 44)
-                .glassEffect(.regular, in: Circle())
+                .frame(width: ListsDensity.actionSize, height: ListsDensity.actionSize)
+                .floatingSurface(in: Circle())
                 .accessibilityIdentifier("sidebar.search.close")
         } else {
             FloatingAddButton(
@@ -790,12 +796,15 @@ struct LibrarySearchPresentation: ViewModifier {
                     .searchable(text: $text, isPresented: $isPresented, placement: .navigationBarDrawer(displayMode: .always), prompt: Text(prompt))
                     .searchFocused($focused)
                     .searchDictationBehavior(.inline(activation: .onSelect))
+                    #if !os(visionOS)
                     .background { LibrarySearchNavigationPlacement().frame(width: 0, height: 0) }
+                    #endif
             }
         }
     }
 }
 
+#if !os(visionOS)
 /// Keep native search in the current navigation bar when the software keyboard opens.
 /// SwiftUI's drawer placement alone still allows UIKit toolbar integration.
 private struct LibrarySearchNavigationPlacement: UIViewControllerRepresentable {
@@ -836,3 +845,4 @@ private struct LibrarySearchNavigationPlacement: UIViewControllerRepresentable {
         }
     }
 }
+#endif

@@ -41,7 +41,13 @@ struct WindowLayoutTests {
             bar.safeAreaInsetsDidChange()
             let expected = KeyboardGlassBar.pillHeight + 2 * KeyboardGlassBar.keyboardVerticalInset + inset
             #expect(bar.intrinsicContentSize.height == expected)
+            #if os(visionOS)
+            // SwiftUI sizes the ornament. Receiving a different safe-area inset
+            // must not let the embedded UIView override its host's proposal.
+            #expect(bar.bounds.height == KeyboardGlassBar.pillHeight + 2 * KeyboardGlassBar.keyboardVerticalInset)
+            #else
             #expect(bar.bounds.height == expected)
+            #endif
             #expect(bar.sizeThatFits(CGSize(width: 600, height: 30)) == CGSize(width: 600, height: expected))
         }
     }
@@ -61,6 +67,12 @@ struct WindowLayoutTests {
         for width in [host.view.bounds.width, host.view.bounds.width - 50, host.view.bounds.width] {
             let height = bar.intrinsicContentSize.height
             bar.frame = CGRect(x: 0, y: host.view.bounds.maxY - height, width: width, height: height)
+            #if os(visionOS)
+            // The representable's host recomputes its proposal after the
+            // first frame establishes the actual insets of this window.
+            let fitted = bar.sizeThatFits(bar.bounds.size).height
+            bar.frame = CGRect(x: 0, y: host.view.bounds.maxY - fitted, width: width, height: fitted)
+            #endif
             bar.layoutIfNeeded()
             let guide = bar.safeAreaLayoutGuide.layoutFrame
             let pill = try #require(bar.subviews.first { $0 is UIVisualEffectView })
@@ -90,7 +102,10 @@ struct WindowLayoutTests {
             root.present(sheet, animated: false) { continuation.resume() }
         }
         let sheetWindow = try #require(sheet.view.window)
-        #if !targetEnvironment(macCatalyst)
+        #if os(visionOS)
+        // A system sheet has a separate window within the same presentation.
+        #expect(sheetWindow !== window)
+        #elseif !targetEnvironment(macCatalyst)
         #expect(sheetWindow === window)
         #endif
         #expect(root.presentedViewController === sheet)

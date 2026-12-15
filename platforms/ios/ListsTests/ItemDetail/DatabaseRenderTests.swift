@@ -293,9 +293,11 @@ struct DatabaseRenderTests {
             }
             let views = textViews(host.view)
             let title = try #require(views.first { $0.accessibilityIdentifier == "document.title" })
-            #expect(title.inputAccessoryView == nil)
+            #expect(title.accessibilityLabel == String(localized: "Title"))
+            #expect((title as? ListsEditingTextView)?.editingBar == nil)
             let body = try #require(views.first { $0.accessibilityIdentifier == "document.body" })
-            #expect(body.inputAccessoryView is MarkdownReminderToolbar)
+            #expect(body.accessibilityLabel == String(localized: "Notes"))
+            #expect((body as? ListsEditingTextView)?.editingBar is MarkdownReminderToolbar)
         }
     }
     @Test func compactAndDetailsMonthRenderFromSharedProjection() async throws {

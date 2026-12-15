@@ -56,20 +56,33 @@ private struct WidgetPage: View {
     @Environment(\.widgetRenderingMode) private var rendering
     @Environment(\.showsWidgetContainerBackground) private var backgroundVisible
 
+    #if os(visionOS)
+    @Environment(\.levelOfDetail) private var detail
+    #endif
+
     private var layout: CalendarWidgetFace.Layout {
+        #if os(visionOS)
+        if detail == .simplified { return .date }
+        return family == .systemMedium ? .shortcuts : .month
+        #else
         switch family {
         case .accessoryRectangular: .rectangular
         case .accessoryCircular: .circular
         case .systemMedium: .shortcuts
         default: backgroundVisible ? .month : .date
         }
+        #endif
     }
 
     private var route: ListsRoute {
+        #if os(visionOS)
+        .calendar
+        #else
         switch family {
         case .accessoryRectangular, .accessoryCircular: .today
         default: .calendar
         }
+        #endif
     }
 
     var body: some View {

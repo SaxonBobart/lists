@@ -94,8 +94,9 @@ final class InlineEditController: NSObject, UITextViewDelegate, InlineEditToolba
         )
         titleView.text = item?.title ?? ""
         titleView.delegate = self
-        titleView.inputAccessoryView = toolbar
+        titleView.editingBar = toolbar
         titleView.returnKeyType = .done
+        titleView.accessibilityLabel = String(localized: "Title")
         titleView.accessibilityIdentifier = "inline.editor.title"
 
         tagsView.configureAsInlineField(
@@ -106,10 +107,11 @@ final class InlineEditController: NSObject, UITextViewDelegate, InlineEditToolba
         tagsView.tintColor = caret
         tagsView.text = (item?.tags ?? []).map { "#\($0)" }.joined(separator: " ")
         tagsView.delegate = self
-        tagsView.inputAccessoryView = toolbar
+        tagsView.editingBar = toolbar
         tagsView.returnKeyType = .done
         tagsView.autocapitalizationType = .none
         tagsView.autocorrectionType = .no
+        tagsView.accessibilityLabel = String(localized: "Tags")
         tagsView.accessibilityIdentifier = "inline.editor.tags"
     }
 
@@ -342,12 +344,14 @@ final class InlineEditController: NSObject, UITextViewDelegate, InlineEditToolba
             self.toolbar.refresh()
         }
         let host = UIHostingController(rootView: view.onDisappear(perform: restore))
+        #if !os(visionOS)
         if fullScreen {
             host.modalPresentationStyle = .fullScreen
         } else if let sheet = host.sheetPresentationController {
             sheet.detents = [.medium(), .large()]
             sheet.prefersGrabberVisible = true
         }
+        #endif
         presenter.present(host, animated: true)
     }
 
