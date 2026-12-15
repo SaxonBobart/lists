@@ -2752,6 +2752,55 @@ public final class ItemStore {
         }
     }
 
+    /// Write a separate recovery document to Recently Deleted before changing
+    /// the original. Restoring that copy cannot re-enable a second alert.
+    @discardableResult
+    func applyMarkdownUpdate(_ update: PortableMarkdown.Update) async throws -> UUID {
+        try await withMutationScope { [self] in
+            try await flushPendingWritesUngated()
+            try validateMarkdownUpdate(update)
+            var previous = update.original
+            previous.id = UUID()
+            previous.title += " (before import)"
+            previous.deletedAt = .now
+            previous.parentId = nil
+            previous.calendarImport = nil
+            previous.reminder = nil
+            previous.triggers = nil
+            try await addUngated(previous)
+            // A queued native edit can land while the previous version is
+            // being written. Never replay a stale review over that edit.
+            try await flushPendingWritesUngated()
+            try validateMarkdownUpdate(update)
+            try await updateUngated(update.proposed)
+            return previous.id
+        }
+    }
+
+    private func validateMarkdownUpdate(_ update: PortableMarkdown.Update) throws {
+        guard isLoaded, !isBootstrapping, loadIssues.isEmpty, !hasPendingRestoreRecovery, !hasPendingDeletionRecovery,
+              let live = item(update.original.id), live.deletedAt == nil,
+              live.calendarImport == nil,
+              let list = lists.first(where: { $0.id == live.listId && $0.deletedAt == nil }) else {
+            throw PortableMarkdown.Failure.unavailable
+        }
+        guard live == update.original, update.proposed.id == live.id,
+              update.proposed.listId == live.listId,
+              update.proposed.deletedAt == nil else { throw PortableMarkdown.Failure.changed }
+        if live.customProperties != update.proposed.customProperties {
+            let fields = databaseFields(in: list)
+            for property in update.proposed.customProperties {
+                guard let old = live.customProperties.first(where: { $0.id == property.id }),
+                      old.value != property.value else { continue }
+                guard let field = fields.first(where: { DatabaseSchema.property($0, in: live)?.id == old.id }),
+                      field.kind != nil,
+                      property.value.isEmpty || DatabaseSchema.decode(property.value, field: field) != nil else {
+                    throw PortableMarkdown.Failure.changed
+                }
+            }
+        }
+    }
+
     private func addUngated(_ item: Item) async throws {
         guard lists.contains(where: {
             $0.id == item.listId && $0.deletedAt == nil

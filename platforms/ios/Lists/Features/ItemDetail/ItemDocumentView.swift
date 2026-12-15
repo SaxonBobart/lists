@@ -51,6 +51,7 @@ struct ItemDocumentView: View {
     @State private var showingAttachmentSources = false
     @State private var showingPhotoPicker = false
     @State private var showingFileImporter = false
+    @State private var choosingMarkdownExport = false
     @State private var showingCamera = false
     @State private var showingScanner = false
     @State private var selectedPhotos: [PhotosPickerItem] = []
@@ -447,6 +448,15 @@ struct ItemDocumentView: View {
         .fileImporter(isPresented: $showingFileImporter, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             importSelectedFile(result)
         }
+        .modifier(MarkdownFileExporter(choosing: $choosingMarkdownExport, hasText: !draft.body.isEmpty) {
+            closeFormatPanel(refocusesBody: false)
+            focusBridge.endEditing()
+            applyNow()
+            try await store.flushPendingWrites()
+            guard let item = store.item(draft.id), item.deletedAt == nil,
+                  item.title == draft.title, item.body == draft.body else { throw PortableMarkdown.Failure.unsaved }
+            return item
+        })
         .overlay(alignment: .bottom) { importOverlay }
     }
 
@@ -681,6 +691,11 @@ struct ItemDocumentView: View {
                     Label("Copy As", systemImage: "doc.on.doc")
                 }
                 .accessibilityIdentifier("document.copy.menu")
+                Button("Export Markdown", systemImage: "square.and.arrow.up") {
+                    choosingMarkdownExport = true
+                }
+                .disabled(isImportingAttachment)
+                .accessibilityIdentifier("document.export.markdown")
             } label: {
                 Label("More", systemImage: "ellipsis")
                     .labelStyle(.iconOnly)

@@ -29,6 +29,14 @@ title-based Markdown item filenames and optional child-list directories.
 Stable ids remain in frontmatter. `FrontmatterCodec` uses Yams and preserves
 unknown item metadata, including unsupported custom-property values.
 
+`PortableMarkdown` handles single-document exchange. Export adds a SHA-256
+revision comment to a copy of the canonical document. `MarkdownFileAccess`
+coordinates bounded reads while the selected file is accessible. The review
+screen shows an immutable proposal. `ItemStore.applyMarkdownUpdate` checks
+the live item and field types before and after writing a recovery copy,
+then uses the normal ordered edit and link repair path. The revision detects
+stale snapshots. An update also requires explicit user action.
+
 `AttachmentStore` confines paths to the library, imports original bytes and
 quarantines recoverable orphan files. Document attachments live under
 `Attachments/`. Collection files live in a list's `.files/` directory, with

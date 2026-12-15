@@ -68,7 +68,7 @@ public enum FrontmatterCodec {
         return item
     }
 
-    private static func splitFrontmatter(_ source: String) throws -> (frontmatter: String, body: String) {
+    static func splitFrontmatter(_ source: String) throws -> (frontmatter: String, body: String) {
         // Accept files starting with "---\n" or BOM + "---\n"
         let stripped = source.trimmingPrefix("\u{FEFF}")
         guard stripped.hasPrefix("---\n") else { throw Error.missingOpener }

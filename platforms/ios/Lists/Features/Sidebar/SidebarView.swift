@@ -41,6 +41,7 @@ struct SidebarView: View {
     @State private var showingNewList = false
     @State private var newSubListParent: ItemList?
     @State private var showingSettings = false
+    @State private var choosingMarkdownFile = false
     @State private var editingList: ItemList?
     @State private var movingList: ItemList?
     @State private var captureTarget: CaptureTarget?
@@ -139,6 +140,9 @@ struct SidebarView: View {
                 if !isSearchActive && !documentLinkSession.isActive {
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
+                            Button("Import Markdown", systemImage: "square.and.arrow.down") { choosingMarkdownFile = true }
+                                .disabled(moveSession.isActive)
+                                .accessibilityIdentifier("sidebar.import.markdown")
                             Button("Connect Calendar", systemImage: "calendar.badge.plus") { showingCalendarConnections = true }
                                 .disabled(moveSession.isActive)
                                 .accessibilityIdentifier("sidebar.calendarconnection")
@@ -244,6 +248,7 @@ struct SidebarView: View {
             .sheet(isPresented: $showingEditLists) {
                 EditListsSheet(store: store, autoListPrefs: autoListPrefs)
             }
+            .modifier(MarkdownFileImporter(selecting: $choosingMarkdownFile, store: store) { detailItem = $0 })
             .sheet(item: $captureTarget) { target in
                 QuickCaptureSheet(
                     store: store,

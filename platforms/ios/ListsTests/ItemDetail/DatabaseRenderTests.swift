@@ -22,6 +22,32 @@ struct DatabaseRenderTests {
         #expect(DatabaseSchema.set(status.options[1].id.uuidString, field: status, in: &note)); try await store.add(note)
         return (store, list, note, root)
     }
+    @Test func reviewExternalPropertyAndTextChangesBeforeWriting() async throws {
+        let (store, list, note, root) = try await fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let live = try #require(store.item(note.id))
+        let options = list.databaseFields[0].options
+        let data = try PortableMarkdown.export(live, as: .document)
+        let edited = String(decoding: data, as: UTF8.self)
+            .replacingOccurrences(of: "Design notes", with: "Design decisions")
+            .replacingOccurrences(of: "Keep the useful details together.", with: "- [x] Choose colours\n- [ ] Check text size")
+            .replacingOccurrences(of: "value: " + options[1].id.uuidString, with: "value: " + options[0].id.uuidString)
+        let file = try PortableMarkdown.read(Data(edited.utf8), named: "Design notes.md")
+        let match = try await PortableMarkdown.compareInBackground(file, to: live, fields: list.databaseFields)
+        let request = MarkdownImportReview.Request(file: file, match: match)
+        #expect(request.update?.changes == ["Title", "Text", "Status"])
+        let view = MarkdownImportReview(request: request, store: store) { _ in Issue.record("Review must not save automatically") }
+        try await render(view, name: "markdown-review", scheme: .light)
+        try await render(view, name: "markdown-review-accessible", width: 375, size: .accessibility1)
+        var changed = live
+        changed.body = "Edited elsewhere"
+        let stale = try PortableMarkdown.compare(file, to: changed, fields: list.databaseFields)
+        let copy = MarkdownImportReview.Request(file: file, match: stale)
+        #expect(copy.update == nil)
+        try await render(MarkdownImportReview(request: copy, store: store) { _ in }, name: "markdown-conflict")
+        #expect(store.item(note.id) == live)
+    }
+
     @Test func captureFromSavedViewsShowsOnlySuggestedValues() async throws {
         let (store, list, _, root) = try await fixture()
         defer { try? FileManager.default.removeItem(at: root) }

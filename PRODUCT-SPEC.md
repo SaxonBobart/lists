@@ -358,6 +358,27 @@ Important rules:
 - Soft-deleted data uses tombstone fields so deletes remain explicit and recoverable. Deleting an item cascades to live descendants, and restoring that item restores descendants deleted by the same operation. Deleting a list cascades to descendant lists and live items inside those lists. Restoring a list restores descendant lists and live items deleted by that list operation. Restoring an item whose parent or list is still tombstoned detaches or moves it to a safe visible place, with restored descendants following that item's live list/section. Restoring a child list whose parent is still tombstoned detaches the child to the sidebar root.
 - iOS storage is not Files.app visible and is not iCloud Drive backed.
 
+### Edit a file outside Lists
+
+More → Export Markdown on a document saves its Markdown body alone or a
+document with details. The latter includes the ordinary YAML header and a
+revision comment. Links remain links. Use Settings → Export Library for a
+complete snapshot with attachments.
+
+Home → More → Import Markdown previews one UTF-8 file up to 4 MiB. Plain
+text becomes a note named for its file. Unrecognised or incomplete headers
+stay in the note. A copy has a fresh identity and keeps text, tags, dates
+and values. It starts independently of any parent, completion, series,
+account or alert. Selecting a file alone never changes the library.
+
+For the same unchanged original, people can compare text, review changes
+and choose Update Original or Add Copy. Updates support title, body, tags,
+priority, flag, validated property values and simple dates. Editing a series
+or active alert's schedule, changing identity or ownership, or a stale or
+missing revision leaves only the copy option. Linked calendar originals
+are also copy-only. A second check protects intervening edits. A recovery
+copy in Recently Deleted precedes an update and carries no active alerts.
+
 ## Tasks
 
 Tasks have a checkbox state, optional due date/time, optional early reminder, priority, flag, tag, list, section, and markdown body.
