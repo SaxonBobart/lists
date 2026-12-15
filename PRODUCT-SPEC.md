@@ -515,6 +515,15 @@ time and notification access. If delivery is quiet, summarized or unconfirmed,
 the response says so. Save Note preserves the supplied Markdown. Timed events default
 to one hour. All-day events include the chosen last day.
 
+Read Today and Complete Task require authentication. Read Today gives counts
+and up to three titles with times, omitting notes, finished work and private
+body text. Complete Task uses the full task name, offers distinct matches and
+requires confirmation. An ambiguous match or a change during confirmation
+leaves the task alone. A repeating task advances one occurrence.
+
+On Mac, add Lists actions to a custom shortcut in Shortcuts. On supported
+devices the app also provides ready-made shortcuts.
+
 Show Today and Show Calendar work without a pinned tile. Keyboard commands
 open Today (⌘1), Calendar (⌘2) or a new task (⌘N), note (⇧⌘N) or event
 (⌥⌘N). Home, smart lists and these commands share the Default List setting.
@@ -560,8 +569,7 @@ background is removed or the text needs more space, the date takes priority.
 The medium widget adds Today and blank task, note and event drafts. At a
 distance, the visionOS widget simplifies to the date. Lock
 Screen date widgets open Today. The three iOS Control Center actions each open a
-blank draft after authentication. Settings → Siri & Widgets leads to the
-app's Shortcuts page. Widgets never receive item titles, counts or notes.
+blank draft after authentication. Settings → Siri & Widgets opens Shortcuts and explains the available actions. Widgets never receive item titles, counts or notes.
 
 ## Shared item actions and clipboard
 

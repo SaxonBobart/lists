@@ -125,3 +125,133 @@ final class ShortcutLibrary {
         return Saved(id: item.id, destination: list.name, delivery: delivery)
     }
 }
+
+extension ShortcutLibrary {
+    /// Use the same day boundaries as Today. A timed calendar event that
+    /// ended this morning stays in Calendar but needn't be read as upcoming.
+    func readToday(now: Date = .now) async throws -> String {
+        let active = Set(try await availableLists().map(\.id))
+        guard library.store.loadIssues.isEmpty else { throw Failure.cannotRead }
+        let open = library.store.items(for: .today, now: now).filter { item in
+            guard active.contains(item.listId), item.type != .note, !item.done else { return false }
+            if item.type == .event, !item.completable, let end = item.end { return end > now }
+            return true
+        }
+        let day = TodaySmartListSections.split(open, now: now)
+        var lines: [String] = []
+        if day.today.isEmpty {
+            lines.append("Nothing left for today.")
+        } else {
+            lines.append(day.today.count == 1 ? "One item left today." : "\(day.today.count) items left today.")
+            for item in day.today.prefix(3) {
+                let title = Self.spoken(item.title)
+                if item.dueAllDay {
+                    lines.append("All day, \(title).")
+                } else if let due = item.due {
+                    if item.type == .event, due < now, let end = item.end, end > now {
+                        lines.append("In progress, \(title).")
+                    } else {
+                        let time = due.formatted(date: .omitted, time: .shortened)
+                        let prefix = item.type == .task ? "Due at \(time)" : "At \(time)"
+                        lines.append("\(prefix), \(title).")
+                    }
+                }
+            }
+        }
+        if !day.overdue.isEmpty {
+            lines.append(day.overdue.count == 1 ? "One item is overdue." : "\(day.overdue.count) items are overdue.")
+        }
+        return lines.joined(separator: " ")
+    }
+
+    struct TaskChoice: Sendable, Equatable {
+        let id: UUID
+        let revision: String
+        let title: String
+        let context: String
+        let repeats: Bool
+    }
+
+    enum SelectionError: LocalizedError, Equatable {
+        case noMatch, ambiguous, changed, cannotComplete
+
+        var errorDescription: String? {
+            switch self {
+            case .noMatch: "No open task has that name. Try its full title."
+            case .ambiguous: "Several tasks match. Choose a list or open Lists to check the right one."
+            case .changed: "That task changed. Check it in Lists before trying again."
+            case .cannotComplete: "Lists couldn’t complete the task. Open Lists to review it."
+            }
+        }
+    }
+
+    func findTasks(named name: String, listID: String?) async throws -> [TaskChoice] {
+        let lists = try await availableLists()
+        guard library.store.loadIssues.isEmpty else { throw Failure.cannotRead }
+        let paths = Self.listPaths(lists)
+        if let listID, paths[listID] == nil { throw Failure.noDestination }
+        let query = Self.normalized(name)
+        guard !query.isEmpty else { throw SelectionError.noMatch }
+        var choices: [TaskChoice] = []
+        for item in library.store.items where item.type == .task && !item.done && item.deletedAt == nil {
+            guard listID == nil || listID == item.listId,
+                  let path = paths[item.listId], Self.normalized(item.title) == query else { continue }
+            guard choices.count < 6 else { throw SelectionError.ambiguous }
+            choices.append(try choice(for: item, path: path))
+        }
+        guard !choices.isEmpty else { throw SelectionError.noMatch }
+        let contexts = Set(choices.map { Self.normalized($0.context) })
+        guard contexts.count == choices.count else { throw SelectionError.ambiguous }
+        return choices.sorted { $0.context.localizedStandardCompare($1.context) == .orderedAscending }
+    }
+
+    func complete(_ choice: TaskChoice) async throws {
+        let paths = Self.listPaths(try await availableLists())
+        guard library.store.loadIssues.isEmpty, let item = library.store.item(choice.id),
+              let path = paths[item.listId], item.type == .task, !item.done, item.deletedAt == nil,
+              try self.choice(for: item, path: path) == choice else { throw SelectionError.changed }
+        try Task.checkCancellation()
+        do {
+            try await library.store.completeIfUnchanged(choice.id, revision: choice.revision)
+        } catch is ItemCompletionChange.Unavailable {
+            throw SelectionError.changed
+        } catch {
+            throw SelectionError.cannotComplete
+        }
+    }
+
+    private func choice(for item: Item, path: String) throws -> TaskChoice {
+        var parts = [path]
+        if let parentID = item.parentId {
+            guard let parent = library.store.item(parentID), parent.listId == item.listId, parent.deletedAt == nil
+            else { throw SelectionError.ambiguous }
+            parts.append("Under \(Self.spoken(parent.title))")
+        }
+        if let due = item.due {
+            parts.append("Due \(due.formatted(date: .abbreviated, time: item.dueAllDay ? .omitted : .shortened))")
+        }
+        if item.recurrence != nil { parts.append("This occurrence only") }
+        guard let document = try? FrontmatterCodec.encode(item) else { throw Failure.cannotRead }
+        return TaskChoice(id: item.id, revision: FrontmatterCodec.revision(document), title: Self.spoken(item.title),
+                          context: parts.joined(separator: ". "), repeats: item.recurrence != nil)
+    }
+
+    private static func listPaths(_ lists: [ItemList]) -> [String: String] {
+        var paths: [String: String] = [:]
+        for list in DestinationList.choices(in: lists) {
+            paths[list.id] = [list.path, list.name].compactMap { $0 }.joined(separator: " › ")
+        }
+        return paths
+    }
+
+    private static func normalized(_ value: String) -> String {
+        value.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+    }
+
+    private static func spoken(_ value: String) -> String {
+        let line = value.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        if line.isEmpty { return "Untitled" }
+        return line.count > 100 ? String(line.prefix(99)) + "…" : line
+    }
+}

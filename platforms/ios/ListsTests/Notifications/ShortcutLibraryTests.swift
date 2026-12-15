@@ -212,4 +212,131 @@ struct ShortcutLibraryTests {
         let late = try await limited.actions.save(.init(kind: .reminder(at: .now.addingTimeInterval(3_600)), title: "Try again"))
         #expect(late.delivery == .unconfirmed && limited.library.store.items.count == 1)
     }
+
+    @Test func readTodayReportsOpenWorkAndKeepsPrivateDetailsOutOfSpeech() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.finish() }
+        let store = fixture.library.store
+        let result = try await ReadTodayIntent(library: fixture.actions).perform()
+        #expect(result.value == "Nothing left for today.")
+        #expect(store.isLoaded && fixture.library.openings.pending == nil)
+        let day = Calendar.current.startOfDay(for: .now)
+        let now = day.addingTimeInterval(36_000)
+        let next = EventDefaults.exclusiveEnd(through: day)
+        let yesterday = try #require(Calendar.current.date(byAdding: .day, value: -1, to: day))
+        let list = fixture.work.id
+        let items = [
+            Item(type: .event, title: "Conference", body: "secret address", listId: list, due: yesterday, dueAllDay: true, end: next),
+            Item(type: .event, title: "Finished trip", listId: list, due: yesterday, dueAllDay: true, end: day),
+            Item(type: .event, title: "Past call", listId: list, due: day, end: now),
+            Item(type: .event, title: "Opening talk", listId: list, due: now.addingTimeInterval(-300), end: now.addingTimeInterval(900)),
+            Item(type: .task, title: "Bring supplies", body: "secret request", listId: list, due: now.addingTimeInterval(900)),
+            Item(type: .task, title: "Fourth title", listId: list, due: now.addingTimeInterval(1800)),
+            Item(type: .task, title: "Overdue title", listId: list, due: yesterday),
+            Item(type: .task, title: "Earlier task", listId: list, done: true, due: day),
+            Item(type: .note, title: "Private journal", listId: list, due: day),
+            Item(type: .task, title: "Tomorrow", listId: list, due: next)
+        ]
+        for item in items { try await store.add(item) }
+        let spoken = try await fixture.actions.readToday(now: now)
+        #expect(spoken.contains("4 items left today."))
+        #expect(spoken.contains("All day, Conference."))
+        #expect(spoken.contains("In progress, Opening talk."))
+        #expect(spoken.contains("Bring supplies."))
+        #expect(spoken.hasSuffix("One item is overdue."))
+        for hidden in ["secret", "Finished trip", "Past call", "Fourth title", "Overdue title",
+                       "Earlier task", "Private journal", "Tomorrow", fixture.work.name] {
+            #expect(!spoken.contains(hidden))
+        }
+        #expect(ReadTodayIntent.authenticationPolicy == .requiresAuthentication)
+        #expect(CompleteTaskIntent.authenticationPolicy == .requiresAuthentication)
+    }
+
+    @Test func chooseByFullTitleAndNestedPathThenConfirmOneTaskOnly() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.finish() }
+        let actions = fixture.actions
+        let a = try await actions.save(.init(kind: .task(due: nil), title: "Café run", listID: "work"))
+        let b = try await actions.save(.init(kind: .task(due: nil), title: "Café run", body: "private\n", listID: "travel-work"))
+        let c = try await actions.save(.init(kind: .note, title: "Café run", listID: "travel-work"))
+        let d = try await actions.save(.init(kind: .task(due: nil), title: "Café run tomorrow", listID: "travel-work"))
+        let scoped = try await actions.findTasks(named: "CAFE RUN", listID: "work")
+        #expect(scoped.map(\.id) == [a.id])
+        var steps: [String] = []
+        let match = try await TaskConfirmation.complete(named: "  cafe   RUN \n", listID: nil, in: actions) { choices in
+            steps.append("choose")
+            #expect(choices.count == 2)
+            return choices.firstIndex(where: { $0.context == "Travel › Work" })
+        } confirm: { match in
+            steps.append("confirm")
+            #expect(match.id == b.id && !match.context.contains("private"))
+            #expect(fixture.library.store.item(b.id)?.done == false)
+        }
+        #expect(match.id == b.id && steps == ["choose", "confirm"])
+        #expect(fixture.library.store.item(b.id)?.done == true)
+        for untouched in [a.id, c.id, d.id] {
+            #expect(fixture.library.store.item(untouched)?.done == false)
+        }
+        await #expect(throws: ShortcutLibrary.SelectionError.noMatch) {
+            _ = try await actions.findTasks(named: "Café run", listID: "travel-work")
+        }
+        await #expect(throws: ShortcutLibrary.Failure.noDestination) {
+            _ = try await actions.findTasks(named: "Café run", listID: "missing")
+        }
+        let reopened = ItemStore(store: FileStore(root: fixture.root), scheduler: fixture.scheduler)
+        try await reopened.bootstrap()
+        #expect(reopened.item(b.id)?.done == true && reopened.item(b.id)?.body == "private\n")
+    }
+
+    @Test func refusalOrUnresolvableDuplicateLeavesEveryTaskAlone() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.finish() }
+        let actions = fixture.actions
+        let capture = ShortcutLibrary.Capture(kind: .task(due: nil), title: "Pay bill")
+        _ = try await actions.save(capture)
+        await #expect(throws: CancellationError.self) {
+            _ = try await TaskConfirmation.complete(named: capture.title, listID: nil, in: actions) { _ in
+                Issue.record("Unexpected choice for a single task")
+                return nil
+            } confirm: { _ in throw CancellationError() }
+        }
+        _ = try await actions.save(capture)
+        await #expect(throws: ShortcutLibrary.SelectionError.ambiguous) {
+            _ = try await actions.findTasks(named: capture.title, listID: nil)
+        }
+        #expect(fixture.library.store.items.allSatisfy { !$0.done })
+    }
+
+    @Test func anEditDuringConfirmationAndAReplayedRepeatCannotCompleteTheNewRevision() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.finish() }
+        try await fixture.library.prepare()
+        let store = fixture.library.store
+        let item = Item(type: .task, title: "Water the plants", listId: fixture.work.id,
+                        due: .now, recurrence: .init(rrule: "FREQ=DAILY"))
+        try await store.add(item)
+        let before = try #require(store.item(item.id))
+        #expect(before.recurrenceOccurrences.map(\.status) == [.open])
+        await #expect(throws: ShortcutLibrary.SelectionError.changed) {
+            _ = try await TaskConfirmation.complete(named: item.title, listID: nil, in: fixture.actions) { _ in
+                nil
+            } confirm: { choice in
+                #expect(choice.context.contains("This occurrence only"))
+                var current = try #require(store.item(item.id))
+                current.body = "Include the herbs"
+                try await store.update(current)
+            }
+        }
+        let after = try #require(store.item(item.id))
+        #expect(after.recurrenceOccurrences == before.recurrenceOccurrences)
+        #expect(after.due == before.due && !after.done)
+        let choices = try await fixture.actions.findTasks(named: item.title, listID: nil)
+        let captured = try #require(choices.first)
+        try await fixture.actions.complete(captured)
+        await #expect(throws: ShortcutLibrary.SelectionError.changed) { try await fixture.actions.complete(captured) }
+        let current = try #require(store.item(item.id))
+        #expect(!current.done && current.body == "Include the herbs")
+        #expect(current.recurrenceOccurrences.filter { $0.status == .completed }.count == 1)
+        #expect((current.due ?? .distantPast) > (item.due ?? .distantFuture))
+    }
 }

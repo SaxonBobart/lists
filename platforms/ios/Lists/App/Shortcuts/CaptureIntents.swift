@@ -124,6 +124,7 @@ struct AddEventIntent: AppIntent {
     }
 }
 
+#if !targetEnvironment(macCatalyst)
 struct ListsShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: AddReminderIntent(), phrases: [
@@ -142,6 +143,14 @@ struct ListsShortcuts: AppShortcutsProvider {
             "Add an event in \(.applicationName)",
             "Schedule an event in \(.applicationName)"
         ], shortTitle: "Add Event", systemImageName: "calendar.badge.plus")
+        AppShortcut(intent: ReadTodayIntent(), phrases: [
+            "Read my day in \(.applicationName)",
+            "What’s left today in \(.applicationName)"
+        ], shortTitle: "Read Today", systemImageName: "speaker.wave.2")
+        AppShortcut(intent: CompleteTaskIntent(), phrases: [
+            "Complete a task in \(.applicationName)",
+            "Mark a task complete in \(.applicationName)"
+        ], shortTitle: "Complete Task", systemImageName: "checkmark.circle.fill")
         AppShortcut(intent: ShowTodayIntent(), phrases: [
             "Show today in \(.applicationName)",
             "Open today in \(.applicationName)"
@@ -152,3 +161,4 @@ struct ListsShortcuts: AppShortcutsProvider {
         ], shortTitle: "Calendar", systemImageName: "calendar")
     }
 }
+#endif

@@ -42,8 +42,10 @@ is required. A dated
   On wide screens, Contents can stay beside the text as you write.
   Mac uses Mac Catalyst with the Mac interface idiom. The native visionOS
   app presents formatting tools in a window ornament.
-- Shortcuts can create a task, reminder, note or event and open Today or
-  Calendar. The calendar widget shows the date and offers shortcuts without
+- Shortcuts can create a task, reminder, note or event, open Today or
+  Calendar, read up to three titles left today and complete a task after
+  confirmation. On Mac, add Lists actions to a custom shortcut.
+  The calendar widget shows the date and offers shortcuts without
   displaying any personal entries. Settings explains the available actions.
 - The watch shows a summary of the paired iPhone’s day. Capture a task,
   reminder, note or timed event, or mark a task complete. Changes wait on

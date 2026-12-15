@@ -26,8 +26,11 @@ Recently Deleted.
 
 When you use Siri or Shortcuts, the system can present list names and paths
 for choosing a destination. Capture actions receive the values you provide
-and return a link to the new item. The calendar widget contains dates and
-shortcuts. It displays no personal titles or event details.
+and return a link to the new item. Read Today returns counts and up to
+three task or event titles and times. Complete Task may present the task,
+list path, parent title, date and repeat status for disambiguation and
+confirmation. These actions require authentication. Neither reads document
+bodies aloud. The calendar widget contains dates and shortcuts. It displays no personal titles or event details.
 
 The Apple Watch companion uses Apple’s Watch Connectivity service with
 the paired iPhone. Opening Lists on your watch requests a summary that

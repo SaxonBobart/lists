@@ -5,16 +5,27 @@ struct ShortcutsSettingsView: View {
     var body: some View {
         Form {
             Section {
-                #if !targetEnvironment(macCatalyst)
+                #if targetEnvironment(macCatalyst)
+                if let url = URL(string: "shortcuts://") {
+                    Link(destination: url) {
+                        Label("Open Shortcuts", systemImage: "arrow.up.forward.app")
+                    }
+                    .accessibilityIdentifier("settings.shortcuts.open")
+                }
+                #else
                 SiriTipView(intent: AddReminderIntent())
                     .accessibilityIdentifier("settings.shortcuts.reminder")
-                #endif
                 ShortcutsLink()
                     .accessibilityIdentifier("settings.shortcuts.open")
+                #endif
             } header: {
                 Text("Siri & Shortcuts")
             } footer: {
-                Text("Choose a list in Shortcuts or use your default. Add Reminder needs notification access. Add Task sets a due date without an alert.")
+                #if targetEnvironment(macCatalyst)
+                Text("On Mac, create a shortcut and search for Lists to add an action. Read Today returns up to three titles. Complete Task asks for confirmation.")
+                #else
+                Text("Choose a list in Shortcuts or use your default. Add Reminder needs notification access. Read Today speaks up to three titles. Complete Task asks for confirmation.")
+                #endif
             }
             Section {
                 CalendarWidgetFace(dates: CalendarWidgetDates(date: .now), layout: .month)

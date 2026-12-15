@@ -43,6 +43,9 @@ The app registers `ShortcutLibrary` in `AppDependencyManager` during startup.
 Intent handlers use `QuickCaptureDraft` and the ordered store writer.
 The destination query resolves stable list IDs against the live hierarchy.
 Add Reminder verifies the current revision in the system queue.
+Read Today uses the Today projection. Complete Task holds the selected
+revision across choice and confirmation, then shares the Watch completion
+check in the store. Mac exposes actions for custom shortcuts.
 
 `LibraryOpenings` holds the latest pending destination until the foreground
 scene can present it. A presented document can follow the link in its stack.

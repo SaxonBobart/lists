@@ -54,7 +54,7 @@ import Foundation
         switch command.action {
         case .complete(let id, let revision):
             do {
-                try await store.completeFromWatch(id, revision: revision)
+                try await store.completeIfUnchanged(id, revision: revision)
                 return .completed
             } catch is ItemCompletionChange.Unavailable {
                 return .changed

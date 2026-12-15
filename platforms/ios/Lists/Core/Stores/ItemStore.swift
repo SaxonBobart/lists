@@ -2494,11 +2494,11 @@ public final class ItemStore {
         }
     }
 
-    /// Watch snapshots have no notification requirement. A completion always
-    /// refers to one specific document version, including its open occurrence.
-    func completeFromWatch(_ id: UUID, revision: String) async throws {
+    /// A Watch or Shortcuts completion applies to one document revision,
+    /// including the specific occurrence that was shown to the person.
+    func completeIfUnchanged(_ id: UUID, revision: String) async throws {
         try await withMutationScope { [self] in
-            guard try await toggleDoneUngated(id, recordChange: true, watchRevision: revision) != nil else {
+            guard try await toggleDoneUngated(id, recordChange: true, expectedRevision: revision) != nil else {
                 throw ItemCompletionChange.Unavailable()
             }
         }
@@ -2562,7 +2562,7 @@ public final class ItemStore {
     private func toggleDoneUngated(_ id: UUID, recordChange: Bool = false,
                                     undo: ItemCompletionChange? = nil,
                                     reminder: ReminderReceipt? = nil,
-                                    watchRevision: String? = nil) async throws -> ItemCompletionChange? {
+                                    expectedRevision: String? = nil) async throws -> ItemCompletionChange? {
         _ = try requireMutableItem(id)
         return try await enqueueWrite(
             "toggle item \(id)",
@@ -2577,10 +2577,10 @@ public final class ItemStore {
             if let reminder, ReminderReceipt(original) != reminder {
                 throw ItemCompletionChange.Unavailable()
             }
-            if let watchRevision {
+            if let expectedRevision {
                 guard !original.done,
                       let document = try? FrontmatterCodec.encode(original),
-                      FrontmatterCodec.revision(document) == watchRevision else {
+                      FrontmatterCodec.revision(document) == expectedRevision else {
                     throw ItemCompletionChange.Unavailable()
                 }
             }
