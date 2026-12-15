@@ -78,14 +78,17 @@ enum NavigationTitleColor {
             let resolvedBackground = background.resolvedColor(with: traits)
             let label = UIColor.label.resolvedColor(with: traits)
             let minimum = traits.accessibilityContrast == .high ? 7.0 : (large ? 3.0 : 4.5)
-            guard let source = RGB(original), let base = RGB(resolvedBackground), let ink = RGB(label) else { return label }
+            // Catalyst's label is translucent. It supplies the hue of the
+            // endpoint, while the contrast calculation produces opaque ink.
+            guard let source = RGB(original), let base = RGB(resolvedBackground),
+                  let ink = RGB(label.withAlphaComponent(1)) else { return label }
             let luminance = base.mixed(with: source, amount: tintOpacity).luminance
             if source.contrast(with: luminance) >= minimum { return original }
             for step in 1...24 {
                 let candidate = source.mixed(with: ink, amount: CGFloat(step) / 24)
                 if candidate.contrast(with: luminance) >= minimum + 0.04 { return candidate.color }
             }
-            return label
+            return ink.color
         }
     }
 

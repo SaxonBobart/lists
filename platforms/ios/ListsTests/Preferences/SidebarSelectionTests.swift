@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 import UIKit
 @testable import Lists
@@ -46,7 +47,23 @@ struct SidebarSelectionTests {
 }
 
 @MainActor
-struct NavigationTitleColorTests {
+struct NavigationTitleColorTests: HostedViewTests {
+    @Test func pinnedTilesUseTheResolvedColoursInASidebar() async throws {
+        let pins: [SmartList] = [.today, .scheduled, .reminders, .notes, .flagged, .all]
+        for scheme in [ColorScheme.light, .dark] {
+            let tiles = LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())]) {
+                ForEach(pins, id: \.self) { pin in
+                    SmartListTile(smartList: pin, count: pin == .today ? 3 : 12)
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(Color(.systemGroupedBackground))
+            try await render(tiles, name: "pinned-\(scheme == .dark ? "dark" : "light")",
+                             width: 340, height: 290, scheme: scheme)
+        }
+    }
+
     @Test func lightAndDarkTitlesKeepReadableContrastWithoutRecolouringLegibleTints() throws {
         typealias RGB = NavigationTitleColor.RGB
         for style in [UIUserInterfaceStyle.light, .dark] {
