@@ -21,7 +21,14 @@ a separate document to the main library.
 You choose where to save or share an exported Markdown file or library ZIP.
 The destination you select handles that copy. A document exported with details
 includes its identifiers, properties and schedule. The ZIP also includes
-attachments. Importing an edited document can leave a recovery copy in
+attachments, list settings, standalone files and Recently Deleted. It
+is unencrypted. Anyone who has it can read the contents. Reviewing a ZIP
+reads a temporary copy locally. Confirming a whole-library import brings
+the files and reminder settings to this device. Existing notification
+permissions apply. Granting access or making edits on one device does
+not change the other copy.
+
+Importing an edited Markdown document can leave a recovery copy in
 Recently Deleted.
 
 When you use Siri or Shortcuts, the system can present list names and paths

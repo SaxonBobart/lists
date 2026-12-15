@@ -43,7 +43,7 @@ struct MarkdownFileExporter: ViewModifier {
                 Button("Cancel", role: .cancel) {}
                     .accessibilityIdentifier("markdown.export.cancel")
             } message: {
-                Text("Include dates, tags, IDs and other details to edit the original later. Text Only saves the Markdown body. Attachments stay as links. Use Export Library in Settings to include the files.")
+                Text("Include dates, tags, IDs and other details to edit the original later. Text Only saves the Markdown body. Attachments stay as links. Use Library Transfer in Settings to include the files.")
             }
             .fileExporter(isPresented: $exporting, document: document,
                           contentType: MarkdownExportDocument.contentType, defaultFilename: filename) { result in

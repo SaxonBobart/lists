@@ -209,8 +209,8 @@ struct SettingsView: View {
     private var dataSection: some View {
         SettingsSection(title: "Data") {
             SettingsNavigationRow(destination: SettingsDestination.exportLibrary,
-                                  icon: "square.and.arrow.up",
-                                  label: "Export library")
+                                  icon: "arrow.up.arrow.down",
+                                  label: "Library transfer")
                 .accessibilityIdentifier("settings.exportLibrary")
             SettingsNavigationRow(destination: SettingsDestination.rebuildCache,
                                   icon: "arrow.clockwise",

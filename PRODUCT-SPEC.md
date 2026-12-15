@@ -410,11 +410,30 @@ Important rules:
 - Soft-deleted data uses tombstone fields so deletes remain explicit and recoverable. Deleting an item cascades to live descendants, and restoring that item restores descendants deleted by the same operation. Deleting a list cascades to descendant lists and live items inside those lists. Restoring a list restores descendant lists and live items deleted by that list operation. Restoring an item whose parent or list is still tombstoned detaches or moves it to a safe visible place, with restored descendants following that item's live list/section. Restoring a child list whose parent is still tombstoned detaches the child to the sidebar root.
 - iOS storage is not Files.app visible and is not iCloud Drive backed.
 
+### Transfer a library
+
+Settings → Library Transfer saves or shares a ZIP containing the private
+library, including attachments, files and Recently Deleted. Any device
+can review an original Lists export. Review shows the top lists, counts,
+calendar copies and items with alerts. Selecting a ZIP changes nothing.
+
+Only the original empty Inbox can receive a whole library. Confirming
+imports the reviewed copy with its document IDs, hierarchy, saved views,
+dates, reminder settings and recovery dates. An existing library or any
+extra files block replacement. Copies evolve independently. Permissions,
+accounts, connections and display preferences remain local. Granted alerts
+may fire on both devices. For one document, use Import Markdown.
+
+Import accepts the ZIP layout written by Lists up to 128 MiB. Documents
+and metadata have a 32 MiB total limit and a 4 MiB limit per file.
+Damaged, ambiguous or repacked archives and unresolved recovery records
+are refused. Keep the source until the copy has been checked.
+
 ### Edit a file outside Lists
 
 More → Export Markdown on a document saves its Markdown body alone or a
 document with details. The latter includes the ordinary YAML header and a
-revision comment. Links remain links. Use Settings → Export Library for a
+revision comment. Links remain links. Use Settings → Library Transfer for a
 complete snapshot with attachments.
 
 Home → More → Markdown → Open Folder shows the chosen folder, its

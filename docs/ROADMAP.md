@@ -13,6 +13,9 @@ and specified in [PRODUCT-SPEC](../PRODUCT-SPEC.md).
   suspension/relaunch, including distinct delivered and future occurrences.
 - Exercise camera/video capture, scanning, audio interruptions/recovery, Files
   import, Quick Look, export and recoverable deletion on a device.
+- Check Files and AirDrop transfer between physical devices. Compare a
+  nested library, a standalone file, recovery dates and reminders after
+  relaunch. Verify cancellation and the existing-library protection.
 - Verify incoming Calendar permission, refresh, local/source conflicts,
   disconnect and unavailable-source behavior against a disposable calendar.
 - Exercise Columns, nested-list reveal, file/item moves, Month drag/drop and

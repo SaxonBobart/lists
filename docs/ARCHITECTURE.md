@@ -94,6 +94,14 @@ mutations in arrival order. Preserve these rules when simplifying callers:
 - Failed or ambiguous files are retained/quarantined and reported, rather than
   silently discarded. `lamport` participates in duplicate list-header selection.
 
+`LibraryArchive` freezes one coordinated read of the original, uncompressed
+ZIP and checks the local and central headers, paths, lengths and CRCs. `LibraryTransfer`
+checks the inventory without executing recovery operations. The store holds
+its maintenance gate while loading a private staging folder, checking the
+generated empty Inbox byte for byte, and replacing it on the same volume.
+Existing or changed libraries stay intact. The reviewed bytes supply
+the new library even if the file provider later syncs a changed ZIP.
+
 `FileStore` owns paths and file I/O. A list directory contains `.list.yml`,
 title-based Markdown item filenames and optional child-list directories.
 Stable ids remain in frontmatter. `FrontmatterCodec` uses Yams and preserves
@@ -132,7 +140,7 @@ sandbox prefix while rejecting redirects inside the library.
 | --- | --- |
 | `Core/Models` | Tasks, notes, events, lists, reminders, event defaults and occurrence metadata |
 | `Core/Stores` | Mutations, ordering, retries, hierarchy invariants and recovery |
-| `Core/Storage` | Frontmatter, directories, attachments, file recovery and ZIP export |
+| `Core/Storage` | Frontmatter, directories, attachments, file recovery and ZIP transfer |
 | `Core/Queries`, `Core/Tags` | Shared filtering, counts, search, hierarchy and grouping |
 | `Core/Recurrence` | RRULE parsing/expansion, occurrence transitions and schedule formatting |
 | `Core/Notifications` | Standard local notifications and occurrence-aware delivery identities |

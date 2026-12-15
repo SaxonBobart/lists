@@ -2051,6 +2051,52 @@ public final class ItemStore {
         await reconcileNotificationsAfterLoad()
     }
 
+    var canReceiveLibrary: Bool {
+        isLoaded && !isBootstrapping && loadIssues.isEmpty &&
+        !hasPendingRestoreRecovery && !hasPendingDeletionRecovery && pendingRestoreCleanup == nil &&
+        items.isEmpty && standaloneFiles.isEmpty && recentlyDeletedFiles.isEmpty &&
+        lists.count == 1 && lists[0].isFreshInbox
+    }
+
+    /// Like export, serialize the whole operation with active edits. A
+    /// shortcut that wins the race protects its new row. Later writes queue
+    /// until the fully verified library is ready, including its Inbox.
+    func receiveLibrary(_ transfer: LibraryTransfer) async throws {
+        guard canReceiveLibrary else { throw LibraryArchive.Failure.notEmpty }
+        await acquireExclusiveOperationClaim()
+        await acquireMaintenanceAccess()
+        defer {
+            releaseMaintenanceAccess()
+            releaseExclusiveOperationClaim()
+        }
+        var failure: Error?
+        do {
+            try await flushPendingWritesUngated()
+            guard canReceiveLibrary, let inbox = lists.first else { throw LibraryArchive.Failure.notEmpty }
+            try await maintenanceTestHooks.snapshotCaptured?()
+            try Task.checkCancellation()
+            let received = try await store.installTransfer(transfer, inbox: inbox)
+            lists = received.lists
+            items = received.items
+            standaloneFiles = received.files
+            recentlyDeletedFiles = received.deletedFiles
+            durableItemListIds = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0.listId) })
+            documentFileNamesById = received.filenames
+            latestItemFieldIntent.removeAll()
+            latestListFieldIntent.removeAll()
+            await reconcileNotificationsAfterLoad()
+        } catch {
+            failure = error
+        }
+        do {
+            try await drainDeferredMutations()
+        } catch {
+            if failure == nil { failure = LibraryArchive.Failure.laterWrite }
+        }
+        if let failure { throw failure }
+    }
+
+
     /// Flush pending writes and package the app-private Lists folder for sharing.
     public func exportLibrary() async throws -> URL {
         await acquireExclusiveOperationClaim()

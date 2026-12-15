@@ -75,7 +75,14 @@ Lists/
 
 Names are sanitized and disambiguated on disk. Stable identities remain in
 metadata. Markdown, list headers and attachment files are authoritative.
-Indexes and caches can be rebuilt. Use Export Library for a ZIP copy.
+Indexes and caches can be rebuilt.
+
+Use **Settings → Library Transfer → Save a Copy** for a ZIP including
+attachments, files and Recently Deleted. You can check an export on either
+device. To bring it across, choose **Import Library** on a fresh installation
+with only its original empty Inbox. Review the counts and alerts, then import.
+Each device keeps an independent copy. Import accepts original Lists ZIPs up
+to 128 MiB with up to 32 MiB of document text and metadata.
 
 To edit elsewhere, open a document and choose **More → Export Markdown**.
 Include details to keep its metadata and revision. After editing, use

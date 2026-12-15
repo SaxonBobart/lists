@@ -339,6 +339,99 @@ public actor FileStore {
         _ = try loadAll()
     }
 
+    struct ReceivedLibrary: Sendable {
+        let lists: [ItemList]
+        let items: [Item]
+        let files: [StandaloneFile]
+        let deletedFiles: [StandaloneFile]
+        let filenames: [UUID: String]
+    }
+
+    /// Validate a private staging directory through the ordinary loader.
+    /// The only live directory this can replace is the generated empty Inbox.
+    func installTransfer(_ transfer: LibraryTransfer, inbox: ItemList) async throws -> ReceivedLibrary {
+        typealias Failure = LibraryArchive.Failure
+        let fm = FileManager.default
+        let staging = try fm.url(for: .itemReplacementDirectory, in: .userDomainMask,
+                                 appropriateFor: root, create: true)
+        defer { try? fm.removeItem(at: staging) }
+        let stage = staging.appendingPathComponent("Lists", isDirectory: true)
+        try fm.createDirectory(at: stage, withIntermediateDirectories: false)
+        let archive = transfer.archive
+        for folder in archive.directories.sorted() {
+            try Task.checkCancellation()
+            let url = stage.appendingPathComponent(folder, isDirectory: true)
+            guard url.standardizedFileURL.path == stage.path + "/" + folder,
+                  !fm.fileExists(atPath: url.path) else { throw Failure.invalidArchive }
+            try fm.createDirectory(at: url, withIntermediateDirectories: false)
+        }
+        for (path, bytes) in archive.files {
+            try Task.checkCancellation()
+            let url = stage.appendingPathComponent(path)
+            guard url.standardizedFileURL.path == stage.path + "/" + path else { throw Failure.invalidArchive }
+            try bytes.write(to: url, options: .withoutOverwriting)
+        }
+
+        let staged = FileStore(root: stage)
+        let loaded = try await staged.loadAll()
+        let lists = loaded.lists.map(\.list)
+        let items = loaded.lists.flatMap(\.items)
+        let names = await staged.documentFileNames()
+        let files = try await staged.loadStandaloneFiles()
+        let deletedFiles = try await staged.deletedStandaloneFiles()
+        guard loaded.quarantined.isEmpty, Set(lists.map(\.id)) == transfer.listIDs,
+              Set(items.map(\.id)) == transfer.itemIDs, names.count == items.count,
+              files.count == transfer.summary.files else { throw Failure.incomplete }
+        let base = await staged.rootURL()
+        var folders: [String: URL] = [:]
+        var pages: [UUID: URL] = [:]
+        for list in loaded.lists {
+            let path = list.directory.standardizedFileURL.path
+            guard path.hasPrefix(base.path + "/") else { throw Failure.incomplete }
+            let folder = String(path.dropFirst(base.path.count + 1))
+            guard archive.directories.contains(folder),
+                  archive.files[folder + "/.list.yml"] == list.rawHeaderData else { throw Failure.incomplete }
+            let directory = root.appendingPathComponent(folder, isDirectory: true)
+            folders[list.list.id] = directory
+            for item in list.items {
+                guard let name = names[item.id], let bytes = archive.files[folder + "/" + name],
+                      try Data(contentsOf: list.directory.appendingPathComponent(name)) == bytes else {
+                    throw Failure.incomplete
+                }
+                pages[item.id] = directory.appendingPathComponent(name)
+            }
+        }
+
+        try Task.checkCancellation()
+        try checkEmptyInbox(inbox)
+        let backup = ".Lists-empty-" + UUID().uuidString
+        _ = try fm.replaceItemAt(root, withItemAt: stage, backupItemName: backup)
+        // No more throws after the swap. Publish the already verified snapshot
+        // without executing a second load or purging anything during transfer.
+        pathById = folders
+        itemPathById = pages
+        return ReceivedLibrary(lists: lists, items: items, files: files,
+                               deletedFiles: deletedFiles, filenames: names)
+    }
+
+    /// Check hidden files, unrelated bytes, symlinks and unknown header
+    /// fields as well as visible rows. Date precision may differ on disk.
+    private func checkEmptyInbox(_ inbox: ItemList) throws {
+        let fm = FileManager.default
+        let directory = root.appendingPathComponent("Inbox", isDirectory: true)
+        let header = directory.appendingPathComponent(".list.yml")
+        let encoder = YAMLEncoder()
+        encoder.options.sortKeys = false
+        guard inbox.isFreshInbox, pendingFileImportRollbacks.isEmpty, itemPathById.isEmpty,
+              pathById.count == 1, pathById[inbox.id]?.path == directory.path,
+              header.resolvingSymlinksInPath().path == header.path,
+              (try? fm.contentsOfDirectory(atPath: root.path)) == ["Inbox"],
+              (try? fm.contentsOfDirectory(atPath: directory.path)) == [".list.yml"],
+              let original = try? Data(contentsOf: header),
+              try Data(encoder.encode(inbox).utf8) == original else { throw LibraryArchive.Failure.notEmpty }
+    }
+
+
     // MARK: - Lists
 
     public func writeList(_ list: ItemList) throws {

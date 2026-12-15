@@ -114,7 +114,11 @@ enum PortableMarkdown {
     /// reject reference expansion before passing an external file to Yams.
     /// Unusual headers are preserved as text rather than partially imported.
     private static func acceptsHeader(_ header: String) -> Bool {
-        guard header.utf8.count <= 512 * 1_024, header.contains("id:"), header.contains("type:") else { return false }
+        header.contains("id:") && header.contains("type:") && hasSafeStructure(header)
+    }
+
+    static func hasSafeStructure(_ header: String) -> Bool {
+        guard header.utf8.count <= 512 * 1_024 else { return false }
         if header.contains("*"), header.range(of: #"(?:^|[\s\[{:,\-?])&[\w\-]+"#,
                                               options: .regularExpression) != nil { return false }
         var openings = 0

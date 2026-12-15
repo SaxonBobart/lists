@@ -104,7 +104,7 @@ private enum ZipArchiveWriter {
 
             let fileName = try utf8Bytes(entry.archivePath)
             let (dosTime, dosDate) = dosTimestamp(for: entry.modifiedAt)
-            let crc = entry.isDirectory ? 0 : CRC32.checksum(data)
+            let crc = entry.isDirectory ? 0 : LibraryCRC32.checksum(data)
             let size = try checkedUInt32(UInt64(data.count), "file size for \(entry.archivePath)")
             let localOffset = try checkedUInt32(offset, "local header offset for \(entry.archivePath)")
 
@@ -203,20 +203,31 @@ private enum ZipArchiveWriter {
             )
         ]
 
+        guard try root.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else {
+            throw ZipArchiveError.pathOutsideRoot(archiveRootName)
+        }
+        var failure: Error?
         guard let enumerator = fileManager.enumerator(
             at: root,
-            includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey, .contentModificationDateKey],
-            options: []
+            includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .contentModificationDateKey],
+            options: [], errorHandler: { _, error in
+                failure = error
+                return false
+            }
         ) else {
-            return entries
+            throw ZipArchiveError.couldNotRead(archiveRootName)
         }
 
         for case let url as URL in enumerator {
             let values = try url.resourceValues(forKeys: [
                 .isDirectoryKey,
                 .isRegularFileKey,
+                .isSymbolicLinkKey,
                 .contentModificationDateKey
             ])
+            guard values.isSymbolicLink != true else {
+                throw ZipArchiveError.pathOutsideRoot(url.lastPathComponent)
+            }
             let isDirectory = values.isDirectory == true
             guard isDirectory || values.isRegularFile == true else { continue }
 
@@ -232,6 +243,7 @@ private enum ZipArchiveWriter {
             ))
         }
 
+        if let failure { throw failure }
         return [entries[0]] + entries.dropFirst().sorted { $0.archivePath < $1.archivePath }
     }
 
@@ -300,7 +312,7 @@ private enum ZipArchiveError: LocalizedError {
     }
 }
 
-private enum CRC32 {
+enum LibraryCRC32 {
     private static let table: [UInt32] = (0..<256).map { byte in
         var crc = UInt32(byte)
         for _ in 0..<8 {

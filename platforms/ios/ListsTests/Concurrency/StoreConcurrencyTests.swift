@@ -721,6 +721,51 @@ struct StoreConcurrencyTests {
         #expect(cold.lists.flatMap(\.items).first { $0.id == original.id }?.title == edited.title)
     }
 
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+    func incomingCaptureSurvivesBothTransferAndCancellation(_ cancel: Bool) async throws {
+        let fm = FileManager.default
+        let base = fm.temporaryDirectory.appendingPathComponent("ListsConcTransfer-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: base) }
+        let root = base.appendingPathComponent("to")
+        let source = base.appendingPathComponent("from")
+        let files = FileStore(root: source)
+        try await files.ensureRoot()
+        try await files.writeList(.makeInbox())
+        let note = Item(type: .note, title: "In my suitcase", listId: ItemList.inboxId)
+        try await files.writeItem(note)
+        let archive = try LibraryExporter.exportLibrary(at: source)
+        defer { try? fm.removeItem(at: archive) }
+        let transfer = try await LibraryTransfer.review(archive)
+        let gate = ReloadGate()
+        let store = ItemStore(
+            store: FileStore(root: root),
+            scheduler: NoopNotificationScheduler(),
+            maintenanceTestHooks: ItemStore.MaintenanceTestHooks(
+                snapshotCaptured: { await gate.pauseAtSnapshot() },
+                mutationDeferred: { gate.noteMutationDeferred() }
+            )
+        )
+        try await store.bootstrap()
+        let importTask = Task { try await store.receiveLibrary(transfer) }
+        await gate.waitUntilSnapshotCaptured()
+        let task = Item(type: .task, title: "On my way", listId: ItemList.inboxId)
+        async let adding: Void = store.add(task)
+        await gate.waitUntilMutationDeferred()
+        if cancel { importTask.cancel() }
+        gate.open()
+        if cancel {
+            await #expect(throws: CancellationError.self) { try await importTask.value }
+        } else {
+            try await importTask.value
+        }
+        try await adding
+        let ids = Set(cancel ? [task.id] : [note.id, task.id])
+        #expect(Set(store.items.map(\.id)) == ids)
+        let cold = try await FileStore(root: root).loadAll()
+        #expect(cold.quarantined.isEmpty)
+        #expect(Set(cold.lists.flatMap(\.items).map(\.id)) == ids)
+    }
+
     @Test(.timeLimit(.minutes(1)))
     func exportUsesOneSnapshotAndReplaysMutationsInArrivalOrder() async throws {
         let root = FileManager.default.temporaryDirectory
