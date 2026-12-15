@@ -76,10 +76,8 @@ extension ListDetailCollectionView.Coordinator {
         cell.transform = .identity
         cell.preservesSuperviewLayoutMargins = false
         cell.directionalLayoutMargins = .zero
-        cell.layoutMargins = .zero
         cell.contentView.preservesSuperviewLayoutMargins = false
         cell.contentView.directionalLayoutMargins = .zero
-        cell.contentView.layoutMargins = .zero
         cell.backgroundConfiguration = .clear()
     }
 

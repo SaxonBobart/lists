@@ -11,7 +11,6 @@ import UIKit
 class KeyboardGlassBar: UIView {
     /// Liquid Glass pill (iOS 26). Bar content lives in `pillContent`.
     private let pill = UIVisualEffectView(effect: UIGlassEffect())
-    private var pillBottomConstraint: NSLayoutConstraint?
 
     static let pillHeight: CGFloat = 48
     static let buttonHeight: CGFloat = 44
@@ -22,7 +21,6 @@ class KeyboardGlassBar: UIView {
     /// this to keep active capsules visually nested inside the glass shell.
     static let buttonRowInset: CGFloat = 4
     static let keyboardVerticalInset: CGFloat = 10
-    static let dockedBottomInset: CGFloat = 16
 
     /// The pill's content view — subclasses constrain their controls to this.
     var pillContent: UIView { pill.contentView }
@@ -58,13 +56,13 @@ class KeyboardGlassBar: UIView {
         // yields to the fixed height + top constraints: if the input system
         // doesn't re-query our grown intrinsic height in time, the bar falls
         // back to a slight clip rather than crushing the pill to fit.
-        let pillBottom = pill.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -bottomInset)
+        let guide = safeAreaLayoutGuide
+        let pillBottom = pill.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -Self.keyboardVerticalInset)
         pillBottom.priority = .required - 1
-        pillBottomConstraint = pillBottom
 
         NSLayoutConstraint.activate([
-            pill.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.edgeInset),
-            pill.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.edgeInset),
+            pill.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: Self.edgeInset),
+            pill.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -Self.edgeInset),
             pill.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: Self.keyboardVerticalInset),
             pillBottom,
             pill.heightAnchor.constraint(equalToConstant: Self.pillHeight)
@@ -96,15 +94,10 @@ class KeyboardGlassBar: UIView {
     }
 
     private var preferredHeight: CGFloat {
-        Self.pillHeight + Self.keyboardVerticalInset + bottomInset
-    }
-
-    private var bottomInset: CGFloat {
-        safeAreaInsets.bottom > 0 ? Self.dockedBottomInset : Self.keyboardVerticalInset
+        Self.pillHeight + 2 * Self.keyboardVerticalInset + safeAreaInsets.bottom
     }
 
     private func syncHeightWithSafeArea() {
-        pillBottomConstraint?.constant = -bottomInset
         let height = preferredHeight
         guard frame.height != height else { return }
         frame.size.height = height

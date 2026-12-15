@@ -235,7 +235,7 @@ struct BottomControlRow<Content: View>: View {
     var body: some View {
         HStack(alignment: alignment, spacing: spacing) { content }
             .padding(.horizontal, 28)
-            .padding(.bottom, aboveKeyboard || moveShelfHeight > 0 ? 12 : 28 - windowBottomInset)
+            .padding(.bottom, aboveKeyboard || moveShelfHeight > 0 ? 12 : max(0, 28 - windowBottomInset))
             .background {
                 BottomWindowInsets { inset in windowBottomInset = inset }
                     .allowsHitTesting(false)

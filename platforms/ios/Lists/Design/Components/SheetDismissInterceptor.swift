@@ -28,12 +28,41 @@ struct SheetDismissInterceptor: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
+    static func dismantleUIView(_ uiView: BridgeView, coordinator: Coordinator) {
+        uiView.coordinator = nil
+        coordinator.uninstall()
+    }
+
     final class Coordinator: NSObject, UIAdaptivePresentationControllerDelegate {
-        weak var presentedVC: UIViewController?
+        private(set) weak var presentedVC: UIViewController?
+        private weak var previousDelegate: (any UIAdaptivePresentationControllerDelegate)?
+        private var previousModalState = false
         var preventDismiss: Bool = false {
             didSet { presentedVC?.isModalInPresentation = preventDismiss }
         }
         var onAttempt: () -> Void = {}
+
+        func install(on controller: UIViewController) {
+            if presentedVC !== controller {
+                uninstall()
+                previousModalState = controller.isModalInPresentation
+                presentedVC = controller
+            }
+            controller.isModalInPresentation = preventDismiss
+            if let presentation = controller.presentationController, presentation.delegate !== self {
+                previousDelegate = presentation.delegate
+                presentation.delegate = self
+            }
+        }
+
+        func uninstall() {
+            if let controller = presentedVC, controller.presentationController?.delegate === self {
+                controller.presentationController?.delegate = previousDelegate
+                controller.isModalInPresentation = previousModalState
+            }
+            presentedVC = nil
+            previousDelegate = nil
+        }
 
         func presentationControllerShouldDismiss(_ controller: UIPresentationController) -> Bool {
             !preventDismiss
@@ -57,33 +86,19 @@ struct SheetDismissInterceptor: UIViewRepresentable {
             }
         }
 
-        /// Walk down from the key window's root VC through chained
-        /// `presentedViewController`s to find the topmost presented VC —
-        /// that's the sheet. More reliable than the responder chain since
-        /// SwiftUI's internal view hierarchy may short-circuit it.
+        /// A picker can be on top of this sheet. Follow only this window's
+        /// presentations and install on the one that contains the bridge.
+        /// While detached, wait for didMoveToWindow instead of guessing.
         func installIfNeeded() {
-            guard let coordinator else { return }
-            guard let window = window ?? findKeyWindow() else { return }
-
-            var topVC = window.rootViewController
-            while let presented = topVC?.presentedViewController {
-                topVC = presented
+            guard let coordinator, let window else { return }
+            var candidate = window.rootViewController?.presentedViewController
+            while let controller = candidate {
+                if let content = controller.viewIfLoaded, isDescendant(of: content) {
+                    coordinator.install(on: controller)
+                    return
+                }
+                candidate = controller.presentedViewController
             }
-
-            guard let vc = topVC, vc.presentingViewController != nil else { return }
-
-            coordinator.presentedVC = vc
-            vc.isModalInPresentation = coordinator.preventDismiss
-            if vc.presentationController?.delegate !== coordinator {
-                vc.presentationController?.delegate = coordinator
-            }
-        }
-
-        private func findKeyWindow() -> UIWindow? {
-            UIApplication.shared.connectedScenes
-                .compactMap { $0 as? UIWindowScene }
-                .flatMap { $0.windows }
-                .first { $0.isKeyWindow }
         }
     }
 }
