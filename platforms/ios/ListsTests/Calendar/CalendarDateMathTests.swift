@@ -3,6 +3,40 @@ import Testing
 @testable import Lists
 
 struct CalendarDateMathTests {
+    @Test func monthListKeepsItsPhoneLayoutAndUsesSpaceForAnAgendaOnWideScreens() {
+        func fit(_ width: CGFloat, _ height: CGFloat, largeText: Bool = false) -> CalendarMonthSpace {
+            CalendarMonthSpace(size: CGSize(width: width, height: height), weeks: 6, header: 84,
+                               layout: .list, minimum: 50, largeText: largeText,
+                               hasWindowBar: false, captionHeight: 15)
+        }
+        let phone = fit(393, 740)
+        #expect(phone.columnWidth == nil && phone.scrollHeight == nil)
+        #expect(phone.weekHeight == 50)
+        let wide = fit(900, 620)
+        #expect((510...514).contains(wide.columnWidth ?? 0))
+        #expect(wide.weekHeight * 6 + 84 <= 620)
+        #expect(wide.scrollHeight == nil)
+        let sideways = fit(756, 308)
+        #expect(sideways.columnWidth != nil && sideways.scrollHeight == 308)
+        #expect(sideways.weekHeight == 50)
+        #expect(fit(756, 619, largeText: true).columnWidth == nil)
+        #expect(fit(392, 507).scrollHeight == 285)
+        #expect(fit(1, 1).weekHeight == 50)
+        let mac = CalendarMonthSpace(size: CGSize(width: 756, height: 308), weeks: 6, header: 84,
+                                     layout: .list, minimum: 50, largeText: false, hasWindowBar: true,
+                                     captionHeight: 15, allowsSmallRows: true)
+        #expect(mac.weekHeight == 37 && mac.scrollHeight == nil)
+    }
+
+    @Test func detailsReserveRoomForTheCountOfHiddenItems() {
+        #expect(CalendarMonthSpace.titleCount(entries: 0, available: 49, caption: 15) == 0)
+        #expect(CalendarMonthSpace.titleCount(entries: 1, available: 49, caption: 15) == 1)
+        #expect(CalendarMonthSpace.titleCount(entries: 2, available: 49, caption: 15) == 2)
+        #expect(CalendarMonthSpace.titleCount(entries: 4, available: 49, caption: 15) == 1)
+        #expect(CalendarMonthSpace.titleCount(entries: 4, available: 65, caption: 15) == 2)
+        #expect(CalendarMonthSpace.titleCount(entries: 4, available: 65, caption: 22) == 1)
+    }
+
     @Test func yearOverviewFitsPhoneAboveCalendarControlsAndKeepsReadableWeeks() {
         for size in [CGSize(width: 393, height: 652), CGSize(width: 402, height: 700),
                      CGSize(width: 834, height: 900)] {

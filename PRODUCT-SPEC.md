@@ -223,11 +223,16 @@ selects it; a 0.25-second hold gives selection haptics and opens the remembered 
 Back from that level returns to Month without making later date taps drill in.
 Today stays within the current level. On iPhone and iPad it uses the `1.calendar` symbol.
 The circular Day switcher on these devices sits at the left of the group and contains Single Day,
-Multi Day, and List. Month has a separate Compact / Details / List picker.
-Compact fills the month overview; Details adds event titles and overflow counts.
-These layouts reuse vertical month paging, selection and the shared projection.
-Tapping a Compact/Details date opens its remembered day layout. Month List retains
-its independent selected-day agenda and tap/hold behavior. Month markers (Dots/Counts), weekends, and week numbers live in the more menu. Navigation
+Multi Day, and List. Month offers Compact, Stacked, Details and List.
+Compact shows markers. Stacked shows one bar per visible item in its list
+colour and counts any remaining items. Details shows titles and a count
+of the remaining items. Tapping a date in any of these overviews opens
+the remembered day layout. Month List keeps the date tap and hold gestures.
+On wide windows it places the selected day beside the month. Activating the
+day heading opens the remembered layout. When the full grid cannot fit,
+weeks scroll within the grid and arrows change months. Otherwise vertical
+swipes page the month. Markers (Dots/Counts), weekends and week numbers
+live in the more menu. Stacked uses its own bars. Navigation
 and display choices remain device-local, with legacy view preferences migrated.
 Calendar hides section management, sorting, and past-event commands from its
 overflow menu.

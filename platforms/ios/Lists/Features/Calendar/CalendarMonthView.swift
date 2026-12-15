@@ -1,5 +1,68 @@
 import SwiftUI
 
+/// Month List reserves space for the selected day, even when a six-week
+/// grid meets a keyboard, a short window or a sideways phone.
+struct CalendarMonthSpace: Equatable {
+    let columnWidth: CGFloat?
+    let weekHeight: CGFloat
+    let scrollHeight: CGFloat?
+    let bottomInset: CGFloat
+
+    /// A stacked month gives each visible entry a distinct colour bar.
+    /// A crowded day keeps the total reachable without shrinking the bars.
+    static func barCount(entries: Int, rowHeight: CGFloat, caption: CGFloat) -> Int {
+        let capacity = min(8, max(1, Int(floor((rowHeight - 40) / 8))))
+        guard entries > capacity else { return entries }
+        return min(capacity, max(1, Int(floor((rowHeight - 43 - caption) / 8))))
+    }
+
+    static func titleCount(entries: Int, available: CGFloat, caption: CGFloat) -> Int {
+        let badge = caption + 4
+        let extra = entries > 2 ? caption + 3 : 0
+        if entries >= 2 && available >= 2 * (badge + 3) + extra { return 2 }
+        return min(1, entries)
+    }
+
+    init(size: CGSize, weeks: Int, header: CGFloat, layout: CalendarNavigationState.MonthLayout,
+         minimum: CGFloat, largeText: Bool, hasWindowBar: Bool, captionHeight: CGFloat, allowsSmallRows: Bool = false) {
+        let width = max(0, size.width)
+        let height = max(0, size.height)
+        let visibleWeeks = CGFloat(max(1, weeks))
+        let isList = layout == .list
+        // Leave the floating controls in the trailing column. The leading
+        // column must fit week numbers and all seven day targets.
+        let calendarMinimum = max(352, 7 * minimum + 24)
+        let agendaMinimum: CGFloat = largeText ? 382 : 320
+        let split = isList && width >= calendarMinimum + agendaMinimum + 1
+        let lead = min(max(calendarMinimum, floor(width * 0.57)), width - agendaMinimum - 1)
+        columnWidth = split ? lead : nil
+
+        let clearance: CGFloat = hasWindowBar ? 12 : 106
+        let reserved: CGFloat = isList && !split ? min(height * 0.48, clearance + (largeText ? 174 : 116)) : 0
+        let limit = max(0, height - reserved)
+        bottomInset = isList ? 0 : clearance
+        let available = max(0, limit - header - bottomInset)
+        if split {
+            // Keep the row pitch constant as four-, five- and six-week
+            // pages slide past one another.
+            let pitch = floor(available / 6)
+            let small = allowsSmallRows && !largeText && pitch >= 37
+            weekHeight = max(small ? 37 : minimum, min(pitch, floor(lead / 6), 108))
+        } else if isList {
+            weekHeight = minimum
+        } else {
+            let details = minimum + captionHeight * 2 + 11
+            let base: CGFloat = switch layout {
+            case .details: details
+            case .stacked: max(minimum, 66 + captionHeight)
+            default: minimum
+            }
+            weekHeight = max(base, available / visibleWeeks)
+        }
+        scrollHeight = height > 0 && header > 0 && weekHeight * visibleWeeks > available + 0.5 ? limit : nil
+    }
+}
+
 struct CalendarMonthView: View {
     private struct Week: Identifiable {
         let id: Date
@@ -47,52 +110,143 @@ struct CalendarMonthView: View {
     var onPageMonth: (Int) -> Void = { _ in }
     var onDominantMonth: (Date) -> Void = { _ in }
     var navigationHeader: AnyView = AnyView(EmptyView())
-    @State private var overviewHeight: CGFloat = 0
-    private var overviewRowHeight: CGFloat {
-        max(layout == .details ? 88 : ListsDensity.monthRowHeight, (overviewHeight - headerHeight - (ListsDensity.usesCalendarHeader ? 12 : 110)) / CGFloat(max(1, weeks.count)))
-    }
-    @State private var overviewWidth: CGFloat = 393
+    @State private var availableSize = CGSize.zero
     @State private var headerHeight: CGFloat = 0
     @State private var dragOffset: CGFloat = 0
     @State private var settling = false
     @State private var dominantPage = 0
     @State private var monthDateCache = MonthDateCache()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .caption2) private var captionHeight: CGFloat = 15
+
+    private var space: CalendarMonthSpace {
+        CalendarMonthSpace(size: availableSize, weeks: weeks.count, header: headerHeight, layout: layout,
+                           minimum: ListsDensity.monthRowHeight, largeText: typeSize.isAccessibilitySize,
+                           hasWindowBar: ListsDensity.usesCalendarHeader, captionHeight: captionHeight,
+                           allowsSmallRows: ListsDensity.usesMacControls)
+    }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if layout == .list {
-                monthPager
+        Group {
+            if let width = space.columnWidth {
+                HStack(spacing: 0) {
+                    monthPane
+                        .frame(width: width)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                    Divider()
+                    dayPane
+                }
+            } else if layout == .list {
+                VStack(spacing: 0) {
+                    monthPane
+                    Divider()
+                    dayPane
+                }
             } else {
-                overview
+                monthPane
+                    .accessibilityIdentifier("calendar.month.\(layout.rawValue)")
             }
-            if layout == .list {
-            Divider()
-            if index.entries(on: selectedDate).isEmpty {
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Color(.systemBackground))
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { availableSize = $0 }
+        .onChange(of: space.scrollHeight != nil) {
+            // Resizing a window can remove the pager in mid-drag.
+            guard !settling, dragOffset != 0 else { return }
+            dragOffset = 0
+            dominantPage = 0
+            onDominantMonth(anchor)
+        }
+        .onChange(of: selectedDate) { agendaScrolled = false }
+    }
+
+    @ViewBuilder private var dayPane: some View {
+        if index.entries(on: selectedDate).isEmpty {
+            VStack(spacing: 0) {
+                if space.columnWidth != nil { agendaHeading }
                 Text("No Items").font(.title3.weight(.semibold)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.bottom, ListsDensity.usesCalendarHeader ? 0 : 64)
                     .accessibilityIdentifier("calendar.month.empty")
-            } else {
-                selectedDayAgenda
             }
-            }
+        } else {
+            selectedDayAgenda
+                .id(calendar.startOfDay(for: selectedDate))
         }
-        .background(Color(.systemBackground))
     }
 
-    /// Full-month layouts share the same dates, projection and selection as
-    /// Month List. Details never materializes projected occurrence documents.
-    private var overview: some View {
-        GeometryReader { geometry in
-            let availableSize = geometry.size
-            monthPager
-                .onGeometryChange(for: CGSize.self) { _ in availableSize } action: { size in
-                    overviewWidth = size.width
-                    overviewHeight = size.height
+    /// In short windows let every week scroll into reach. A vertical drag
+    /// only has one job here. Provide month arrows on touch platforms while
+    /// the Mac and spatial window bars already have previous/next controls.
+    @ViewBuilder private var monthPane: some View {
+        if let height = space.scrollHeight {
+            VStack(spacing: 0) {
+                monthHeader(arrows: !ListsDensity.usesCalendarHeader)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        monthGrid(anchor)
+                            .padding(.bottom, space.bottomInset)
+                    }
+                    .onChange(of: selectedWeekID, initial: true) { oldWeek, newWeek in
+                        guard let newWeek else { return }
+                        let paging = oldWeek == newWeek || !weeks.contains { $0.id == oldWeek }
+                        proxy.scrollTo(newWeek, anchor: paging ? .center : nil)
+                    }
                 }
+                .accessibilityIdentifier("calendar.month.scroll")
+            }
+            .frame(height: height, alignment: .top)
+            .clipped()
+            .accessibilityAction(named: "Next month") { onPageMonth(1) }
+            .accessibilityAction(named: "Previous month") { onPageMonth(-1) }
+            .accessibilityIdentifier("calendar.month.grid")
+        } else {
+            monthPager
         }
-        .accessibilityIdentifier("calendar.month.\(layout.rawValue)")
+    }
+
+    private var selectedWeekID: Date? {
+        weeks.first { week in
+            week.days.contains { calendar.isDate($0, inSameDayAs: selectedDate) }
+        }?.id
+    }
+
+    private func monthHeader(arrows: Bool) -> some View {
+        VStack(spacing: 0) {
+            if arrows {
+                HStack(spacing: 0) {
+                    navigationHeader
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.55)
+                    Button {
+                        onPageMonth(-1)
+                    } label: {
+                        Image(systemName: "chevron.backward")
+                            .frame(width: 44, height: 44).contentShape(.rect)
+                    }
+                    .accessibilityLabel("Previous month")
+                    .accessibilityIdentifier("calendar.month.previous")
+                    Button {
+                        onPageMonth(1)
+                    } label: {
+                        Image(systemName: "chevron.forward")
+                            .frame(width: 44, height: 44).contentShape(.rect)
+                    }
+                    .accessibilityLabel("Next month")
+                    .accessibilityIdentifier("calendar.month.next")
+                }
+                .padding(.trailing, 8)
+                .labelStyle(.iconOnly)
+                .tint(tint)
+            } else {
+                navigationHeader
+            }
+            weekdayHeader
+            Divider()
+        }
+        .background(Color(.systemBackground))
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
     }
 
     private func overviewDay(_ day: Date, month: Date, rowHeight: CGFloat) -> some View {
@@ -105,17 +259,53 @@ struct CalendarMonthView: View {
             if inMonth {
                 CalendarMonthDayLabel(day: day, entries: entries, density: density,
                     isToday: calendar.isDateInToday(day), isSelected: calendar.isDate(day, inSameDayAs: selectedDate),
-                    isInMonth: inMonth, isWeekend: calendar.isDateInWeekend(day), tint: tint, colorForEntry: colorForEntry)
-                    .frame(height: 48)
+                    isInMonth: inMonth, isWeekend: calendar.isDateInWeekend(day), tint: tint,
+                    colorForEntry: colorForEntry, showsIndicator: layout != .stacked)
+                    .frame(height: layout == .stacked ? 33 : ListsDensity.monthRowHeight - 2)
+                if layout == .stacked {
+                    let visible = CalendarMonthSpace.barCount(entries: entries.count,
+                                                              rowHeight: rowHeight, caption: captionHeight)
+                    VStack(spacing: 3) {
+                        ForEach(Array(entries.prefix(visible))) { entry in
+                            Capsule()
+                                .fill(colorForEntry(entry))
+                                .frame(height: 5)
+                        }
+                        if entries.count > visible {
+                            Text("+\(entries.count - visible)")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1).minimumScaleFactor(0.6)
+                                .frame(height: captionHeight)
+                        }
+                    }
+                    .padding(.horizontal, 3)
+                    .accessibilityHidden(true)
+                }
                 if layout == .details {
-                    ForEach(Array(entries.prefix(2))) { entry in
-                        Text(entry.title).font(.caption2).lineLimit(1)
+                    let labelHeight = captionHeight + 4
+                    let labelCount = CalendarMonthSpace.titleCount(entries: entries.count,
+                        available: rowHeight - ListsDensity.monthRowHeight, caption: captionHeight)
+                    ForEach(Array(entries.prefix(labelCount))) { entry in
+                        Text(entry.title)
+                            .font(.caption2)
+                            .lineLimit(1)
                             .foregroundStyle(colorForEntry(entry))
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 3).padding(.vertical, 3)
+                            .padding(.horizontal, 3)
+                            .frame(height: labelHeight)
                             .background(colorForEntry(entry).opacity(0.12), in: RoundedRectangle(cornerRadius: 3))
                     }
-                    if entries.count > 2 { Text("+\(entries.count - 2) more").font(.caption2).foregroundStyle(.secondary) }
+                    if entries.count > labelCount {
+                        let remaining = entries.count - labelCount
+                        ViewThatFits(in: .horizontal) {
+                            Text("+\(remaining) more").fixedSize()
+                            Text("+\(remaining)").lineLimit(1).minimumScaleFactor(0.6)
+                        }
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .frame(height: captionHeight)
+                    }
                 }
             }
             Spacer(minLength: 0)
@@ -128,6 +318,7 @@ struct CalendarMonthView: View {
         .accessibilityHidden(!inMonth || !calendar.isDate(month, equalTo: anchor, toGranularity: .month))
         .accessibilityLabel(day.formatted(date: .complete, time: .omitted))
         .accessibilityValue(accessibilityValue(for: entries.count))
+        .accessibilityAddTraits(calendar.isDate(day, inSameDayAs: selectedDate) ? .isSelected : [])
         .dropDestination(for: String.self, isEnabled: inMonth) { payloads, _ in
             if let payload = payloads.first, let drag = Self.parseDragPayload(payload) {
                 selectedDate = day
@@ -165,7 +356,7 @@ struct CalendarMonthView: View {
         return pageHeight + (target - pageHeight) * min(1, abs(dragOffset) / distance)
     }
     private func gridHeight(_ month: Date) -> CGFloat {
-        CGFloat(weeks(in: month).count) * (layout == .list ? ListsDensity.monthRowHeight : overviewRowHeight)
+        CGFloat(weeks(in: month).count) * space.weekHeight
     }
 
     private var pageMonths: [Date] {
@@ -185,7 +376,7 @@ struct CalendarMonthView: View {
                 // exist only while the finger or settling animation needs them.
                 if offset == 0 || dragOffset != 0 || settling {
                     monthGrid(month)
-                        .frame(width: layout == .list ? nil : overviewWidth)
+                        .frame(width: layout == .list ? nil : max(1, availableSize.width))
                         .offset(y: (offset == -1 ? -previousHeight : CGFloat(offset) * pageHeight) + dragOffset)
                         .allowsHitTesting(offset == 0 && !settling && abs(dragOffset) < 3)
                         .accessibilityElement(children: offset == 0 ? .contain : .ignore)
@@ -204,13 +395,7 @@ struct CalendarMonthView: View {
         .clipped()
         .padding(.top, headerHeight)
         .overlay(alignment: .top) {
-            VStack(spacing: 0) {
-                navigationHeader
-                weekdayHeader
-                Divider()
-            }
-            .background(Color(.systemBackground))
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
+            monthHeader(arrows: false)
         }
         .contentShape(.rect)
         .highPriorityGesture(DragGesture(minimumDistance: 12)
@@ -251,36 +436,39 @@ struct CalendarMonthView: View {
     }
 
     private func monthGrid(_ month: Date) -> some View {
-        VStack(spacing: 0) {
+        let rowHeight = space.weekHeight
+        return VStack(spacing: 0) {
             ForEach(weeks(in: month)) { week in
                 VStack(spacing: 0) {
                     Divider()
                     HStack(spacing: 0) {
                     if showWeekNumbers {
                         Text("\(calendar.component(.weekOfYear, from: week.id))")
-                            .font(.caption2).foregroundStyle(.tertiary).frame(width: 24)
+                            .font(.caption2).foregroundStyle(.tertiary)
+                            .lineLimit(1).minimumScaleFactor(0.5).frame(width: 24)
                             .accessibilityHidden(!calendar.isDate(month, equalTo: anchor, toGranularity: .month))
                     }
                     ForEach(visibleDates(in: week.days), id: \.self) { day in
                         if calendar.isDate(day, equalTo: month, toGranularity: .month) {
-                            if layout == .list { dayButton(day, month: month) }
+                            if layout == .list { dayButton(day, month: month, shortRow: rowHeight < ListsDensity.monthRowHeight) }
                             else {
-                                overviewDay(day, month: month, rowHeight: overviewRowHeight - 1)
-                                    .frame(width: max(1, (overviewWidth - (showWeekNumbers ? 24 : 0)) / CGFloat(showWeekends ? 7 : 5)))
+                                overviewDay(day, month: month, rowHeight: rowHeight - 1)
+                                    .frame(width: max(1, (availableSize.width - (showWeekNumbers ? 24 : 0)) / CGFloat(showWeekends ? 7 : 5)))
                                     .clipped()
                             }
                         } else {
-                            Color.clear.frame(maxWidth: .infinity).frame(height: layout == .list ? ListsDensity.monthRowHeight - 1 : overviewRowHeight - 1)
+                            Color.clear.frame(maxWidth: .infinity).frame(height: rowHeight - 1)
                                 .accessibilityHidden(true)
                         }
                     }
-                    }.frame(height: layout == .list ? ListsDensity.monthRowHeight - 1 : overviewRowHeight - 1)
-                }.frame(height: layout == .list ? ListsDensity.monthRowHeight : overviewRowHeight)
+                    }.frame(height: rowHeight - 1)
+                }.frame(height: rowHeight)
+                .id(week.id)
             }
         }
     }
 
-    private func dayButton(_ day: Date, month: Date) -> some View {
+    private func dayButton(_ day: Date, month: Date, shortRow: Bool) -> some View {
         let entries = index.entries(on: day)
         let selected = calendar.isDate(day, inSameDayAs: selectedDate)
         let today = calendar.isDateInToday(day)
@@ -295,8 +483,11 @@ struct CalendarMonthView: View {
                 isInMonth: inMonth,
                 isWeekend: calendar.isDateInWeekend(day),
                 tint: tint,
-                colorForEntry: colorForEntry
+                colorForEntry: colorForEntry,
+                shortRow: shortRow
             )
+        .frame(maxHeight: .infinity)
+        .contentShape(.rect)
         #if os(visionOS)
         .hoverEffect(.highlight)
         #endif
@@ -378,18 +569,48 @@ struct CalendarMonthView: View {
         .accessibilityIdentifier("calendar.month.agenda")
     }
 
-    private var agendaHeading: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(selectedDate.formatted(.dateTime.weekday(.wide))).font(.headline)
-            Text(selectedDate.formatted(.dateTime.month(.abbreviated).day()))
-                .font(.subheadline).foregroundStyle(.secondary)
-            Spacer()
+    @ViewBuilder private var agendaHeading: some View {
+        if space.columnWidth != nil {
+            Button {
+                onOpenDay(selectedDate)
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(selectedDate.formatted(.dateTime.weekday(.wide)))
+                            .font(.title2.bold())
+                        Text(selectedDate.formatted(.dateTime.month(.wide).day()))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 6)
+                    Image(systemName: "chevron.forward")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .frame(minHeight: ListsDensity.actionSize)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Open \(selectedDate.formatted(date: .complete, time: .omitted))")
+            .accessibilityIdentifier("calendar.month.openDay")
+            .background(Color(.systemBackground))
+            .overlay(alignment: .bottom) { Divider() }
+        } else {
+            HStack(alignment: .firstTextBaseline) {
+                Text(selectedDate.formatted(.dateTime.weekday(.wide))).font(.headline)
+                Text(selectedDate.formatted(.dateTime.month(.abbreviated).day()))
+                    .font(.subheadline).foregroundStyle(.secondary)
+                Spacer()
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(Color(.systemBackground))
+            .overlay(alignment: .bottom) { if agendaScrolled { Divider() } }
+            .accessibilityIdentifier("calendar.month.agenda.header")
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(Color(.systemBackground))
-        .overlay(alignment: .bottom) { if agendaScrolled { Divider() } }
-        .accessibilityIdentifier("calendar.month.agenda.header")
     }
 
     private static func dragPayload(for entry: CalendarEntry) -> String {
@@ -446,23 +667,44 @@ private struct CalendarMonthDayLabel: View {
     let tint: Color
     let colorForEntry: (CalendarEntry) -> Color
 
+    var showsIndicator = true
+    var shortRow = false
+
     @ScaledMetric(relativeTo: .body) private var dayFontSize = 19.0
 
     var body: some View {
-        VStack(spacing: 4) {
-            Text(day.formatted(.dateTime.day()))
-                .font(.system(size: dayFontSize, weight: .semibold))
-                .foregroundStyle(dayForeground)
-                .frame(width: 30, height: 30)
-                .background(dayBackground)
-
-            entryIndicator
-                .frame(height: indicatorHeight)
-                .accessibilityHidden(true)
+        if shortRow {
+            VStack(spacing: 1) {
+                dateNumber
+                entryIndicator
+                    .frame(height: 10)
+                    .accessibilityHidden(true)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(.rect)
+        } else {
+            VStack(spacing: 4) {
+                dateNumber
+                if showsIndicator {
+                    entryIndicator
+                        .frame(height: indicatorHeight)
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(.top, 3)
+            .frame(maxWidth: .infinity, minHeight: showsIndicator ? cellHeight : 33, alignment: .top)
+            .contentShape(.rect)
         }
-        .padding(.top, 3)
-        .frame(maxWidth: .infinity, minHeight: cellHeight, alignment: .top)
-        .contentShape(.rect)
+    }
+
+    private var dateNumber: some View {
+        Text(day.formatted(.dateTime.day()))
+            .font(.system(size: shortRow ? 16 : min(28, dayFontSize), weight: .semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.65)
+            .foregroundStyle(dayForeground)
+            .frame(width: shortRow ? 25 : 30, height: shortRow ? 25 : 30)
+            .background(dayBackground)
     }
 
     private var dayForeground: Color {
@@ -497,6 +739,10 @@ private struct CalendarMonthDayLabel: View {
                         .frame(width: 14, height: 4)
                     Text("\(entries.count)")
                         .font(.caption2.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
                         .foregroundStyle(.secondary)
                 }
             }

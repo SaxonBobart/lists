@@ -300,6 +300,45 @@ struct DatabaseRenderTests: HostedViewTests {
             #expect((body as? ListsEditingTextView)?.editingBar is MarkdownReminderToolbar)
         }
     }
+    @Test func monthAndDayFitWideAndShortWindows() async throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.firstWeekday = 2
+        calendar.timeZone = .current
+        let date = try #require(DateComponents(calendar: calendar, year: 2027, month: 5, day: 17, hour: 9).date)
+        let items = [
+            Item(type: .event, title: "Inspection", listId: "work", due: date, end: date.addingTimeInterval(3600)),
+            Item(type: .task, title: "Call the seller", listId: "home", due: date.addingTimeInterval(7200)),
+            Item(type: .event, title: "Lunch by the river", listId: "home",
+                 due: date.addingTimeInterval(12600), end: date.addingTimeInterval(15300)),
+            Item(type: .task, title: "Send the paperwork", listId: "work", due: date.addingTimeInterval(21600)),
+            Item(type: .event, title: "Leave", listId: "home", due: date.addingTimeInterval(8 * 86400),
+                 end: date.addingTimeInterval(10 * 86400))
+        ]
+        let prefs = CalendarProjectionPreferences(recurrenceVisibility: .visibleRange, showTasks: true, showEvents: true,
+            showNotes: true, showCompletedItems: true, showCompletedHistory: false, showMissedHistory: false, hiddenListIds: [])
+        let interval = CalendarDateMath.monthGridInterval(containing: date, calendar: calendar)
+        let entries = CalendarProjection.entries(items: items, in: interval, preferences: prefs, now: date, calendar: calendar)
+        let index = CalendarEntryIndex(entries: entries, interval: interval, calendar: calendar)
+        #expect(index.entries(on: date).count == 4)
+        #expect(CalendarDateMath.days(in: interval, calendar: calendar).count == 42)
+        let cases: [(CGFloat, CGFloat, CalendarNavigationState.MonthLayout, DynamicTypeSize)] = [
+            (900, 620, .list, .large), (756, 308, .list, .large), (880, 672, .list, .accessibility1),
+            (393, 652, .details, .large), (393, 743, .list, .large),
+            (393, 743, .stacked, .large), (320, 580, .stacked, .accessibility2)
+        ]
+        for (width, height, layout, size) in cases {
+            let header = Text("May").font(.largeTitle.bold()).frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16).padding(.vertical, 8)
+            let month = CalendarMonthView(anchor: date, selectedDate: .constant(date), density: .details,
+                showWeekends: true, showWeekNumbers: true, calendar: calendar, tint: .red, index: index,
+                colorForEntry: { $0.listId == "home" ? .orange : .indigo },
+                canToggle: { _ in true }, onToggle: { _ in }, onOpen: { _ in }, layout: layout, navigationHeader: AnyView(header))
+            try await render(month.frame(width: width, height: height).clipped(),
+                             name: "planner-\(layout.rawValue)-\(Int(width))", width: width,
+                             height: height, size: size, scheme: width == 900 ? .dark : .light)
+        }
+    }
+
     @Test func compactAndDetailsMonthRenderFromSharedProjection() async throws {
         let (store, list, _, root) = try await fixture()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -682,11 +721,11 @@ struct DatabaseRenderTests: HostedViewTests {
 @MainActor protocol HostedViewTests {}
 
 extension HostedViewTests {
-    func render<V: View>(_ view: V, name: String, width: CGFloat = 393, size: DynamicTypeSize = .large, scheme: ColorScheme = .dark, inspect: (@MainActor (UIHostingController<AnyView>) async throws -> Void)? = nil) async throws {
+    func render<V: View>(_ view: V, name: String, width: CGFloat = 393, height: CGFloat = 852, size: DynamicTypeSize = .large, scheme: ColorScheme = .dark, inspect: (@MainActor (UIHostingController<AnyView>) async throws -> Void)? = nil) async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let previous = scene.windows.first(where: \.isKeyWindow)
         let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(x: 0, y: 0, width: width, height: 852)
+        window.frame = CGRect(x: 0, y: 0, width: width, height: height)
         let host = UIHostingController(rootView: AnyView(view.environment(\.dynamicTypeSize, size).preferredColorScheme(scheme)))
         window.rootViewController = host; window.makeKeyAndVisible()
         defer { window.isHidden = true; window.rootViewController = nil; previous?.makeKeyAndVisible() }

@@ -28,7 +28,8 @@ is required. A dated
   such as Completed, Tags and Alarms. Existing pin layouts stay in place.
   Notes brings together recent writing from across your lists.
 - Calendar offers Year, Month, Single Day, an adaptive Multi Day timeline and
-  List/agenda views. It projects the same documents used everywhere else.
+  List/agenda views. Choose date markers, stacked bars, titles or a selected
+  day agenda. Wide windows can show that agenda beside the month.
 - Incoming Apple Calendar connections import events into chosen lists and
   refresh while Lists is open or on request. Imported documents remain editable.
   You can review conflicts. Lists never writes changes back to EventKit.

@@ -18,6 +18,25 @@ struct CalendarPreferencesTests {
         #expect(restored.monthLayout(for: "other") == .list)
     }
 
+    @Test func stackedMonthRetainsTheListAndDayChoicesAndLeavesLegacyMarkersAlone() {
+        let (defaults, name) = freshDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+        let preferences = CalendarPreferences(defaults: defaults)
+        preferences.setViewKind(.day, for: "planning")
+        preferences.setMonthLayout(.stacked, for: "planning")
+        preferences.setMonthDensity(.details, for: "planning")
+        let restored = CalendarPreferences(defaults: defaults)
+        #expect(restored.monthLayout(for: "planning") == .stacked)
+        #expect(restored.monthDensity(for: "planning") == .details)
+        #expect(restored.dayLayout(for: "planning") == .day)
+        #expect(restored.monthLayout(for: "other") == .list)
+        #expect(CalendarMonthDensity(rawValue: "stacked") == .compact)
+        #expect(CalendarMonthSpace.barCount(entries: 0, rowHeight: 84, caption: 15) == 0)
+        #expect(CalendarMonthSpace.barCount(entries: 4, rowHeight: 84, caption: 15) == 4)
+        #expect(CalendarMonthSpace.barCount(entries: 12, rowHeight: 84, caption: 15) == 3)
+        #expect(CalendarMonthSpace.barCount(entries: 12, rowHeight: 126, caption: 15) == 8)
+    }
+
     @Test func defaultsFavorAQuietUsefulCalendar() {
         let (defaults, name) = freshDefaults()
         defer { defaults.removePersistentDomain(forName: name) }

@@ -219,8 +219,10 @@ travel in `.list.yml`. No remote database or duplicate item store is introduced.
 
 CalendarConnections has an injectable event-source boundary. The production
 adapter only reads EventKit; tests drive the same refresh/ledger/merge loop with
-source fixtures. Errors are isolated by connection. Month Compact/Details reuse
-the existing vertical pager and calendar projection alongside Month List.
+source fixtures. Errors are isolated by connection. All four month layouts
+share the calendar projection. CalendarMonthSpace sizes the grid against
+the available pane, including the space for the agenda and floating controls.
+In short windows a scrolling grid with month buttons replaces the drag pager.
 
 ## Markdown
 

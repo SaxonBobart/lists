@@ -1186,13 +1186,17 @@ private struct CalendarDisplayOptions: View {
                 .accessibilityIdentifier("calendar.view.show.weekends")
             Toggle("Week Numbers", isOn: $preferences.showWeekNumbers)
                 .accessibilityIdentifier("calendar.view.show.week.numbers")
-            Picker("Month Markers", selection: Binding(
-                get: { preferences.monthDensity(for: surfaceKey) },
-                set: { preferences.setMonthDensity($0, for: surfaceKey) })) {
-                ForEach(CalendarMonthDensity.allCases) { density in
-                    Text(density.label).tag(density)
+            if preferences.monthLayout(for: surfaceKey) != .stacked {
+                Picker("Month Markers", selection: Binding(
+                    get: { preferences.monthDensity(for: surfaceKey) },
+                    set: { preferences.setMonthDensity($0, for: surfaceKey) })) {
+                    ForEach(CalendarMonthDensity.allCases) { density in
+                        Text(density.label).tag(density)
+                            .accessibilityIdentifier("calendar.month.marker.\(density.rawValue)")
+                    }
                 }
-            }.accessibilityIdentifier("calendar.month.markers")
+                .accessibilityIdentifier("calendar.month.markers")
+            }
         }.accessibilityIdentifier("calendar.display.menu")
     }
 }

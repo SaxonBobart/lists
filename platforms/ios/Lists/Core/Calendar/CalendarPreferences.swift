@@ -85,11 +85,16 @@ enum CalendarNavigationLevel: String, Codable, Sendable {
 
 struct CalendarNavigationState: Codable, Equatable, Sendable {
     enum MonthLayout: String, Codable, Sendable, CaseIterable, Identifiable {
-        case compact, details, list
+        case compact, stacked, details, list
         var id: String { rawValue }
         var label: String { rawValue.capitalized }
         var symbol: String {
-            switch self { case .compact: "calendar"; case .details: "rectangle.grid.1x2"; case .list: "list.bullet.below.rectangle" }
+            switch self {
+            case .compact: "calendar"
+            case .stacked: "square.stack"
+            case .details: "rectangle.grid.1x2"
+            case .list: "list.bullet.below.rectangle"
+            }
         }
     }
     var level: CalendarNavigationLevel = .year
