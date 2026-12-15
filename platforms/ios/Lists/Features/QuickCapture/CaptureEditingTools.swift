@@ -83,6 +83,16 @@ struct CaptureEditingTools: ViewModifier {
                 if let selection = session.selection {
                     DocumentLinkPickerSheet(
                         selection: selection, currentItemId: session.id, items: store.items,
+                        lists: store.lists,
+                        onPreview: { target, selection in
+                            guard let link = target.markdown(from: draft.makeItem(), items: store.items,
+                                                             lists: store.lists, fileNames: store.documentFileNamesById) else {
+                                session.showingLinks = false
+                                session.failure = "This preview is no longer available."
+                                return
+                            }
+                            insert(DocumentMarkdownLinkBuilder.blockReplacement(selection, in: draft.notes, markdown: link))
+                        },
                         onCancel: { session.showingLinks = false },
                         onDocument: { target, heading, selection in
                             let destination = DocumentMarkdownIndex.portableDestination(

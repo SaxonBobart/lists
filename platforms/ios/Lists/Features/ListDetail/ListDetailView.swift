@@ -35,7 +35,8 @@ struct ListDetailView: View {
         autoListPrefs: AutoListPreferences,
         calendarPreferences: CalendarPreferences,
         moveSession: ItemMoveSession = ItemMoveSession(),
-        documentLinkSession: DocumentLinkSession = DocumentLinkSession()
+        documentLinkSession: DocumentLinkSession = DocumentLinkSession(),
+        openingView: DocumentListDestination? = nil
     ) {
         self.store = store
         self.initialList = list
@@ -43,8 +44,12 @@ struct ListDetailView: View {
         self.calendarPreferences = calendarPreferences
         self.moveSession = moveSession
         self.documentLinkSession = documentLinkSession
+        _openingView = State(initialValue: openingView)
     }
 
+    // Following a saved view from a document is a temporary selection. A
+    // deliberate tab or layout change resumes the usual list preference.
+    @State private var openingView: DocumentListDestination?
     @State private var showingDatabaseManager = false
     /// A saved view being created or edited from the view tabs.
     @State private var editingSavedView: DatabaseView?
@@ -562,7 +567,7 @@ struct ListDetailView: View {
             availableLayouts: ListViewPreferences.ViewMode.availableForUserList(hasSections: !list.sections.isEmpty),
             onSelect: selectSavedView,
             onSetAllLayout: { mode in
-                prefs.selectSavedView(nil, for: list.id)
+                selectSavedView(nil)
                 prefs.setViewMode(mode, for: list.id)
             },
             onNew: {
@@ -577,7 +582,7 @@ struct ListDetailView: View {
                     do {
                         guard var latest = store.lists.first(where: { $0.id == list.id }) else { return }
                         latest.databaseViews.removeAll { $0.id == view.id }
-                        if selectedDatabaseView?.id == view.id { prefs.selectSavedView(nil, for: list.id) }
+                        if selectedDatabaseView?.id == view.id { selectSavedView(nil) }
                         try await store.updateList(latest)
                     } catch { rowMutationError = error.localizedDescription }
                 }
@@ -589,6 +594,7 @@ struct ListDetailView: View {
     /// Switching tabs never changes "All": its layout is the list's own
     /// setting, chosen only from the All tab.
     private func selectSavedView(_ view: DatabaseView?) {
+        openingView = nil
         prefs.selectSavedView(view?.id, for: list.id)
     }
 
@@ -599,6 +605,9 @@ struct ListDetailView: View {
     }
 
     private var selectedDatabaseView: DatabaseView? {
+        if let openingView, openingView.id == list.id {
+            return list.databaseViews.first { $0.id == openingView.viewID }
+        }
         guard let id = prefs.savedViewID(for: list.id) else { return nil }
         return list.databaseViews.first { $0.id == id }
     }

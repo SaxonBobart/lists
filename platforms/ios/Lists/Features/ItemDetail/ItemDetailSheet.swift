@@ -54,6 +54,15 @@ struct ItemDetailSheet: View {
                     )
                 }
             }
+            .navigationDestination(for: DocumentListDestination.self) { destination in
+                if let list = destination.resolve(in: store.lists) {
+                    LinkedListPage(store: store, list: list, destination: destination,
+                                   beginMove: moveHandler, beginLink: linkHandler,
+                                   leave: { dismiss() })
+                } else {
+                    ContentUnavailableView("View Unavailable", systemImage: "list.bullet")
+                }
+            }
         }
     }
 
@@ -72,6 +81,51 @@ struct ItemDetailSheet: View {
                 dismiss()
                 begin(source)
             }
+        }
+    }
+}
+
+/// Keep the real list and its pull-down browser inside this document's
+/// navigation stack. Library-wide moves and link picking belong to the same
+/// outer session that presented the document.
+private struct LinkedListPage: View {
+    let store: ItemStore
+    let list: ItemList
+    let destination: DocumentListDestination
+    let beginMove: ((Item) -> Void)?
+    let beginLink: ((DocumentLinkSource) -> Void)?
+    let leave: () -> Void
+
+    @Environment(\.attachmentMoveSession) private var outerMoveSession
+    @State private var preferences = AutoListPreferences()
+    @State private var calendar = CalendarPreferences()
+    @State private var hierarchy = ListHierarchyRevealSession()
+    @State private var moves = ItemMoveSession()
+    @State private var links = DocumentLinkSession()
+
+    var body: some View {
+        ListHierarchyRevealHost(session: hierarchy, store: store) {
+            ListDetailView(store: store, list: list, autoListPrefs: preferences,
+                           calendarPreferences: calendar, moveSession: moves,
+                           documentLinkSession: links, openingView: destination)
+        }
+        .onChange(of: moves.isActive) {
+            guard moves.isActive else { return }
+            if let item = moves.movingItem(in: store), let beginMove {
+                moves.cancel()
+                beginMove(item)
+            } else if let file = moves.movingFile(in: store), let outerMoveSession {
+                moves.cancel()
+                outerMoveSession.begin(file: file)
+                leave()
+            }
+        }
+        .onChange(of: links.isActive) {
+            if let source = links.source, let beginLink { beginLink(source) }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if moves.isActive { MoveShelfView(session: moves, store: store) }
+            if links.isActive && beginLink == nil { DocumentLinkShelfView(session: links, store: store) }
         }
     }
 }

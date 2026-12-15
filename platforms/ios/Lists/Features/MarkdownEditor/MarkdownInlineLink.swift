@@ -11,6 +11,7 @@ struct MarkdownInlineLink: Equatable, Sendable {
     let labelRange: NSRange
     let destinationRange: NSRange
     let markdownRange: NSRange
+    var previewTarget: DocumentPreviewTarget? = nil
 
     var url: URL? { URL(string: destination) }
     var isActionableProseLink: Bool {
@@ -40,13 +41,16 @@ struct MarkdownInlineLink: Equatable, Sendable {
                 NSIntersectionRange($0, match.range).length > 0
             }) == false else { return nil }
             let labelRange = match.range(at: 2)
-            let destinationRange = match.range(at: 5)
+            let fullDestination = match.range(at: 5)
+            let parsed = DocumentPreviewTarget.split(ns.substring(with: fullDestination))
+            let destinationRange = NSRange(location: fullDestination.location, length: parsed.destination.utf16.count)
             return MarkdownInlineLink(
                 label: MarkdownMediaReference.displayLabel(ns.substring(with: labelRange)),
-                destination: ns.substring(with: destinationRange),
+                destination: parsed.destination,
                 labelRange: labelRange,
                 destinationRange: destinationRange,
-                markdownRange: match.range(at: 0)
+                markdownRange: match.range(at: 0),
+                previewTarget: parsed.target
             )
         }
         let occupied = results.map(\.markdownRange)

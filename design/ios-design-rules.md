@@ -271,7 +271,10 @@ The top bar leaves its title empty at the top of a document; there is no generic
 “Note” label. Once the document title scrolls away, show a leading, single-line,
 truncating title beside Back. Reserve room for Attachments, More, and the editing
 checkmark at all widths. Local media stays in the body flow with stable cards;
-web/document links remain inline text. Blank source paragraphs use compact
+web/document links remain inline text. Explicit Live Previews sit between
+paragraphs. Keep the row's normal title, completion control and list tint,
+limit a list preview to three rows and let the document own all scrolling.
+Blank source paragraphs use compact
 spacing in Live mode without changing the established table handle lane.
 Recording controls must remain visible inside document sheets as well as on
 the library root.

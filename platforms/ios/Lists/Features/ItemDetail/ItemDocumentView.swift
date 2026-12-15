@@ -41,6 +41,11 @@ struct ItemDocumentView: View {
         case find(DocumentFindTarget)
     }
     @State private var pendingLinkSelection: DocumentLinkEditorSelection?
+    @State private var replacingPreview: DocumentPreviewBlock?
+    @State private var previewOrigin: DocumentFocusBridge.ReadingPosition?
+    @State private var previewUndo: ItemCompletionChange?
+    @State private var previewLingering: [UUID: UUID] = [:]
+    @State private var previewUpdating = Set<UUID>()
     @State private var pendingAttachmentSelection: DocumentLinkEditorSelection?
     @State private var restoresAttachmentEditorFocus = true
     @State private var showingAttachmentSources = false
@@ -169,6 +174,8 @@ struct ItemDocumentView: View {
                     onCopySelectionChanged: { hasCopySelection = $0 },
                     showsProperties: showsProperties,
                     properties: inlineProperties,
+                    previewContext: previewContext,
+                    onPreviewLink: promoteLink,
                     onEditTags: revealTagField,
                     onEndEditingTags: { showTagField = false }
                 )
@@ -445,7 +452,15 @@ struct ItemDocumentView: View {
 
     var body: some View {
         attachmentContent
-        .safeAreaInset(edge: .bottom, spacing: 0) { MarkdownRecordingStrip(store: store) }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 0) {
+                if let change = previewUndo {
+                    LinkedCompletionNotice(change: change, undo: { undoPreviewCompletion(change) },
+                                           dismiss: { if previewUndo?.id == change.id { previewUndo = nil } })
+                }
+                MarkdownRecordingStrip(store: store)
+            }
+        }
         .onAppear {
             MarkdownAudioRecording.shared.visibleDocuments.insert(recordingPresentationID)
             focusBridge.attachmentMenu = keyboardAttachmentMenu
@@ -773,7 +788,114 @@ struct ItemDocumentView: View {
         tagFocusToken += 1
     }
 
+    private var previewContext: DocumentPreviewContext {
+        guard editorMode == .live, draft.body.contains(DocumentPreviewTarget.marker) else { return .init() }
+        let targets = Set(DocumentPreviewBlock.blocks(in: draft.body).map(\.target))
+        guard !targets.isEmpty else { return .init() }
+        let cards = DocumentPreview.resolve(targets, sourceID: draft.id, items: store.items,
+                                             lists: store.lists, retaining: Set(previewLingering.keys))
+        return DocumentPreviewContext(cards: cards, onAction: performPreviewAction)
+    }
+
+    private func performPreviewAction(_ block: DocumentPreviewBlock, _ action: DocumentPreviewAction) {
+        guard block.matches(draft.body) else { return }
+        switch action {
+        case .open(.item(let id)):
+            followDocument(BreadcrumbDestination(id: id), from: focusBridge.position())
+        case .open(.list(let destination)):
+            followList(destination, from: focusBridge.position())
+        case .toggle(let id):
+            togglePreviewCompletion(id)
+        case .replace:
+            let selection = DocumentLinkEditorSelection(range: block.range, selectedText: block.source)
+            previewOrigin = focusBridge.position()
+            requestDocumentLink(selection)
+            replacingPreview = block
+            linkSelectionToRestore = nil
+        case .showLink:
+            guard let path = block.target.destination(from: draft, items: store.items, lists: store.lists,
+                                                       fileNames: store.documentFileNamesById) else { return }
+            let link = DocumentMarkdownLinkBuilder.markdownLink(label: block.label, destination: path)
+            replacePreviewSource((draft.body as NSString).replacingCharacters(in: block.range, with: link))
+        case .remove:
+            let text = draft.body as NSString
+            let line = text.lineRange(for: block.range)
+            replacePreviewSource(text.replacingCharacters(in: line, with: ""))
+        }
+    }
+
+    private func togglePreviewCompletion(_ id: UUID) {
+        guard id != draft.id, previewUpdating.insert(id).inserted else { return }
+        let token = UUID()
+        previewLingering[id] = token
+        Task { @MainActor in
+            do {
+                previewUndo = try await store.toggleLinkedItem(id)
+                previewUpdating.remove(id)
+                try? await Task.sleep(for: .seconds(1.5))
+            } catch {
+                previewUpdating.remove(id)
+                itemActionError = error.localizedDescription
+            }
+            if previewLingering[id] == token { previewLingering[id] = nil }
+        }
+    }
+
+    private func undoPreviewCompletion(_ change: ItemCompletionChange) {
+        guard previewUndo?.id == change.id, previewUpdating.insert(change.itemID).inserted else { return }
+        previewUndo = nil
+        Task { @MainActor in
+            defer { previewUpdating.remove(change.itemID) }
+            do {
+                try await store.undoLinkedCompletion(change)
+                previewLingering[change.itemID] = nil
+            } catch { itemActionError = error.localizedDescription }
+        }
+    }
+
+    private func replacePreviewSource(_ text: String) {
+        focusBridge.replaceBody(text)
+        editText(text, field: .body)
+        applyNow()
+    }
+
+    private func promoteLink(_ link: MarkdownInlineLink) {
+        guard MarkdownInlineLink.links(in: draft.body).contains(link) else { return }
+        let destination = DocumentMarkdownIndex.resolveListDestination(link.destination, from: draft, lists: store.lists)
+        let item = DocumentMarkdownIndex.resolveInternalDestination(
+            link.destination, from: draft, items: store.items, lists: store.lists,
+            documentFileNames: store.documentFileNamesById)
+        guard let target = destination.map(DocumentPreviewTarget.list) ?? item.map({ .item($0.itemId) }),
+              let path = target.destination(from: draft, items: store.items, lists: store.lists,
+                                            fileNames: store.documentFileNamesById),
+              target != .item(draft.id) else {
+            unavailableLinkMessage = "Choose a link to another item or list in this library."
+            return
+        }
+        let markdown = DocumentMarkdownLinkBuilder.markdownLink(label: link.label, destination: path + target.titleSuffix)
+        let selection = DocumentLinkEditorSelection(range: link.markdownRange, selectedText: "")
+        let replacement = DocumentMarkdownLinkBuilder.blockReplacement(selection, in: draft.body, markdown: markdown)
+        replacePreviewSource(replacement.body)
+        if focusBridge.position().editing != nil { focusBridge.focusEditor(replacement.focusTarget) }
+    }
+
+    private func insertPreview(_ target: DocumentPreviewTarget, selection: DocumentLinkEditorSelection) {
+        guard let markdown = target.markdown(from: draft, items: store.items, lists: store.lists,
+                                              fileNames: store.documentFileNamesById),
+              replacingPreview?.matches(draft.body) != false else {
+            activeSheet = nil
+            unavailableLinkMessage = "This preview changed or is no longer available."
+            return
+        }
+        let replacement = DocumentMarkdownLinkBuilder.blockReplacement(selection, in: draft.body, markdown: markdown)
+        replacePreviewSource(replacement.body)
+        if linkSelectionToRestore != nil { linkSelectionToRestore = replacement.focusTarget }
+        pendingLinkSelection = nil
+        activeSheet = nil
+    }
+
     private func requestDocumentLink(_ selection: DocumentLinkEditorSelection) {
+        replacingPreview = nil
         focusBridge.endEditing()
         finalizeAndFlush()
         pendingLinkSelection = selection
@@ -979,6 +1101,10 @@ struct ItemDocumentView: View {
             openAttachment(url.relativeString)
             return
         }
+        if let list = DocumentMarkdownIndex.resolveListDestination(url.relativeString, from: draft, lists: store.lists) {
+            followList(list, from: focusBridge.position())
+            return
+        }
         let resolved = DocumentMarkdownIndex.resolveInternalDestination(
             url.relativeString,
             from: draft,
@@ -1059,9 +1185,15 @@ struct ItemDocumentView: View {
     }
 
     private func restoreLinkSelectionAfterDismiss() {
+        replacingPreview = nil
+        pendingLinkSelection = nil
+        if let origin = previewOrigin {
+            previewOrigin = nil
+            restorePosition(origin)
+            return
+        }
         guard let target = linkSelectionToRestore else { return }
         linkSelectionToRestore = nil
-        pendingLinkSelection = nil
         needsRestoredKeyboardRefresh = true
         focusBridge.focusEditor(target)
         // Recheck visibility now; refresh the input views once the keyboard's
@@ -1554,6 +1686,8 @@ struct ItemDocumentView: View {
                 switch link.destination {
                 case .internalItem(let id, let heading):
                     followDocument(BreadcrumbDestination(id: id, heading: heading), from: origin)
+                case .list(let destination):
+                    followList(destination, from: origin)
                 case .external(let url):
                     restorePosition(origin)
                     UIApplication.shared.open(url)
@@ -1574,6 +1708,17 @@ struct ItemDocumentView: View {
     private func restorePosition(_ position: DocumentFocusBridge.ReadingPosition) {
         needsRestoredKeyboardRefresh = position.editing != nil
         focusBridge.restore(position)
+    }
+
+    private func followList(_ destination: DocumentListDestination, from origin: DocumentFocusBridge.ReadingPosition) {
+        guard let path, destination.resolve(in: store.lists) != nil else {
+            unavailableLinkMessage = "This list or saved view is no longer available."
+            return
+        }
+        returnPosition = origin
+        focusBridge.endEditing()
+        finalizeAndFlush()
+        path.wrappedValue.append(destination)
     }
 
     private func followDocument(_ destination: BreadcrumbDestination, from origin: DocumentFocusBridge.ReadingPosition) {
@@ -1625,6 +1770,8 @@ struct ItemDocumentView: View {
             ),
             currentItemId: draft.id,
             items: store.items,
+            lists: store.lists, replacingPreview: replacingPreview != nil,
+            onPreview: insertPreview,
             onBrowseDocuments: onBeginDocumentLink == nil ? nil : {
                 guard let selection = pendingLinkSelection else { return }
                 activeSheet = nil
@@ -1942,12 +2089,15 @@ struct DocumentLinkPickerSheet: View {
     let selection: DocumentLinkEditorSelection
     let currentItemId: UUID
     let items: [Item]
+    let lists: [ItemList]
+    let onPreview: ((DocumentPreviewTarget, DocumentLinkEditorSelection) -> Void)?
     let onBrowseDocuments: (() -> Void)?
     let onCancel: () -> Void
     let onDocument: (Item, DocumentOutlineEntry?, DocumentLinkEditorSelection) -> Void
     let onURL: (String, URL, DocumentLinkEditorSelection) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @State private var showsPreviews = false
     @State private var showsURLFields = false
     @State private var showsDocuments = false
     @State private var selectedDocument: Item?
@@ -1964,6 +2114,9 @@ struct DocumentLinkPickerSheet: View {
     init(selection: DocumentLinkEditorSelection,
          currentItemId: UUID,
          items: [Item],
+         lists: [ItemList] = [],
+         replacingPreview: Bool = false,
+         onPreview: ((DocumentPreviewTarget, DocumentLinkEditorSelection) -> Void)? = nil,
          onBrowseDocuments: (() -> Void)? = nil,
          onCancel: @escaping () -> Void,
          onDocument: @escaping (Item, DocumentOutlineEntry?, DocumentLinkEditorSelection) -> Void,
@@ -1971,6 +2124,9 @@ struct DocumentLinkPickerSheet: View {
         self.selection = selection
         self.currentItemId = currentItemId
         self.items = items
+        self.lists = lists
+        if case .body = selection.target { self.onPreview = onPreview } else { self.onPreview = nil }
+        _showsPreviews = State(initialValue: replacingPreview)
         self.onBrowseDocuments = onBrowseDocuments
         self.onCancel = onCancel
         self.onDocument = onDocument
@@ -1982,7 +2138,12 @@ struct DocumentLinkPickerSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 18) {
-                if showsURLFields {
+                if showsPreviews, let onPreview {
+                    DocumentPreviewPicker(currentID: currentItemId, items: items, lists: lists) { target in
+                        dismiss()
+                        onPreview(target, selection)
+                    }
+                } else if showsURLFields {
                     urlForm
                 } else if let selectedDocument {
                     headingRows(for: selectedDocument)
@@ -2022,7 +2183,7 @@ struct DocumentLinkPickerSheet: View {
                 }
             }
         }
-        .presentationDetents(showsURLFields ? [.medium] : (showsDocuments || selectedDocument != nil ? [.large] : [.height(260)]))
+        .presentationDetents(detents)
         .presentationDragIndicator(.visible)
         .onChange(of: showsURLFields) { _, visible in
             if visible {
@@ -2030,6 +2191,13 @@ struct DocumentLinkPickerSheet: View {
             }
         }
         .accessibilityIdentifier("document.linkPicker")
+    }
+
+    @Environment(\.dynamicTypeSize) private var size
+    private var detents: Set<PresentationDetent> {
+        if size.isAccessibilitySize || showsPreviews || showsDocuments || selectedDocument != nil { return [.large] }
+        if showsURLFields { return [.medium, .large] }
+        return [.height(onPreview == nil ? 260 : 340), .large]
     }
 
     private var choiceRows: some View {
@@ -2056,10 +2224,21 @@ struct DocumentLinkPickerSheet: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("document.linkPicker.url")
+
+            if onPreview != nil {
+                Button { showsPreviews = true } label: {
+                    linkChoiceRow(title: "Live Preview",
+                                  subtitle: "Show an item, list or saved view",
+                                  systemImage: "rectangle.inset.filled")
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("document.linkpicker.preview")
+            }
         }
     }
 
     private var navigationTitle: String {
+        if showsPreviews { return "Live Preview" }
         if showsURLFields { return "Add URL" }
         if selectedDocument != nil { return "Choose Heading" }
         if showsDocuments { return "Choose Document" }

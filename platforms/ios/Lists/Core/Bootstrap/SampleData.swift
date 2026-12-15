@@ -95,6 +95,90 @@ public enum SampleData {
         try await files.writeItem(Item(type: .note, title: "A file moved here", body: "Moved drawing.png started in Attachment samples and now lives in this collection.", listId: destination.id, sortIndex: 0))
     }
 
+    #if DEBUG
+    /// A separate, persistent test library. It is never seeded into an
+    /// existing library, including an ordinary first-run sample collection.
+    @MainActor static func prepareLinkedSamples(at root: URL) async throws {
+        let files = FileStore(root: root)
+        try await files.ensureRoot()
+        let loaded = try await files.loadAll()
+        guard loaded.lists.isEmpty, loaded.quarantined.isEmpty else { return }
+
+        let inbox = ItemList.makeInbox()
+        var cars = ItemList(id: "example-cars", name: "Cars", icon: "car.fill", color: .teal,
+                            createdAt: .now, modifiedAt: .now, position: 1)
+        let research = ItemList(id: "example-notes", name: "Research", icon: "folder.fill", color: .orange,
+                                createdAt: .now, modifiedAt: .now, position: 2)
+        let inspections = ItemList(id: "example-inspections", name: "Inspections", icon: "checklist", color: .indigo,
+                                   createdAt: .now, modifiedAt: .now, position: 0, parentId: research.id)
+        let status = DatabaseField(name: "Status", kind: .select,
+                                   options: ["Shortlist", "Contacted", "Passed"].map { DatabaseOption(name: $0) })
+        let distance = DatabaseField(name: "Odometer (km)", kind: .number)
+        let price = DatabaseField(name: "Price", kind: .number)
+        let expiry = DatabaseField(name: "Registration", kind: .date)
+        let town = DatabaseField(name: "Location")
+        cars.databaseFields = [status, distance, price, expiry, town]
+        var shortlist = DatabaseView()
+        shortlist.name = "Shortlist"
+        shortlist.columns = ["title", distance.key, price.key, status.key, expiry.key, town.key]
+        shortlist.filters = [DatabaseFilter(field: status.key, operation: "equals", value: "Shortlist")]
+        shortlist.sorts = [DatabaseSort(field: distance.key)]
+        var board = DatabaseView()
+        board.name = "Progress"
+        board.layout = "columns"
+        board.groupBy = status.key
+        board.columns = ["title", distance.key, price.key, town.key]
+        var dates = DatabaseView()
+        dates.name = "Registration"
+        dates.layout = "calendar"
+        dates.calendarDate = expiry.key
+        cars.databaseViews = [shortlist, board, dates]
+
+        let lists = [inbox, research, inspections, cars]
+        for list in lists { try await files.writeList(list) }
+        let models = ["2017 Mazda 3", "2019 Corolla", "2016 Swift", "2020 i30", "2015 Civic", "2018 Jazz"]
+        for (index, title) in models.enumerated() {
+            var car = Item(type: .note, title: title, body: "## Inspection\n- [ ] Service records\n- [ ] Spare key",
+                           listId: cars.id, sortIndex: index)
+            let option = [0, 0, 0, 0, 2, 1][index]
+            _ = DatabaseSchema.set(status.options[option].id.uuidString, field: status, in: &car)
+            _ = DatabaseSchema.set(String([82000, 72000, 91000, 54000, 112000, 88000][index]), field: distance, in: &car)
+            _ = DatabaseSchema.set(String(11000 + index * 650), field: price, in: &car)
+            _ = DatabaseSchema.set(ISO8601.string(from: Date.now.addingTimeInterval(Double(index + 1) * 5 * 86400)),
+                                   field: expiry, in: &car)
+            _ = DatabaseSchema.set(index.isMultiple(of: 2) ? "North Coast" : "City", field: town, in: &car)
+            try await files.writeItem(car)
+        }
+        let nextDay = Calendar.current.startOfDay(for: .now).addingTimeInterval(35 * 3600)
+        let call = Item(type: .task, title: "Call the seller", body: "Ask about the service history.",
+                        listId: inspections.id, due: nextDay)
+        var page = Item(type: .note, title: "Buying a car", listId: research.id, sortIndex: 0)
+        let references = [page, call]
+        let taskLink = DocumentPreviewTarget.item(call.id).markdown(from: page, items: references, lists: lists) ?? ""
+        let viewLink = DocumentPreviewTarget.list(.init(id: cars.id, viewID: shortlist.id))
+            .markdown(from: page, items: references, lists: lists) ?? ""
+        page.body = """
+        Something small for the city, with enough room for a weekend away.
+
+        ## Before the inspection
+        \(taskLink)
+        - [ ] Check the service history
+        - [ ] Ask about a spare key
+
+        ## Worth a look
+        \(viewLink)
+
+        Compare running costs before deciding.
+        """
+        for item in [page, call,
+                     Item(type: .note, title: "Running costs", body: "Compare fuel, insurance and registration.",
+                          listId: research.id, parentId: page.id),
+                     Item(type: .note, title: "Saturday", listId: research.id, sortIndex: 1)] {
+            try await files.writeItem(item)
+        }
+    }
+    #endif
+
     public static let listDemoId = "rendering-demo"
     public static let columnsDemoId = "columns-demo"
     public static let calendarDemoId = "calendar-demo"

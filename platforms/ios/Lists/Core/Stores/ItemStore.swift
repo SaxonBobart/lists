@@ -491,6 +491,7 @@ public final class ItemStore {
     }
 
     private static func isDomainRejection(_ error: Error) -> Bool {
+        if error is ItemCompletionChange.Unavailable { return true }
         if error is DatabaseValueError { return true }
         if error is RestoreError { return true }
         return (error as? FileStore.RestoreJournalError) == .pendingOperation
@@ -2432,7 +2433,24 @@ public final class ItemStore {
 
     public func toggleDone(_ id: UUID) async throws {
         try await withMutationScope { [self] in
-            try await toggleDoneUngated(id)
+            _ = try await toggleDoneUngated(id)
+        }
+    }
+
+    func toggleLinkedItem(_ id: UUID) async throws -> ItemCompletionChange {
+        try await withMutationScope { [self] in
+            guard let change = try await toggleDoneUngated(id, recordChange: true) else {
+                throw ItemCompletionChange.Unavailable()
+            }
+            return change
+        }
+    }
+
+    func undoLinkedCompletion(_ change: ItemCompletionChange) async throws {
+        try await withMutationScope { [self] in
+            guard try await toggleDoneUngated(change.itemID, recordChange: true, undo: change) != nil else {
+                throw ItemCompletionChange.Unavailable()
+            }
         }
     }
 
@@ -2454,19 +2472,25 @@ public final class ItemStore {
         return item
     }
 
-    private func toggleDoneUngated(_ id: UUID) async throws {
+    private func toggleDoneUngated(_ id: UUID, recordChange: Bool = false,
+                                    undo: ItemCompletionChange? = nil) async throws -> ItemCompletionChange? {
         _ = try requireMutableItem(id)
-        try await enqueueWrite(
+        return try await enqueueWrite(
             "toggle item \(id)",
             reconcilesPreviousFailure: true
         ) { [self] in
-            guard let original = self.item(id), original.deletedAt == nil else { return }
+            guard let original = self.item(id), original.deletedAt == nil else { return nil }
             guard lists.contains(where: {
                 $0.id == original.listId && $0.deletedAt == nil
-            }) else { return }
+            }) else { return nil }
             // A non-completable event has no done state to toggle — when it
             // passes, it's simply past.
-            if original.type == .event && !original.completable { return }
+            if recordChange || undo != nil {
+                guard original.type == .task || (original.type == .event && original.completable) else {
+                    throw ItemCompletionChange.Unavailable()
+                }
+            }
+            if original.type == .event && !original.completable { return nil }
 
             let now = Date.now
             var toggled = original
@@ -2475,7 +2499,9 @@ public final class ItemStore {
                 && original.recurrence != nil
                 && original.due != nil
 
-            if isRecurringAction,
+            if let undo {
+                toggled = try undo.undoing(in: original, now: now)
+            } else if isRecurringAction,
                !original.done,
                let due = original.due,
                let rrule = original.recurrence?.rrule {
@@ -2562,6 +2588,7 @@ public final class ItemStore {
                 // belonging to this item while preserving the new pending one.
                 await scheduler.schedule(toggled)
             }
+            return recordChange ? ItemCompletionChange(original: original, updated: toggled) : nil
         }
     }
 

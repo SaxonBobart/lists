@@ -339,6 +339,7 @@ private extension DocumentLinkEntry {
     var icon: String {
         switch destination {
         case .internalItem: return "doc.text"
+        case .list: return "list.bullet"
         case .external: return "safari"
         case .unresolved: return "questionmark.circle"
         }
@@ -346,7 +347,7 @@ private extension DocumentLinkEntry {
 
     var tint: Color {
         switch destination {
-        case .internalItem: return ListsTokens.accent
+        case .internalItem, .list: return ListsTokens.accent
         case .external: return .blue
         case .unresolved: return ListsTokens.Foreground.secondary
         }

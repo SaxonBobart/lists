@@ -160,6 +160,28 @@ final class MarkdownStyler: NSTextStorage {
         }
     }
     var documentID: UUID?
+    var previewMetrics = PreviewRowMetrics()
+    var previewCards: [DocumentPreviewTarget: DocumentPreview] = [:] {
+        didSet { if oldValue != previewCards { invalidateLayoutDependentStyling() } }
+    }
+    private(set) var previewBlocks: [Int: DocumentPreviewBlock] = [:]
+    private var previewCandidates: [Int: DocumentPreviewBlock] = [:]
+    private var lastPreviewSource: String?
+
+    func expandPreviews(_ range: NSRange) -> NSRange {
+        guard range.length > 0 else { return range }
+        return previewBlocks.values.reduce(range) { result, block in
+            NSIntersectionRange(result, block.range).length > 0 ? NSUnionRange(result, block.range) : result
+        }
+    }
+
+    func snapPreview(_ location: Int, previous: Int) -> Int {
+        guard let block = previewBlocks.values.first(where: {
+            location > $0.range.location && location < NSMaxRange($0.range)
+        }) else { return location }
+        return location >= previous ? NSMaxRange(block.range) : block.range.location
+    }
+
     /// Only transient files explicitly staged by the owning capture session.
     var stagedAttachments: [String: URL] = [:] {
         didSet {
@@ -186,6 +208,17 @@ final class MarkdownStyler: NSTextStorage {
     override func processEditing() {
         renderedStarts.removeAll(keepingCapacity: true)
         mediaStarts.removeAll(keepingCapacity: true)
+        previewBlocks.removeAll(keepingCapacity: true)
+        if mode == .live, !previewCards.isEmpty {
+            if lastPreviewSource != backing.string {
+                lastPreviewSource = backing.string
+                previewCandidates = Dictionary(uniqueKeysWithValues: DocumentPreviewBlock.blocks(in: backing.string)
+                    .map { ($0.range.location, $0) })
+            }
+        } else {
+            lastPreviewSource = nil
+            previewCandidates.removeAll(keepingCapacity: true)
+        }
         renderedHidden.removeAll()
         syntaxPreviewHeights.removeAll()
         clearTokens()
@@ -423,7 +456,7 @@ final class MarkdownStyler: NSTextStorage {
                                        fencedRanges: [NSRange],
                                        displayMathRanges: [NSRange],
                                        includesBlockExtensions: Bool) {
-        let protectedRanges = fencedRanges + displayMathRanges
+        let protectedRanges = fencedRanges + displayMathRanges + previewBlocks.values.map(\.range)
         let isProtected: (NSRange) -> Bool = { candidate in
             protectedRanges.contains { NSIntersectionRange($0, candidate).length > 0 }
         }
@@ -479,6 +512,18 @@ final class MarkdownStyler: NSTextStorage {
                 backing.addAttribute(.foregroundColor, value: UIColor.tertiaryLabel, range: close)
             }
         }
+    }
+
+    private func reserveBlock(height: CGFloat, start: Int, fullLine: NSRange) {
+        mediaStarts[start] = height
+        registerHideZeroWidth(fullLine, contextRange: nil)
+        backing.addAttribute(.foregroundColor, value: UIColor.clear, range: fullLine)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.minimumLineHeight = height
+        paragraph.maximumLineHeight = height
+        paragraph.paragraphSpacingBefore = 6
+        paragraph.paragraphSpacing = 6
+        backing.addAttribute(.paragraphStyle, value: paragraph, range: fullLine)
     }
 
     private func styleLineLive(line: String, lineRange: NSRange, fenceFullRanges: [NSRange]) {
@@ -576,6 +621,13 @@ final class MarkdownStyler: NSTextStorage {
             return
         }
 
+        if let block = previewCandidates[fullLine.location], let card = previewCards[block.target] {
+            previewBlocks[fullLine.location] = block
+            let height = previewMetrics.height(for: card)
+            reserveBlock(height: height + 8, start: fullLine.location, fullLine: fullLine)
+            return
+        }
+
         if MarkdownSyntax.isTableRow(line) {
             applyTableLive(line: line,
                            lineRange: lineRange,
@@ -589,16 +641,8 @@ final class MarkdownStyler: NSTextStorage {
             let expanded = MarkdownAttachmentPresentation(documentID: documentID).isExpanded(media)
             let height = mediaForDisplay(media).height(for: width, expanded: expanded)
             let referenceStart = fullLine.location + line.prefix { $0 == " " || $0 == "\t" }.utf16.count
-            mediaStarts[referenceStart] = height
-            registerHideZeroWidth(fullLine, contextRange: nil)
-            backing.addAttribute(.foregroundColor, value: UIColor.clear, range: fullLine)
+            reserveBlock(height: height, start: referenceStart, fullLine: fullLine)
             backing.addAttribute(.markdownMediaBlock, value: media.path, range: fullLine)
-            let paragraph = NSMutableParagraphStyle()
-            paragraph.minimumLineHeight = height
-            paragraph.maximumLineHeight = height
-            paragraph.paragraphSpacingBefore = 6
-            paragraph.paragraphSpacing = 6
-            backing.addAttribute(.paragraphStyle, value: paragraph, range: fullLine)
             return
         }
 
@@ -1382,7 +1426,7 @@ final class MarkdownStyler: NSTextStorage {
                                length: openBracket.length + label.length + closeBracket.length
                                    + openParen.length + url.length + closeParen.length)
             linkSpans.append(span)
-            let rawURL = lineNS.substring(with: url)
+            let rawURL = DocumentPreviewTarget.split(lineNS.substring(with: url)).destination
             let isActive = isCursorOnRange(span)
             let isProseLink: Bool
             if DocumentMarkdownIndex.isPotentialInternalDestination(rawURL),

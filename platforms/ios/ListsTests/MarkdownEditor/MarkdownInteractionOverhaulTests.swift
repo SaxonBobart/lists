@@ -22,6 +22,86 @@ struct MarkdownInteractionOverhaulTests {
         #expect(try #require(find(toolbar, "markdown.toolbar.heading")).accessibilityLabel == "Formatting")
     }
 
+    @Test func livePreviewsReserveTextRowsMoveWithEditsAndUndoAsOneLink() async throws {
+        let list = ItemList.makeInbox()
+        let row = Item(type: .task, title: "Call", listId: list.id)
+        let page = Item(type: .note, title: "Planning", listId: list.id)
+        let target = DocumentPreviewTarget.item(row.id)
+        let markdown = try #require(target.markdown(from: page, items: [row], lists: [list]))
+        let source = "Before 😀\n\(markdown)\nAfter\n\(markdown)\nEnd"
+        let blocks = DocumentPreviewBlock.blocks(in: source)
+        #expect(blocks.count == 2)
+        let context = DocumentPreviewContext(cards: DocumentPreview.resolve(
+            [target], sourceID: page.id, items: [row], lists: [list]))
+        let harness = Harness(source)
+        let view = harness.view, storage = harness.storage, coordinator = harness.coordinator
+        let layout = view.layoutManager
+        func overlays() -> [UIView] {
+            layout.ensureLayout(for: view.textContainer)
+            coordinator.refreshTableControls()
+            return view.subviews.filter { $0.accessibilityIdentifier?.hasPrefix("markdown.preview.overlay.") == true }
+                .sorted { $0.frame.minY < $1.frame.minY }
+        }
+        // A SwiftUI button only participates in hit testing after the
+        // hosting view has joined a window and completed its first layout.
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.windows.first(where: \.isKeyWindow)
+        let window = UIWindow(windowScene: scene)
+        let controller = UIViewController()
+        window.rootViewController = controller
+        controller.view.addSubview(view)
+        window.makeKeyAndVisible()
+        defer {
+            view.removeFromSuperview()
+            window.isHidden = true
+            window.rootViewController = nil
+            previous?.makeKeyAndVisible()
+        }
+        coordinator.configurePreviews(context, in: view)
+        coordinator.refreshTableControls()
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(100))
+        window.layoutIfNeeded()
+        let visible = overlays()
+        #expect(visible.count == 2)
+        let first = try #require(visible.first)
+        let second = try #require(visible.last)
+        #expect(first.frame.height >= 55)
+        #expect(first.frame.maxY < second.frame.minY)
+        let hit = try #require(view.hitTest(CGPoint(x: first.frame.midX, y: first.frame.midY), with: nil))
+        #expect(hit === first || hit.isDescendant(of: first), "Expected a preview action, got \(type(of: hit))")
+        let circle = try #require(view.hitTest(CGPoint(x: first.frame.minX + 22, y: first.frame.minY + 20), with: nil))
+        #expect(circle === first || circle.isDescendant(of: first), "Expected the completion control, got \(type(of: circle))")
+        let next = layout.glyphIndexForCharacter(at: (source as NSString).range(of: "After").location)
+        let line = layout.lineFragmentRect(forGlyphAt: next, effectiveRange: nil)
+        #expect(first.frame.maxY <= line.minY + view.textContainerInset.top)
+        let range = try #require(blocks.first?.range)
+        #expect(storage.snapPreview(range.location + 2, previous: range.location) == NSMaxRange(range))
+        #expect(storage.snapPreview(NSMaxRange(range) - 1, previous: NSMaxRange(range)) == range.location)
+        #expect(storage.expandPreviews(NSRange(location: range.location + 3, length: 4)) == range)
+        #expect(storage.string == source)
+        storage.mode = .raw
+        #expect(overlays().isEmpty)
+        #expect(storage.mediaHeight(at: range.location) == nil)
+        #expect(coordinator.textView(view, shouldChangeTextIn: NSRange(location: range.location + 3, length: 1), replacementText: "a"))
+        storage.mode = .live
+        #expect(overlays().count == 2)
+        view.selectedRange = NSRange(location: NSMaxRange(range), length: 0)
+        view.undoManager?.removeAllActions()
+        view.undoManager?.beginUndoGrouping()
+        #expect(!coordinator.textView(view, shouldChangeTextIn: NSRange(location: NSMaxRange(range) - 1, length: 1),
+                                     replacementText: ""))
+        view.undoManager?.endUndoGrouping()
+        #expect(storage.string == "Before 😀\n\nAfter\n\(markdown)\nEnd")
+        #expect(overlays().count == 1)
+        view.undoManager?.undo()
+        #expect(storage.string == source)
+        #expect(overlays().count == 2)
+        coordinator.configurePreviews(.init(), in: view)
+        #expect(overlays().isEmpty)
+        #expect(storage.string == source)
+    }
+
     @Test func attachmentsSkipHiddenSourceAndExpandCrossingSelections() throws {
         let source = "Before\n\n![Photo](Attachments/photo.png)\n\n[PDF](Attachments/report.pdf)\n\nAfter"
         let blocks = MarkdownAttachmentEditing.blocks(in: source)

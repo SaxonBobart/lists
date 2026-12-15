@@ -62,6 +62,37 @@ import XCTest
         try await assertMountedPage(ItemDetailSheet(item: note, store: store))
     }
 
+    func testLinkedTaskAndList() async throws {
+        let store = try await TestStore.seeded()
+        let list = ItemList(id: "shop", name: "Groceries", icon: "cart", color: .teal,
+                            createdAt: .now, modifiedAt: .now, position: 5)
+        try await store.addList(list)
+        for (index, title) in ["Lemons", "Olive oil", "Fresh basil", "Pasta"].enumerated() {
+            try await store.add(Item(type: .task, title: title, listId: list.id, sortIndex: index))
+        }
+        var note = Item(type: .note, title: "Dinner on Saturday", listId: ItemList.inboxId)
+        let task = Item(type: .task, title: "Check the guest list", listId: ItemList.inboxId)
+        try await store.add(task)
+        let itemLink = try XCTUnwrap(DocumentPreviewTarget.item(task.id)
+            .markdown(from: note, items: store.items, lists: store.lists))
+        let listLink = try XCTUnwrap(DocumentPreviewTarget.list(.init(id: list.id, viewID: nil))
+            .markdown(from: note, items: store.items, lists: store.lists))
+        note.body = """
+        A late dinner in the garden.
+
+        ## Before we shop
+        \(itemLink)
+        - [ ] Borrow an extra chair
+
+        ## Ingredients
+        \(listLink)
+
+        Pick up bread on the way home.
+        """
+        try await store.add(note)
+        try await assertMountedPage(ItemDetailSheet(item: note, store: store))
+    }
+
     func testReadingOutline() async throws {
         let document = DocumentNavigatorSheet(
             currentItemId: UUID(), title: "Weekend trip",

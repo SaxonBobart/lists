@@ -145,6 +145,15 @@ in Application Support until save/discard. No renderer fetches remote metadata.
 once per navigator presentation off the main actor. `DocumentFocusBridge`
 restores reading position or editor focus after navigation. Store operations
 repair app-managed inbound paths during renames and moves.
+`DocumentPreviewTarget` stores an opt-in hint in a Markdown link title.
+`[Call](Call.md "lists:item:<uuid>")` addresses the original item.
+`[Cars](../Cars/.list.yml "lists:list:<encoded-id>")` addresses the list.
+A saved view adds `#view-<uuid>` to the path.
+The hint preserves identity if a path is reused. The index rewrites just
+the path on moves. Only an entire link line outside code can reserve a
+live row in TextKit. `DocumentPreview` projects values through the existing
+database queries and `ItemCompletionChange` guards undo against a changed
+schedule or completion ledger.
 `MarkdownBodyView` provides read-only rendering through MarkdownUI
 and the semantic renderer.
 

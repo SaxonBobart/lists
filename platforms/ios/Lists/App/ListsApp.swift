@@ -19,7 +19,9 @@ struct ListsApp: App {
                 .task {
                     do {
                         #if DEBUG
-                        if ProcessInfo.processInfo.arguments.contains("--attachment-sample-data") {
+                        if ProcessInfo.processInfo.arguments.contains("--linked-document-sample-data") {
+                            try await SampleData.prepareLinkedSamples(at: Self.listsRoot())
+                        } else if ProcessInfo.processInfo.arguments.contains("--attachment-sample-data") {
                             try await SampleData.prepareAttachmentSamples(at: Self.listsRoot())
                         }
                         #endif

@@ -30,6 +30,8 @@ struct DocumentPageContent<Properties: View>: View {
     let onCopySelectionChanged: (Bool) -> Void
     let showsProperties: Bool
     let properties: Properties
+    var previewContext = DocumentPreviewContext()
+    var onPreviewLink: ((MarkdownInlineLink) -> Void)? = nil
     var onEditTags: () -> Void = {}
     var onEndEditingTags: () -> Void = {}
 
@@ -54,6 +56,8 @@ struct DocumentPageContent<Properties: View>: View {
             DocumentBodyEditor(
                 text: $bodyText,
                 documentID: item.id,
+                previewContext: previewContext,
+                onPreviewLink: onPreviewLink,
                 mode: editorMode,
                 bridge: focusBridge,
                 onRequestDocumentLink: onRequestDocumentLink,

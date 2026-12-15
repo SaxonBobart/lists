@@ -97,12 +97,18 @@ final class MarkdownInternalTextView: UITextView {
         )
     }
 
+    private func isEditorControl(_ view: UIView) -> Bool {
+        guard let id = view.accessibilityIdentifier else { return false }
+        return id.hasPrefix("markdown.table.") || id.hasPrefix("markdown.media.overlay.")
+            || id.hasPrefix("markdown.preview.overlay.") || id == "markdown.code.languages"
+    }
+
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         if super.point(inside: point, with: event) {
             return true
         }
         return subviews.contains { subview in
-            guard (subview.accessibilityIdentifier?.hasPrefix("markdown.table.") == true || subview.accessibilityIdentifier?.hasPrefix("markdown.media.overlay.") == true || subview.accessibilityIdentifier == "markdown.code.languages") else {
+            guard isEditorControl(subview) else {
                 return false
             }
             return subview.point(inside: subview.convert(point, from: self), with: event)
@@ -115,7 +121,7 @@ final class MarkdownInternalTextView: UITextView {
         // float beyond the text/table rect, so route table overlays first once
         // `point(inside:)` has admitted that extended region.
         for subview in subviews.reversed()
-        where (subview.accessibilityIdentifier?.hasPrefix("markdown.table.") == true || subview.accessibilityIdentifier?.hasPrefix("markdown.media.overlay.") == true || subview.accessibilityIdentifier == "markdown.code.languages") {
+        where isEditorControl(subview) {
             let tablePoint = subview.convert(point, from: self)
             guard subview.point(inside: tablePoint, with: event) else { continue }
             if let tableHit = subview.hitTest(tablePoint, with: event) {
@@ -239,8 +245,10 @@ final class MarkdownInternalTextView: UITextView {
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) {
             (self: Self, _: UITraitCollection) in
             MarkdownTypingStyle.apply(to: self)
-            (self.textStorage as? MarkdownStyler)?
-                .invalidateLayoutDependentStyling()
+            if let storage = self.textStorage as? MarkdownStyler {
+                storage.previewMetrics = PreviewRowMetrics(traits: self.traitCollection)
+                storage.invalidateLayoutDependentStyling()
+            }
             self.invalidateIntrinsicContentSize()
             self.setNeedsLayout()
             self.tableControlsLayoutHandler?(self)

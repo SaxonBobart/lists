@@ -469,6 +469,17 @@ Behavior worth preserving:
 - More → Related Items opens the item's hierarchy as a bottom sheet when it
   has ancestors or children. It shows the ancestor path, current item and direct
   children; selecting another item opens its document. There is no separate tree pill.
+- Link → Live Preview inserts a standalone reference into the body. An
+  item opens its original document. Its circle completes the original task
+  or completable event. Undo restores a repeating item's previous occurrence
+  and preserves later writing. A normal Markdown checkbox stays local.
+- A list preview shows up to three matching items. The heading opens that
+  list or saved view without switching the user's preferred tab. The source
+  document is omitted. Previews never expand another document's body.
+- Change Preview replaces a reference, including a missing target. Show as
+  Link returns to an ordinary link. Remove Reference edits only this page.
+  These actions never change an item's list, parent or children. In Source
+  mode the reference is an editable relative Markdown link.
 - Contents is one tap away on longer pages and pages with headings. More →
   Contents always opens the outline, links, find and attachments navigator.
   Folding a heading in Contents hides its descendants there and leaves the

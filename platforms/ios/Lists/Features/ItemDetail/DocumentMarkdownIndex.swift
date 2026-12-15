@@ -31,6 +31,7 @@ enum DocumentMarkdownIndex {
 
     static func isPotentialInternalDestination(_ destination: String) -> Bool {
         let decoded = destination.removingPercentEncoding ?? destination
+        if DocumentListDestination.isListPath(destination) { return true }
         if decoded.hasPrefix("#") { return true }
         let path = decoded.split(separator: "#", maxSplits: 1).first.map(String.init) ?? decoded
         return path.lowercased().hasSuffix(".md")
@@ -42,9 +43,19 @@ enum DocumentMarkdownIndex {
                                     lists: [ItemList],
                                     documentFileNames: [UUID: String] = [:]) -> String {
         if source.id == target.id, let heading, !heading.isEmpty { return "#" + percentEncodedFragment(heading) }
-        let sourceDirectory = listPathComponents(for: source.listId, lists: lists)
-        let targetPath = listPathComponents(for: target.listId, lists: lists)
-            + [documentFileNames[target.id] ?? documentFileName(for: target)]
+        let name = documentFileNames[target.id] ?? documentFileName(for: target)
+        return relativePath(from: source.listId, to: target.listId, file: name, heading: heading, lists: lists)
+    }
+
+    static func portableListDestination(from source: Item, list: ItemList, viewID: UUID?, lists: [ItemList]) -> String {
+        relativePath(from: source.listId, to: list.id, file: ".list.yml",
+                     heading: viewID.map { "view-" + $0.uuidString.lowercased() }, lists: lists)
+    }
+
+    private static func relativePath(from source: String, to target: String, file: String,
+                                     heading: String?, lists: [ItemList]) -> String {
+        let sourceDirectory = listPathComponents(for: source, lists: lists)
+        let targetPath = listPathComponents(for: target, lists: lists) + [file]
 
         let commonCount = zip(sourceDirectory, targetPath).prefix {
             $0.0.caseInsensitiveCompare($0.1) == .orderedSame
@@ -54,7 +65,7 @@ enum DocumentMarkdownIndex {
         var path = (parentSteps + descendant)
             .map(percentEncodedPathComponent)
             .joined(separator: "/")
-        if path.isEmpty { path = documentFileName(for: target) }
+        if path.isEmpty { path = file }
         if let heading = heading?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty {
             path += "#\(percentEncodedFragment(heading))"
         }
@@ -82,20 +93,7 @@ enum DocumentMarkdownIndex {
         }
         guard isPotentialInternalDestination(destination) else { return nil }
 
-        let decodedPath = rawPath.removingPercentEncoding ?? rawPath
-        var components = decodedPath.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
-        var normalized = decodedPath.hasPrefix("/")
-            ? []
-            : listPathComponents(for: source.listId, lists: lists)
-        for component in components {
-            switch component {
-            case ".": continue
-            case "..": if normalized.isEmpty == false { normalized.removeLast() }
-            default: normalized.append(component)
-            }
-        }
-        components = normalized
-
+        let components = normalizedPath(rawPath, from: source, lists: lists)
         let matches = items.filter { item in
             guard item.deletedAt == nil else { return false }
             let candidate = listPathComponents(for: item.listId, lists: lists)
@@ -107,6 +105,36 @@ enum DocumentMarkdownIndex {
         }
         guard matches.count == 1, let match = matches.first else { return nil }
         return ResolvedInternalLink(itemId: match.id, heading: heading)
+    }
+
+    private static func normalizedPath(_ path: String, from source: Item, lists: [ItemList]) -> [String] {
+        let decoded = path.removingPercentEncoding ?? path
+        var result = decoded.hasPrefix("/") ? [] : listPathComponents(for: source.listId, lists: lists)
+        for component in decoded.split(separator: "/") {
+            switch component {
+            case ".": continue
+            case "..": if !result.isEmpty { result.removeLast() }
+            default: result.append(String(component))
+            }
+        }
+        return result
+    }
+
+    static func resolveListDestination(_ path: String, from source: Item, lists: [ItemList]) -> DocumentListDestination? {
+        guard DocumentListDestination.isListPath(path), URL(string: path)?.scheme == nil else { return nil }
+        let parts = path.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
+        let components = normalizedPath(String(parts[0]), from: source, lists: lists)
+        let matches = lists.filter { list in
+            guard list.deletedAt == nil else { return false }
+            let candidate = listPathComponents(for: list.id, lists: lists) + [".list.yml"]
+            return candidate.count == components.count && zip(candidate, components).allSatisfy {
+                $0.0.caseInsensitiveCompare($0.1) == .orderedSame
+            }
+        }
+        guard matches.count == 1, let list = matches.first else { return nil }
+        guard let reference = DocumentListDestination.reference(for: path, id: list.id),
+              reference.resolve(in: lists) != nil else { return nil }
+        return reference
     }
 
     static func resolveWikiTarget(_ rawTarget: String,
@@ -143,6 +171,14 @@ enum DocumentMarkdownIndex {
         var body = currentSource.body
         let links = MarkdownInlineLink.links(in: body)
         for link in links.reversed() {
+            if let target = link.previewTarget ?? resolveListDestination(
+                link.destination, from: oldSource, lists: oldLists).map(DocumentPreviewTarget.list) {
+                if let path = target.destination(from: currentSource, items: newItems, lists: newLists,
+                                                 fileNames: newDocumentFileNames), path != link.destination {
+                    body = (body as NSString).replacingCharacters(in: link.destinationRange, with: path)
+                }
+                continue
+            }
             guard let resolved = resolveInternalDestination(
                 link.destination,
                 from: oldSource,
@@ -318,7 +354,20 @@ enum DocumentMarkdownIndex {
             let rawURL = link.destination
             let destination: DocumentLinkDestination
             let subtitle: String
-            if let resolved = resolveInternalDestination(
+            if let target = link.previewTarget ?? resolveListDestination(
+                rawURL, from: source, lists: lists).map(DocumentPreviewTarget.list) {
+                switch target {
+                case .item(let id) where items.contains(where: { $0.id == id && $0.deletedAt == nil }):
+                    destination = .internalItem(id, heading: nil)
+                    subtitle = title(of: id)
+                case .list(let link) where link.resolve(in: lists) != nil:
+                    destination = .list(link)
+                    subtitle = link.viewID == nil ? "List" : "Saved View"
+                default:
+                    destination = .unresolved(rawURL)
+                    subtitle = "Unavailable"
+                }
+            } else if let resolved = resolveInternalDestination(
                 rawURL,
                 from: source,
                 items: items,
@@ -483,6 +532,7 @@ struct DocumentLinkEntry: Identifiable, Hashable {
 
 enum DocumentLinkDestination: Hashable {
     case internalItem(UUID, heading: String?)
+    case list(DocumentListDestination)
     case external(URL)
     case unresolved(String)
 }

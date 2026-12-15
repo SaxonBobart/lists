@@ -126,6 +126,8 @@ struct DocumentTitleField: UIViewRepresentable {
 struct DocumentBodyEditor: UIViewRepresentable {
     @Binding var text: String
     var documentID: UUID? = nil
+    var previewContext = DocumentPreviewContext()
+    var onPreviewLink: ((MarkdownInlineLink) -> Void)? = nil
     var stagedAttachments: [String: URL] = [:]
     var mode: MarkdownEditorMode = .live
     var bridge: DocumentFocusBridge? = nil
@@ -204,6 +206,8 @@ struct DocumentBodyEditor: UIViewRepresentable {
             attachmentMenuProvider: onRequestAttachment == nil ? nil : { [weak bridge] in bridge?.attachmentMenu?() },
             onFormatRequested: onFormatRequested
         )
+        context.coordinator.configurePreviews(previewContext, in: textView)
+        context.coordinator.onPreviewLink = onPreviewLink
         bridge?.bodyView = textView
         bridge?.replaceSource = { [weak coordinator = context.coordinator] source in
             coordinator?.replaceDocument(source)
@@ -317,6 +321,8 @@ struct DocumentBodyEditor: UIViewRepresentable {
 
     func updateUIView(_ uiView: UITextView, context: Context) {
         guard let storage = uiView.textStorage as? MarkdownStyler else { return }
+        context.coordinator.configurePreviews(previewContext, in: uiView)
+        context.coordinator.onPreviewLink = onPreviewLink
         if storage.stagedAttachments != stagedAttachments { storage.stagedAttachments = stagedAttachments }
         if storage.documentID != documentID {
             storage.documentID = documentID

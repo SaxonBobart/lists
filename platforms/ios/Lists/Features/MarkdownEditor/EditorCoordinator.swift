@@ -75,6 +75,21 @@ final class EditorCoordinator: NSObject,
     private var renderTask: Task<Void, Never>?
     private var renderedOverlayController: MarkdownRenderedOverlayController?
     private var mediaOverlayController: MarkdownMediaOverlayController?
+    private var previewOverlay: MarkdownPreviewOverlayController?
+    var onPreviewLink: ((MarkdownInlineLink) -> Void)?
+    func configurePreviews(_ context: DocumentPreviewContext, in textView: UITextView) {
+        guard let storage = textView.textStorage as? MarkdownStyler else { return }
+        if previewOverlay == nil && !context.cards.isEmpty {
+            previewOverlay = MarkdownPreviewOverlayController(textView: textView)
+        }
+        previewOverlay?.onAction = context.onAction
+        if !context.cards.isEmpty { storage.previewMetrics = PreviewRowMetrics(traits: textView.traitCollection) }
+        if storage.previewCards != context.cards {
+            storage.previewCards = context.cards
+            textView.invalidateIntrinsicContentSize()
+            textView.setNeedsLayout()
+        }
+    }
     private var tableOverlayController: MarkdownTableOverlayController?
     private weak var checkboxTapRecognizer: UIGestureRecognizer?
     private weak var attachmentTapRecognizer: UIGestureRecognizer?
@@ -122,7 +137,7 @@ final class EditorCoordinator: NSObject,
         guard let storage = textView.textStorage as? MarkdownStyler,
               storage.mode == .live else { return true }
 
-        let attachmentRange = MarkdownAttachmentEditing.expandedRange(range, in: storage.string)
+        let attachmentRange = storage.expandPreviews(MarkdownAttachmentEditing.expandedRange(range, in: storage.string))
         let atomicRange = text.isEmpty
             ? MarkdownTableAtomicEditing.deletionRange(
                 attachmentRange,
@@ -332,7 +347,7 @@ final class EditorCoordinator: NSObject,
             ).location
             let attachmentSnapped = MarkdownAttachmentEditing.snappedCaret(cellSnapped, previous: lastSelectionLocation, in: storage.string)
             let tableSnapped = MarkdownTableAtomicEditing.snappedCaret(
-                attachmentSnapped,
+                storage.snapPreview(attachmentSnapped, previous: lastSelectionLocation),
                 previous: lastSelectionLocation,
                 in: storage.string
             )
@@ -345,7 +360,7 @@ final class EditorCoordinator: NSObject,
                   let storage = textView.textStorage as? MarkdownStyler,
                   storage.mode == .live {
             let expanded = MarkdownTableParser.expandedAtomicSelection(
-                MarkdownAttachmentEditing.expandedRange(textView.selectedRange, in: storage.string),
+                storage.expandPreviews(MarkdownAttachmentEditing.expandedRange(textView.selectedRange, in: storage.string)),
                 in: storage.string
             )
             if expanded != textView.selectedRange {
@@ -580,7 +595,17 @@ final class EditorCoordinator: NSObject,
             if let handler = self?.onOpenLink { handler(url) }
             else { UIApplication.shared.open(url) }
         }
-        return UIMenu(children: [open] + suggestedActions)
+        var actions: [UIMenuElement] = [open]
+        if onPreviewLink != nil, link.previewTarget == nil,
+           (!link.destination.contains("#") || DocumentListDestination.isListPath(link.destination)),
+           DocumentMarkdownIndex.isPotentialInternalDestination(link.destination),
+           (textView.textStorage as? MarkdownStyler)?.mode == .live {
+            actions.append(UIAction(title: "Show Preview", image: UIImage(systemName: "rectangle.inset.filled"),
+                                    identifier: UIAction.Identifier("markdown.link.preview")) { [weak self] _ in
+                self?.onPreviewLink?(link)
+            })
+        }
+        return UIMenu(children: actions + suggestedActions)
     }
 
     func primaryActionForMarkdownLink(
@@ -647,7 +672,8 @@ final class EditorCoordinator: NSObject,
         // Hosted media owns its playback controls and attachment context menu.
         var touchedView = touch.view
         while let view = touchedView, view !== textView {
-            if view.accessibilityIdentifier?.hasPrefix("markdown.media.overlay.") == true { return false }
+            if view.accessibilityIdentifier?.hasPrefix("markdown.media.overlay.") == true
+                || view.accessibilityIdentifier?.hasPrefix("markdown.preview.overlay.") == true { return false }
             touchedView = view.superview
         }
         let location = touch.location(in: textView)
@@ -1281,6 +1307,7 @@ final class EditorCoordinator: NSObject,
         refreshSyntaxRendering()
         tableOverlayController?.refresh()
         mediaOverlayController?.refresh()
+        previewOverlay?.refresh()
         renderedOverlayController?.refresh()
         codeCompletion?.refresh()
     }
