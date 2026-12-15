@@ -64,6 +64,7 @@ struct DocumentPageContent<Properties: View>: View {
                 onRequestAttachment: onRequestAttachment,
                 onOpenAttachment: onOpenAttachment,
                 onOpenLink: onOpenLink,
+                onRequestTags: onEditTags,
                 onFormatRequested: onFormatRequested,
                 onTableSelectionChanged: onTableSelectionChanged,
                 onCopySelectionChanged: onCopySelectionChanged

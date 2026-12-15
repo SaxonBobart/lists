@@ -125,8 +125,15 @@ import UIKit
 
 struct ItemActionsMenu: View {
     let actions: ItemActions
+    var columnMoves: [ItemActions.Action] = []
     var body: some View {
         ControlGroup { ForEach(actions.primary) { action in actionButton(action) } }
+        if !columnMoves.isEmpty {
+            Menu("Move to Column", systemImage: "rectangle.split.3x1") {
+                ForEach(columnMoves) { action in actionButton(action) }
+            }
+            .accessibilityIdentifier("item.menu.column")
+        }
         ForEach(actions.secondary) { action in actionButton(action) }
         Menu("Priority", systemImage: "exclamationmark") {
             ForEach(actions.priorities) { action in actionButton(action) }
@@ -155,6 +162,7 @@ struct ItemActionsModifier: ViewModifier {
     var onDuplicate: (() -> Void)?
     var onToggle: (() -> Void)?
     var destination: ItemPasteDestination?
+    var columnMoves: [ItemActions.Action] = []
     @Environment(\.undoManager) private var undoManager
     @State private var error: String?
     @State private var schedule = false
@@ -170,7 +178,7 @@ struct ItemActionsModifier: ViewModifier {
                     }
                 }, onError: { error = $0 }, onSchedule: { schedule = true }, onMove: onMove,
                 undoManager: undoManager, destination: destination, onCut: onCut, onCopy: onCopy,
-                onPaste: { pasteDraft = true }, onDuplicate: onDuplicate, onToggle: onToggle))
+                onPaste: { pasteDraft = true }, onDuplicate: onDuplicate, onToggle: onToggle), columnMoves: columnMoves)
         }
         .sheet(isPresented: $pasteDraft) { QuickCaptureSheet(store: store, defaultListId: item.listId, pasteOnOpen: true) }
         .sheet(isPresented: $schedule) { InlineDateTimePopover(item: store.item(item.id) ?? item, store: store) }

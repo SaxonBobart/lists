@@ -9,6 +9,16 @@ final class PlaceholderTextView: UITextView {
     /// Only a title field that owns Return installs this hook.
     var handleLineBreaks: ((UITextView, String) -> Bool)?
 
+    /// Multistage keyboards can confirm an existing candidate without
+    /// replacing characters. The model must only see the confirmed text.
+    var onEndComposition: ((UITextView) -> Void)?
+
+    override func unmarkText() {
+        let wasMarked = markedTextRange != nil
+        super.unmarkText()
+        if wasMarked, markedTextRange == nil { onEndComposition?(self) }
+    }
+
     override func insertText(_ text: String) {
         if let handleLineBreaks, markedTextRange == nil,
            text.contains(where: \.isNewline), handleLineBreaks(self, text) { return }
@@ -34,6 +44,9 @@ final class PlaceholderTextView: UITextView {
         self.prefixFont = font
         self.backgroundColor = .clear
         self.isScrollEnabled = false
+        // Inline predictions are part of UITextView.text even while they
+        // are grey. A Save tap must never accept the next suggested word.
+        self.inlinePredictionType = .no
         // Flush insets so the editable text lands at the same baseline as the
         // row's plain Text — any top inset would drop the title a point on edit.
         self.textContainerInset = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)

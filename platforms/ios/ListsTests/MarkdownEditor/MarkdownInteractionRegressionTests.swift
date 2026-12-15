@@ -646,9 +646,7 @@ struct CaretInputDiagnosticTests {
         window.rootViewController = host
         window.makeKeyAndVisible()
         var trace: [[String: Any]] = []
-        let previousClipboard = UIPasteboard.general.items
         defer {
-            UIPasteboard.general.items = previousClipboard
             window.isHidden = true
             window.rootViewController = nil
             let path = ProcessInfo.processInfo.environment["LISTS_CARET_EVIDENCE_DIR"]
@@ -667,6 +665,25 @@ struct CaretInputDiagnosticTests {
         }
         let view = try #require(editor(in: host.view))
         let coordinator = try #require(view.delegate as? EditorCoordinator)
+
+        // Saved tags are initially a tappable summary. Use the page's real
+        // keyboard action to reveal and focus the editor before changing it.
+        func editTags() async throws -> UITextField {
+            func tagInput(in view: UIView) -> UITextField? {
+                if let input = view as? UITextField, input.accessibilityIdentifier == "tags.input" { return input }
+                return view.subviews.lazy.compactMap { tagInput(in: $0) }.first
+            }
+            #expect(tagInput(in: host.view) == nil)
+            let command = try #require(view.keyCommands?.first { $0.input == "t" && $0.modifierFlags == [.command, .shift] })
+            let action = try #require(command.action)
+            #expect(UIApplication.shared.sendAction(action, to: view, from: command, for: nil))
+            for _ in 0..<16 {
+                await nextTurn()
+                host.view.layoutIfNeeded()
+                if let input = tagInput(in: host.view), input.isFirstResponder { return input }
+            }
+            return try #require(tagInput(in: host.view))
+        }
         // Read the installed binding whose getter reads the real document
         // draft. Reflection stays in this diagnostic test; no app hooks.
         let draftBinding = try #require(
@@ -735,7 +752,12 @@ struct CaretInputDiagnosticTests {
             view.selectedRange = NSRange(location: 0, length: view.text.utf16.count)
             capture("select-all-before-input")
             if mode == "paste" {
-                UIPasteboard.general.string = source
+                // Use the actual native paste path without borrowing the
+                // system clipboard or requesting access to another app.
+                let board = UIPasteboard.withUniqueName()
+                defer { UIPasteboard.remove(withName: board.name) }
+                board.string = source
+                coordinator.pasteboard = board
                 view.paste(nil)
                 await nextTurn()
                 capture("paste-immediate", expected: source)
@@ -782,15 +804,12 @@ struct CaretInputDiagnosticTests {
             for _ in 0..<100 where !deletionInFlight() { await Task.yield() }
             #expect(deletionInFlight(), "deletion must hold its conflict guard before inactive")
             if mode == "failed-delete-property" || mode == "failed-delete-same-property" {
-                func tagInput(in view: UIView) -> UITextField? {
-                    if let input = view as? UITextField { return input }
-                    return view.subviews.lazy.compactMap { tagInput(in: $0) }.first
-                }
-                let input = try #require(tagInput(in: host.view))
-                #expect(input.becomeFirstResponder())
-                input.text = mode == "failed-delete-same-property" ? "initial" : "attempted"
+                let input = try await editTags()
+                #expect(input.isFirstResponder)
+                // A comma commits a tag while continuing to type. Return
+                // explicitly dismisses the field, which we check below.
+                input.text = mode == "failed-delete-same-property" ? "initial," : "attempted,"
                 input.sendActions(for: .editingChanged)
-                _ = input.delegate?.textFieldShouldReturn?(input)
                 await nextTurn()
                 host.view.layoutIfNeeded()
                 #expect(input.window != nil, "reverting rejected metadata must keep the focused input mounted")
@@ -823,6 +842,11 @@ struct CaretInputDiagnosticTests {
                     Issue.record(Comment(rawValue: failure))
                 }
                 capture("property-rejection-visible-and-reverted")
+                _ = input.delegate?.textFieldShouldReturn?(input)
+                await nextTurn()
+                #expect(!input.isFirstResponder)
+                #expect(store.item(item.id)?.tags == ["initial"])
+                #expect(draftBinding.wrappedValue == source)
                 if mode == "failed-delete-property", let evidence = ProcessInfo.processInfo.environment["LISTS_CARET_EVIDENCE_DIR"] {
                     let directory = URL(fileURLWithPath: evidence, isDirectory: true)
                     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -868,12 +892,8 @@ struct CaretInputDiagnosticTests {
                 #expect(draftBinding.wrappedValue == initial)
                 #expect(store.item(item.id)?.body == initial)
             } else {
-                func tagInput(in view: UIView) -> UITextField? {
-                    if let input = view as? UITextField { return input }
-                    return view.subviews.lazy.compactMap { tagInput(in: $0) }.first
-                }
-                let input = try #require(tagInput(in: host.view))
-                #expect(input.becomeFirstResponder())
+                let input = try await editTags()
+                #expect(input.isFirstResponder)
                 input.text = "committed"
                 input.sendActions(for: .editingChanged)
                 _ = input.delegate?.textFieldShouldReturn?(input)

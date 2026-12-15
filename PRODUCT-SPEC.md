@@ -296,7 +296,9 @@ saved view, Table or Calendar. Done returns to the chosen view. Connect
 Calendar lives in the sidebar menu. Item rows use the same date wording as
 Table cells.
 Each Table group ends with an inline New Item line. Return or the checkmark
-adds the item to that group and keeps the line ready for the next. An unsaved
+adds the confirmed title to that group and keeps the line ready for the next.
+While a property is being typed, valid changes save immediately. The row keeps
+its place until editing ends, then the view applies its filters and sorting. An unsaved
 title survives scrolling away and back in the same view. A required category such
 as Status is Shortlist carries over to new rows when the value is unambiguous.
 An explicit column takes precedence. Filters never supply prices, dates,
@@ -310,8 +312,9 @@ beneath parents; filters retain ancestor context. Saved Columns can group by a
 section, item metadata, select/status or checkbox field. A new Columns view
 uses the first select/status field if present. Empty columns remain available
 for adding and moving items. Subitems follow their root. Each saved column ends with the same
-inline New Item line, which sets that column's value; dragging a card to another
-column changes it. A saved Calendar view can place items by a date property
+inline New Item line, which sets that column's value. Drag a card or hold it
+and choose Move to Column to change that value. Swipe across cards to scroll
+the board. A saved Calendar view can place items by a date property
 instead of the item date ("Place items by"): items appear all-day on the day it
 holds, items without a value are left off, and moving one on the calendar
 changes only that property. Group changes do not manufacture list sections. Regular section-based Columns retains its existing
@@ -469,8 +472,9 @@ Behavior worth preserving:
   span. The same row identifies a reminder, shows a separate time for an
   early alert, and names the repeat rule. The all-day end picker and summary
   show the last included day. Storage keeps the exclusive end.
-- Tags edit beneath the title when requested. Saved tags display without an
-  empty placeholder; ending an empty edit collapses the row.
+- Tap saved tags or press Shift-Command-T in a document body to edit tags
+  beneath the title. Saved tags display without an empty placeholder.
+  Ending an empty edit collapses the row.
 - Plus opens one compact property-creation sheet with name, type, options and
   initial value. Existing simple values edit inline; dates and select values
   use one live contextual picker. Failed input remains available for retry.

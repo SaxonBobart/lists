@@ -719,9 +719,11 @@ final class EditorCoordinator: NSObject,
 
     // MARK: Paste interception (via MarkdownPasteDelegate)
 
+    var pasteboard: UIPasteboard?
+
     func markdownTextViewDidRequestPaste(_ textView: UITextView) -> Bool {
         guard textView.textStorage is MarkdownStyler else { return false }
-        let pasteboard = UIPasteboard.general
+        let pasteboard = self.pasteboard ?? .general
 
         // URL: wrap selected text as a Markdown link. Without a selection the
         // URL remains ordinary source text (and is still linkable in Live

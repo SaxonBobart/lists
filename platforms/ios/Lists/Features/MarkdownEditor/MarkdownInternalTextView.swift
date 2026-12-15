@@ -59,6 +59,7 @@ final class MarkdownInternalTextView: UITextView {
     weak var markdownPasteDelegate: MarkdownPasteDelegate?
     weak var arrowDelegate: MarkdownArrowDelegate?
     weak var commandDelegate: MarkdownCommandDelegate?
+    var onRequestTags: (() -> Void)?
     var tableControlsLayoutHandler: ((MarkdownInternalTextView) -> Void)?
     private var lastStyledContainerWidth: CGFloat = 0
     /// The live table overlay is an atomic document block. Location-driven
@@ -153,6 +154,11 @@ final class MarkdownInternalTextView: UITextView {
         ]
         commands[2].discoverabilityTitle = "Add Link"
         commands[3].discoverabilityTitle = "Insert Table"
+        if onRequestTags != nil, markedTextRange == nil {
+            let tags = UIKeyCommand(input: "t", modifierFlags: [.command, .shift], action: #selector(handleTagCommand))
+            tags.discoverabilityTitle = "Edit Tags"
+            commands.append(tags)
+        }
         // Only single-line marker transitions need source-column tracking.
         // UIKit must own ordinary prose and wrapped visual-line movement.
         if usesContentColumnNavigation(.up) {
@@ -218,6 +224,11 @@ final class MarkdownInternalTextView: UITextView {
 
     @objc private func handleLinkCommand() {
         commandDelegate?.markdownTextViewDidRequestLink(self)
+    }
+
+    @objc private func handleTagCommand() {
+        guard markedTextRange == nil else { return }
+        onRequestTags?()
     }
 
     @objc private func handleTableCommand() {

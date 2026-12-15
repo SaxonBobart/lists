@@ -92,6 +92,7 @@ struct DatabasePropertyValue: View {
     var onEdit: (@MainActor (String) -> Bool)?
     var onSaveDefinition: (@MainActor (DatabaseField) async throws -> Void)?
     var onBeginEditing: () -> Void = {}
+    var onEndEditing: () -> Void = {}
     @State private var draft: DatabaseValueDraft
     @State private var showingPicker = false
     @FocusState private var focused: Bool
@@ -101,9 +102,10 @@ struct DatabasePropertyValue: View {
          onSave: @escaping @MainActor (String) async throws -> Void,
          onEdit: (@MainActor (String) -> Bool)? = nil,
          onSaveDefinition: (@MainActor (DatabaseField) async throws -> Void)? = nil,
-         onBeginEditing: @escaping () -> Void = {}) {
+         onBeginEditing: @escaping () -> Void = {}, onEndEditing: @escaping () -> Void = {}) {
         self.field = field; self.value = value; self.identifier = identifier
         self.onSave = onSave; self.onEdit = onEdit; self.onSaveDefinition = onSaveDefinition; self.onBeginEditing = onBeginEditing
+        self.onEndEditing = onEndEditing
         _draft = State(initialValue: draft ?? DatabaseValueDraft(raw: value))
     }
 
@@ -121,9 +123,16 @@ struct DatabasePropertyValue: View {
         }
         .onChange(of: value) { _, value in draft.receive(value, editing: focused) }
         .onChange(of: focused) { _, focused in
-            if focused { onBeginEditing() }
-            else if onEdit != nil { draft.validate(field: field) }
+            if focused { onBeginEditing(); return }
+            onEndEditing()
+            if onEdit != nil { draft.validate(field: field) }
             else if draft.raw != value { draft.save(draft.raw, field: field, using: onSave) }
+        }
+        .onDisappear {
+            if focused {
+                focused = false
+                onEndEditing()
+            }
         }
         .contextMenu {
             if field.kind != nil {

@@ -332,13 +332,42 @@ struct DatabaseRenderTests {
         #expect(drafts.draft(field: "flag", group: "true").title == "Top up")
     }
 
+    @Test func markedCandidateRemainsLocalUntilConfirmed() async throws {
+        let draft = DatabaseEntryDrafts.Draft()
+        var saved: [String] = []
+        let row = DatabaseInlineAddRow(groupID: "", draft: draft) { saved.append($0) }
+        try await render(row, name: "database-composition", scheme: .light) { host in
+            @MainActor func find(_ view: UIView) -> UITextView? {
+                if let input = view as? UITextView { return input }
+                return view.subviews.lazy.compactMap { find($0) }.first
+            }
+            let input = try #require(find(host.view))
+            #expect(input.becomeFirstResponder())
+            try await Task.sleep(for: .milliseconds(120))
+            input.insertText("Test ")
+            input.setMarkedText("ka", selectedRange: NSRange(location: 2, length: 0))
+            #expect(input.markedTextRange != nil)
+            try await Task.sleep(for: .milliseconds(80))
+            #expect(draft.title == "Test ")
+            input.setMarkedText("かな", selectedRange: NSRange(location: 2, length: 0))
+            input.unmarkText()
+            try await Task.sleep(for: .milliseconds(80))
+            #expect(draft.title == "Test かな")
+            input.insertText("\n")
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(saved == ["Test かな"])
+            #expect(input.text.isEmpty && draft.title.isEmpty)
+            #expect(input.isFirstResponder)
+        }
+    }
+
     @Test func inlineReturnCreatesExactlyOneMatchingItemAndKeepsFocus() async throws {
         let (store, list, _, root) = try await fixture()
         defer { try? FileManager.default.removeItem(at: root) }
         let status = list.databaseFields[0]
         var view = DatabaseView()
         view.filters = [.init(field: status.key, operation: "equals", value: "Doing")]
-        let title = "Send the brief"
+        let title = "2018 Focus"
         try await render(DatabaseItemsView(store: store, list: list, view: view, onOpen: { _ in }, onMove: { _ in }, onAdd: {}),
                          name: "database-inline-return", scheme: .light) { host in
             @MainActor func textViews(_ view: UIView) -> [UITextView] {
@@ -347,6 +376,8 @@ struct DatabaseRenderTests {
             let input = try #require(textViews(host.view).first { $0.isEditable && $0.text.isEmpty })
             #expect(input.becomeFirstResponder())
             try await Task.sleep(for: .milliseconds(200))
+            #expect(input.inlinePredictionType == .no)
+            #expect(input.autocorrectionType == .no)
             input.insertText(title)
             try await Task.sleep(for: .milliseconds(100))
             input.insertText("\n")
@@ -373,6 +404,9 @@ struct DatabaseRenderTests {
         var view = DatabaseView()
         view.columns = ["title", estimate.key]
         view.sorts = [.init(field: estimate.key)]
+        // The first digit fails this filter. The user must still be able
+        // to type the other three digits before the row is repositioned.
+        view.filters = [.init(field: estimate.key, operation: "greater", value: "10")]
         try await render(DatabaseItemsView(store: store, list: list, view: view, onOpen: { _ in }, onMove: { _ in }, onAdd: {}),
                          name: "database-edited-sort", scheme: .light) { host in
             @MainActor func textFields(_ view: UIView) -> [UITextField] {

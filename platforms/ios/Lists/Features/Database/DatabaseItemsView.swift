@@ -50,6 +50,7 @@ private struct DatabaseItemsContent: View {
     @State private var collapsed = Set<UUID>()
     @State private var lingering: [UUID: UUID] = [:]
     @State private var columnFocus: DatabaseColumnFocus?
+    @State private var typing: (id: UUID, field: DatabaseField, initial: String)?
     @State private var entryDrafts = DatabaseEntryDrafts()
     @State private var valueDrafts = DatabaseValueDraftCache()
     @State private var editing: Cell?
@@ -66,7 +67,24 @@ private struct DatabaseItemsContent: View {
             return true
         }
     }
-    private var rows: [DatabaseQuery.Row] { DatabaseQuery.rows(items: candidateItems, view: view, list: list, fields: fields, collapsed: collapsed, retaining: Set(lingering.keys), fallbackOrder: fallbackOrder) }
+    /// Valid keystrokes save immediately. Only the sort and filter use
+    /// the value from the start of this edit, so the first digit can't
+    /// move the focused cell offscreen or remove it from the results.
+    private var rows: [DatabaseQuery.Row] {
+        var candidates = candidateItems
+        var current: Item?
+        if let typing, let index = candidates.firstIndex(where: { $0.id == typing.id }) {
+            current = candidates[index]
+            _ = DatabaseSchema.set(typing.initial, field: typing.field, in: &candidates[index])
+        }
+        var result = DatabaseQuery.rows(items: candidates, view: view, list: list, fields: fields,
+                                        collapsed: collapsed, retaining: Set(lingering.keys), fallbackOrder: fallbackOrder)
+        if let current, let index = result.firstIndex(where: { $0.id == current.id }) {
+            let row = result[index]
+            result[index] = .init(item: current, depth: row.depth, isContext: row.isContext)
+        }
+        return result
+    }
     private var keys: [String] { view.visibleColumns(fields: fields) }
     var body: some View {
         let displayed = rows
@@ -292,20 +310,31 @@ private struct DatabaseItemsContent: View {
 
     @ViewBuilder
     private func boardRow(_ row: DatabaseQuery.Row, in current: String, groups: [DatabaseQuery.Group]) -> some View {
-        if row.item.parentId == nil, view.groupBy != nil {
-            itemRow(row)
-                .draggable(row.item.id.uuidString)
+        let id = row.id.uuidString
+        let canMove = row.item.parentId == nil && view.groupBy != nil &&
+            (view.groupBy != "done" || row.item.type == .task || (row.item.type == .event && row.item.completable))
+        let destinations = canMove ? groups.filter { $0.id != current } : []
+        let moves = destinations.map { group in
+            let key = group.id
+            return ItemActions.Action(id: "column." + (key.isEmpty ? "none" : key.lowercased()),
+                                      title: group.title, symbol: "") {
+                if !move(id, to: key) { failure = "This item couldn’t be moved to that column." }
+            }
+        }
+        // Swiping anywhere on the board pages between columns. Keep the
+        // ordinary row menu available without installing its swipe actions.
+        let card = itemRow(row)
+            .modifier(ItemActionsModifier(item: row.item, store: store, onOpen: { onOpen(row.item) },
+                onMove: { onMove(row.item) }, onToggle: { toggleCompletion(row) }, columnMoves: moves))
+        if canMove {
+            card.draggable(id)
                 .accessibilityActions {
-                    ForEach(groups.filter { $0.id != current }) { group in
-                        Button("Move to \(group.title)") {
-                            _ = move(row.item.id.uuidString, to: group.id)
-                        }
-                        .accessibilityIdentifier("database.move.\(row.id.uuidString.lowercased()).\(group.id.isEmpty ? "none" : group.id.lowercased())")
+                    ForEach(moves) { action in
+                        Button("Move to \(action.title)", action: action.run)
+                            .accessibilityIdentifier("database.move.\(id.lowercased()).\(action.id)")
                     }
                 }
-        } else {
-            itemRow(row)
-        }
+        } else { card }
     }
 
     private func itemRow(_ row: DatabaseQuery.Row) -> some View {
@@ -322,7 +351,7 @@ private struct DatabaseItemsContent: View {
             leadingPadding: board ? 10 : 0, trailingPadding: board ? 12 : 0,
             verticalPadding: board ? 12 : 5,
             onShowDetail: onOpen, onMoveItem: { onMove(row.item) },
-            enablesHierarchySwipeActions: false)
+            enablesSwipeActions: !board, enablesHierarchySwipeActions: false)
             .opacity(row.isContext ? 0.65 : 1)
             .accessibilityIdentifier("database.item.\(row.id.uuidString.lowercased())")
     }
@@ -377,7 +406,12 @@ private struct DatabaseItemsContent: View {
                 }, onBeginEditing: {
                     if field.kind == .text || field.kind == .number || field.kind == .url {
                         columnFocus = DatabaseColumnFocus(key: key)
+                        if view.filters.contains(where: { $0.field == key }) || view.sorts.contains(where: { $0.field == key }) {
+                            typing = (row.id, field, DatabaseSchema.property(field, in: row.item)?.value ?? "")
+                        }
                     }
+                }, onEndEditing: {
+                    if typing?.id == row.id && typing?.field.id == field.id { typing = nil }
                 })
                 .padding(.horizontal, 12)
                 .disabled(row.item.hasCustomPropertyStorageConflict)
@@ -452,11 +486,11 @@ private struct DatabaseItemsContent: View {
 
     private func move(_ rawID: String?, to group: String) -> Bool {
         guard let rawID, let id = UUID(uuidString: rawID), let item = store.item(id), item.listId == list.id,
+              item.deletedAt == nil, item.parentId == nil,
               let groupBy = view.groupBy else { return false }
         if groupBy == "section" {
             return store.applyMoveSync(itemId: id, toListId: list.id, parentId: nil, sectionOverride: .some(group.isEmpty ? nil : group))
         }
-        guard item.parentId == nil else { return false }
         var updated = item
         if groupBy == "type", let type = Item.ItemType(rawValue: group) {
             ItemTypeTransition.apply(type, to: &updated); return store.applyUpdateSync(updated)
@@ -466,6 +500,7 @@ private struct DatabaseItemsContent: View {
         }
         if groupBy == "flag" { updated.flagged = group == "true"; return store.applyUpdateSync(updated) }
         if groupBy == "done", !group.isEmpty {
+            guard item.type == .task || (item.type == .event && item.completable) else { return false }
             if item.isComplete != (group == "true") {
                 Task { do { try await store.toggleDone(id) } catch { failure = error.localizedDescription } }
             }
@@ -474,8 +509,7 @@ private struct DatabaseItemsContent: View {
         guard let field = fields.first(where: { $0.key == groupBy }), field.kind == .select || field.kind == .checkbox else { return false }
         var latest = item
         guard DatabaseSchema.set(group, field: field, in: &latest) else { return false }
-        store.applyUpdateSync(latest)
-        return true
+        return store.applyUpdateSync(latest)
     }
 }
 

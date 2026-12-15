@@ -34,6 +34,9 @@ struct DocumentTitleField: UIViewRepresentable {
         tv.handleLineBreaks = { [weak coordinator = context.coordinator] view, insertion in
             coordinator?.handleLineBreaks(view, range: view.selectedRange, replacement: insertion) == true
         }
+        tv.onEndComposition = { [weak coordinator = context.coordinator] view in
+            coordinator?.textViewDidChange(view)
+        }
         tv.returnKeyType = .next
         tv.tintColor = UIColor(ListsTokens.accent)
         tv.adjustsFontForContentSizeCategory = true
@@ -110,6 +113,7 @@ struct DocumentTitleField: UIViewRepresentable {
 
         func textViewDidChange(_ textView: UITextView) {
             (textView as? PlaceholderTextView)?.refreshPlaceholder()
+            guard textView.markedTextRange == nil, text.wrappedValue != textView.text else { return }
             text.wrappedValue = textView.text
         }
     }
@@ -135,6 +139,7 @@ struct DocumentBodyEditor: UIViewRepresentable {
     var onRequestAttachment: ((DocumentLinkEditorSelection, Data?) -> Void)? = nil
     var onOpenAttachment: ((String) -> Void)? = nil
     var onOpenLink: ((URL) -> Void)? = nil
+    var onRequestTags: (() -> Void)? = nil
     var onFormatRequested: ((MarkdownFormatPanelSession) -> Void)? = nil
     var onTableSelectionChanged: ((Bool) -> Void)? = nil
     var onCopySelectionChanged: ((Bool) -> Void)? = nil
@@ -170,6 +175,7 @@ struct DocumentBodyEditor: UIViewRepresentable {
         textView.textDropDelegate = context.coordinator
         textView.arrowDelegate = context.coordinator
         textView.commandDelegate = context.coordinator
+        textView.onRequestTags = onRequestTags
         textView.backgroundColor = .clear
         textView.isScrollEnabled = false
         textView.alwaysBounceVertical = false
@@ -321,6 +327,7 @@ struct DocumentBodyEditor: UIViewRepresentable {
 
     func updateUIView(_ uiView: UITextView, context: Context) {
         guard let storage = uiView.textStorage as? MarkdownStyler else { return }
+        (uiView as? MarkdownInternalTextView)?.onRequestTags = onRequestTags
         context.coordinator.configurePreviews(previewContext, in: uiView)
         context.coordinator.onPreviewLink = onPreviewLink
         if storage.stagedAttachments != stagedAttachments { storage.stagedAttachments = stagedAttachments }

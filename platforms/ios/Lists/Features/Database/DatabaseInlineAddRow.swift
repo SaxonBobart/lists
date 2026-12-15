@@ -25,6 +25,7 @@ struct DatabaseInlineAddRow: View {
     @Bindable var draft: DatabaseEntryDrafts.Draft
     let onAdd: (String) async throws -> Void
     @State private var focused = false
+    @State private var composing = false
 
     private var key: String { groupID.isEmpty ? "none" : groupID.lowercased() }
     private var ready: Bool { !draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -41,10 +42,12 @@ struct DatabaseInlineAddRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .disabled(composing)
             .padding(.horizontal, -8)
             .accessibilityLabel(ready ? "Add \(draft.title)" : "Enter a new item")
             .accessibilityIdentifier("database.item.submit.\(key)")
-            DatabaseEntryField(text: $draft.title, focused: $focused, identifier: "database.item.inline.\(key)", onSubmit: submit)
+            DatabaseEntryField(text: $draft.title, focused: $focused, composing: $composing,
+                               identifier: "database.item.inline.\(key)", onSubmit: submit)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
                 .onTapGesture { focused = true }
@@ -72,6 +75,7 @@ struct DatabaseInlineAddRow: View {
 private struct DatabaseEntryField: UIViewRepresentable {
     @Binding var text: String
     @Binding var focused: Bool
+    @Binding var composing: Bool
     let identifier: String
     let onSubmit: (String) -> Void
 
@@ -84,11 +88,15 @@ private struct DatabaseEntryField: UIViewRepresentable {
         view.adjustsFontForContentSizeCategory = true
         view.isScrollEnabled = true
         view.showsVerticalScrollIndicator = false
+        view.autocorrectionType = .no
         view.returnKeyType = .default
         view.accessibilityLabel = "New Item"
         view.accessibilityIdentifier = identifier
         view.text = text
         view.delegate = context.coordinator
+        view.onEndComposition = { [weak coordinator = context.coordinator] view in
+            coordinator?.textViewDidChange(view)
+        }
         view.handleLineBreaks = { [weak coordinator = context.coordinator] view, insertion in
             coordinator?.handleLineBreaks(view, range: view.selectedRange, replacement: insertion) == true
         }
@@ -114,11 +122,15 @@ private struct DatabaseEntryField: UIViewRepresentable {
         init(parent: DatabaseEntryField) { self.parent = parent }
 
         func textViewDidBeginEditing(_ textView: UITextView) { parent.focused = true }
-        func textViewDidEndEditing(_ textView: UITextView) { parent.focused = false }
+        func textViewDidEndEditing(_ textView: UITextView) {
+            if parent.composing, textView.markedTextRange == nil { textViewDidChange(textView) }
+            parent.focused = false
+        }
 
         func textViewDidChange(_ textView: UITextView) {
             (textView as? PlaceholderTextView)?.refreshPlaceholder()
-            parent.text = textView.text
+            parent.composing = textView.markedTextRange != nil
+            if !parent.composing { parent.text = textView.text }
         }
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {

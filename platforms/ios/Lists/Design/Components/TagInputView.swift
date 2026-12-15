@@ -88,6 +88,7 @@ private struct BackspaceAwareTextField: UIViewRepresentable {
         field.tintColor = UIColor(ListsTokens.tagAccent)
         field.autocapitalizationType = .none
         field.autocorrectionType = .no
+        field.inlinePredictionType = .no
         field.spellCheckingType = .no
         field.returnKeyType = .done
         field.delegate = context.coordinator
@@ -101,7 +102,7 @@ private struct BackspaceAwareTextField: UIViewRepresentable {
     func updateUIView(_ uiView: _BackspaceTextField, context: Context) {
         context.coordinator.onSubmit = onSubmit
         context.coordinator.onEditingChanged = onEditingChanged
-        if uiView.text != text {
+        if uiView.markedTextRange == nil, uiView.text != text {
             uiView.text = text
         }
         uiView.placeholder = placeholder
@@ -142,7 +143,7 @@ private struct BackspaceAwareTextField: UIViewRepresentable {
         @objc func editingChanged(_ field: UITextField) {
             let current = field.text ?? ""
             text = current
-            if current.contains(" ") || current.contains(",") {
+            if field.markedTextRange == nil, current.contains(" ") || current.contains(",") {
                 onSubmit()
             }
         }
