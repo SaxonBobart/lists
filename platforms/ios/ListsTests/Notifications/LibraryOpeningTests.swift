@@ -1,0 +1,155 @@
+import SwiftUI
+import Testing
+import UIKit
+@testable import Lists
+
+@Suite(.serialized) @MainActor
+struct LibraryOpeningTests {
+    private actor SilentScheduler: NotificationScheduling {
+        func schedule(_ item: Item) async {}
+        func cancel(_ id: UUID) async {}
+    }
+
+    private func emptyStore(at root: URL) async throws -> ItemStore {
+        let files = FileStore(root: root)
+        try await files.ensureRoot()
+        try await files.writeList(.makeInbox())
+        return ItemStore(store: files, scheduler: SilentScheduler())
+    }
+
+    @Test func coldLaunchAndBackgroundWorkWaitForOneReadyStore() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("ColdLaunch-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try await emptyStore(at: root)
+        let entered = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let resume = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        var calls = 0
+        let library = ListsLibrary(store: store) {
+            calls += 1
+            entered.continuation.yield(())
+            for await _ in resume.stream { break }
+        }
+        let foreground = Task { try await library.prepare() }
+        for await _ in entered.stream { break }
+        let concurrent = Task {
+            try await library.prepare()
+            return store.isLoaded && store.items.isEmpty
+        }
+        await Task.yield()
+        #expect(!store.isLoaded)
+        resume.continuation.finish()
+        try await foreground.value
+        let ready = try await concurrent.value
+        #expect(ready && calls == 1)
+        try await library.prepare()
+        #expect(calls == 1 && store.lists.map(\.id) == [ItemList.inboxId])
+        let item = Item(type: .note, title: "Welcome", listId: ItemList.inboxId)
+        try await store.add(item)
+        await library.handle(.open(item.id))
+        #expect(library.openings.pending?.destination == .document(item.id, heading: nil))
+    }
+
+    @Test func aFailedCompletionGetsOneNoticeEvenAfterProcessTermination() throws {
+        let suite = "ReminderNotice-\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let first = LibraryOpenings(defaults: defaults)
+        let id = UUID()
+        first.warn(.completionFailed(id))
+        let second = LibraryOpenings(defaults: defaults)
+        #expect(second.notice == .completionFailed(id))
+        second.clearNotice()
+        #expect(LibraryOpenings(defaults: defaults).notice == nil)
+    }
+
+    @Test func copyAsLinkWorksForHeadingsAndRejectsOtherIncomingCommands() throws {
+        let board = UIPasteboard.withUniqueName()
+        defer { UIPasteboard.remove(withName: board.name) }
+        let id = UUID()
+        let requests = LibraryOpenings()
+        MarkdownClipboard.copyAppLink(to: id, heading: "日本語-café", pasteboard: board)
+        let url = try #require(board.url)
+        #expect(board.string == url.absoluteString)
+        requests.open(url)
+        let original = try #require(requests.pending)
+        #expect(original.destination == .document(id, heading: "日本語-café"))
+        for invalid in ["https://item/\(id)", "lists://item/\(id)?action=complete", "lists://item:12/\(id)",
+                        "lists://user@item/\(id)", "lists://item//\(id)", "lists://item/\(id)/secret",
+                        "lists://complete/\(id)", "lists://item/%2F\(id)", "lists://item/bogus",
+                        "lists://item/\(id)#" + String(repeating: "a", count: 4097)] {
+            requests.open(try #require(URL(string: invalid)))
+            #expect(requests.pending == original)
+        }
+        let next = UUID()
+        MarkdownClipboard.copyAppLink(to: next, pasteboard: board)
+        requests.open(try #require(board.url))
+        let replacement = try #require(requests.pending)
+        #expect(requests.take(original.id) == nil)
+        #expect(requests.take(replacement.id) == .document(next, heading: nil))
+        #expect(requests.take(replacement.id) == nil && requests.pending == nil)
+    }
+
+    @Test func linkWaitsForAnOpenSheetAndThenReachesTheHeadingAndANestedPage() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("ExternalLink-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try await emptyStore(at: root)
+        try await store.bootstrap()
+        let requests = LibraryOpenings()
+        let paragraphs = String(repeating: "Some writing above the destination.\n\n", count: 70)
+        let source = Item(type: .note, title: "Minutes", body: paragraphs + "## Decisions\n\nPrepare the report.",
+                          listId: ItemList.inboxId)
+        let other = Item(type: .note, title: "Report", body: "Findings.", listId: ItemList.inboxId)
+        try await store.add(source)
+        try await store.add(other)
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.windows.first(where: \.isKeyWindow)
+        let window = UIWindow(windowScene: scene)
+        let host = UIHostingController(rootView: SidebarView(store: store, calendarPreferences: CalendarPreferences())
+            .environment(requests).environment(\.scenePhase, .active))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer {
+            host.dismiss(animated: false)
+            window.isHidden = true
+            window.rootViewController = nil
+            previous?.makeKeyAndVisible()
+        }
+        let editing = UIViewController()
+        editing.modalPresentationStyle = .pageSheet
+        host.present(editing, animated: false)
+        requests.open(DocumentMarkdownIndex.internalLinkURL(for: source.id, heading: "decisions"))
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(host.presentedViewController === editing && requests.pending != nil)
+        editing.dismiss(animated: false)
+
+        @MainActor func editor(_ view: UIView, containing text: String) -> UITextView? {
+            if let input = view as? UITextView, input.accessibilityIdentifier == "document.body",
+               input.text?.contains(text) == true { return input }
+            for child in view.subviews {
+                if let match = editor(child, containing: text) { return match }
+            }
+            return nil
+        }
+        @MainActor func awaitEditor(_ text: String) async throws -> UITextView {
+            for _ in 0..<80 {
+                if let input = editor(window, containing: text) { return input }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            return try #require(editor(window, containing: text))
+        }
+        let first = try await awaitEditor("Decisions")
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(requests.pending == nil && !first.isFirstResponder)
+        let scroll = try #require(first.enclosingDocumentScrollView)
+        #expect(scroll.contentOffset.y > 600)
+        #expect(first.becomeFirstResponder())
+        first.selectedRange = NSRange(location: first.text.utf16.count, length: 0)
+        first.insertText(" Saved.")
+        requests.request(.document(other.id, heading: nil))
+        _ = try await awaitEditor("Findings.")
+        #expect(requests.pending == nil)
+        try await store.flushPendingWrites()
+        #expect(store.item(source.id)?.body.hasSuffix(" Saved.") == true)
+        #expect(store.items.count == 2)
+    }
+}

@@ -862,7 +862,7 @@ public actor NotificationScheduler {
         failedScheduleRetryTasks.removeValue(forKey: id)?.cancel()
     }
 
-    private nonisolated static func itemId(from identifier: String) -> UUID? {
+    nonisolated static func itemId(from identifier: String) -> UUID? {
         guard identifier.count >= 36 else { return nil }
         return UUID(uuidString: String(identifier.prefix(36)))
     }
@@ -896,8 +896,14 @@ public actor NotificationScheduler {
     private func makeContent(for item: Item) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = item.title
-        let body = item.body.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !body.isEmpty { content.body = body }
+        // Keep long notes and Markdown link targets out of the banner.
+        var preview = item
+        preview.body = String(item.body.prefix(1024))
+        let excerpt = preview.plainTextBody
+        if !excerpt.isEmpty {
+            content.body = String(excerpt.prefix(180)) + (excerpt.count > 180 ? "…" : "")
+        }
+        ReminderReceipt(item)?.attach(to: content)
         content.sound = .default
         content.threadIdentifier = item.listId
         content.userInfo[Self.durableRevisionKey] = Self.durableRevisionToken(for: item)

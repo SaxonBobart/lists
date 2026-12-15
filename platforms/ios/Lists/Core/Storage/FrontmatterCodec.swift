@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Yams
 
@@ -17,6 +18,12 @@ public enum FrontmatterCodec {
     public enum Error: Swift.Error, Equatable {
         case missingOpener
         case missingCloser
+    }
+
+    /// Compare the exact durable representation, including unknown fields.
+    /// A revision detects changes. It grants no write access by itself.
+    static func revision(_ document: String) -> String {
+        Data(SHA256.hash(data: Data(document.utf8))).base64EncodedString()
     }
 
     public static func encode(_ item: Item) throws -> String {

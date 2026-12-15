@@ -2437,6 +2437,17 @@ public final class ItemStore {
         }
     }
 
+    /// A notification can arrive twice or survive a trip through Recently
+    /// Deleted. Never turn the action into a toggle of a different version.
+    func completeFromReminder(_ receipt: ReminderReceipt) async throws {
+        try await withMutationScope { [self] in
+            guard try await toggleDoneUngated(receipt.itemID, recordChange: true,
+                                              reminder: receipt) != nil else {
+                throw ItemCompletionChange.Unavailable()
+            }
+        }
+    }
+
     func toggleLinkedItem(_ id: UUID) async throws -> ItemCompletionChange {
         try await withMutationScope { [self] in
             guard let change = try await toggleDoneUngated(id, recordChange: true) else {
@@ -2473,7 +2484,8 @@ public final class ItemStore {
     }
 
     private func toggleDoneUngated(_ id: UUID, recordChange: Bool = false,
-                                    undo: ItemCompletionChange? = nil) async throws -> ItemCompletionChange? {
+                                    undo: ItemCompletionChange? = nil,
+                                    reminder: ReminderReceipt? = nil) async throws -> ItemCompletionChange? {
         _ = try requireMutableItem(id)
         return try await enqueueWrite(
             "toggle item \(id)",
@@ -2483,6 +2495,11 @@ public final class ItemStore {
             guard lists.contains(where: {
                 $0.id == original.listId && $0.deletedAt == nil
             }) else { return nil }
+            // Check inside the ordered write, after any preceding edit or
+            // completion has settled, including the next occurrence.
+            if let reminder, ReminderReceipt(original) != reminder {
+                throw ItemCompletionChange.Unavailable()
+            }
             // A non-completable event has no done state to toggle — when it
             // passes, it's simply past.
             if recordChange || undo != nil {

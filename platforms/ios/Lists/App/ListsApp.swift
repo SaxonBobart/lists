@@ -8,24 +8,18 @@ struct ListsApp: App {
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var pendingWriteFlusher = PendingWriteFlusher()
-    @State private var store = ItemStore(
-        store: FileStore(root: Self.listsRoot())
-    )
+    @UIApplicationDelegateAdaptor private var notificationDelegate: ListsNotificationDelegate
+    private let library = ListsLibrary.shared
 
     var body: some Scene {
         WindowGroup {
-            ContentView(store: store)
+            ContentView(store: library.store)
+                .environment(library.openings)
+                .onOpenURL { library.openings.open($0) }
                 .fontDesign(.default)
                 .task {
                     do {
-                        #if DEBUG
-                        if ProcessInfo.processInfo.arguments.contains("--linked-document-sample-data") {
-                            try await SampleData.prepareLinkedSamples(at: Self.listsRoot())
-                        } else if ProcessInfo.processInfo.arguments.contains("--attachment-sample-data") {
-                            try await SampleData.prepareAttachmentSamples(at: Self.listsRoot())
-                        }
-                        #endif
-                        try await store.bootstrap()
+                        try await library.prepare()
                     } catch {
                         // Keep the app from hanging on the loading screen. A
                         // user-visible recovery surface belongs in Settings.
@@ -34,17 +28,9 @@ struct ListsApp: App {
                 }
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .inactive else { return }
-                    pendingWriteFlusher.flush(store: store)
+                    pendingWriteFlusher.flush(store: library.store)
                 }
         }
-    }
-
-    private static func listsRoot() -> URL {
-        let root = StorageRoot.defaultListsDirectory()
-        if ProcessInfo.processInfo.arguments.contains("--ui-testing-reset-data") {
-            try? FileManager.default.removeItem(at: root)
-        }
-        return root
     }
 
     /// Retained editor writes are memory-backed until FileStore accepts them.

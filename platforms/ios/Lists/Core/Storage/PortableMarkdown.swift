@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import Yams
 
@@ -29,12 +28,8 @@ enum PortableMarkdown {
         let document = try FrontmatterCodec.encode(item)
         // This is an ordinary YAML comment. Editors can remove the hint
         // without affecting the file or granting access to the original.
-        let comment = revisionPrefix + revision(document) + "\n"
+        let comment = revisionPrefix + FrontmatterCodec.revision(document) + "\n"
         return Data(("---\n" + comment + document.dropFirst(4)).utf8)
-    }
-
-    private static func revision(_ document: String) -> String {
-        Data(SHA256.hash(data: Data(document.utf8))).base64EncodedString()
     }
 
     enum Content: Equatable, Sendable {
@@ -203,7 +198,7 @@ extension PortableMarkdown {
         guard local.calendarImport == nil else { return .copyOnly("The original belongs to a connected calendar.") }
         guard let revision else { return .copyOnly("This file has no export revision to compare with the original.") }
         let source = try FrontmatterCodec.encode(local)
-        guard revision == self.revision(source) else {
+        guard revision == FrontmatterCodec.revision(source) else {
             return .copyOnly("Lists has a different version. Adding a copy keeps both.")
         }
 

@@ -206,6 +206,144 @@ struct ReminderSchedulerTests {
 
 
 
+    @Test func notificationButtonsRequireAnEligibleCurrentItemAndAnUnlock() async throws {
+        let center = FakeNotificationCenter()
+        let scheduler = NotificationScheduler(center: center)
+        let category = ReminderReceipt.notificationCategory()
+        #expect(category.identifier == ReminderReceipt.category)
+        #expect(category.actions.first?.identifier == ReminderReceipt.action)
+        #expect(category.actions.first?.options.contains(.authenticationRequired) == true)
+        let due = Date.now.addingTimeInterval(3_600)
+        var action = Item(type: .task, title: "Test the lights", listId: ItemList.inboxId,
+                          due: due, reminder: Reminder(enabled: true))
+        action.body = "## **Before leaving**\n[Checklist](Checklist.md)\n" + String(repeating: "A", count: 1_000)
+        await scheduler.schedule(action)
+        let requests = await center.pendingRequests()
+        let request = try #require(requests.first)
+        let receipt = try #require(ReminderReceipt(action))
+        #expect(request.content.categoryIdentifier == category.identifier)
+        #expect(request.content.body.hasPrefix("Before leaving\nChecklist\n"))
+        #expect(request.content.body.count <= 181)
+        #expect(ReminderResponse(action: ReminderReceipt.action, request: request) == .complete(receipt))
+        #expect(ReminderResponse(action: UNNotificationDefaultActionIdentifier, request: request) == .open(action.id))
+        #expect(ReminderResponse(action: UNNotificationDismissActionIdentifier, request: request) == nil)
+        #expect(ReminderResponse(action: "unrecognised", request: request) == nil)
+        let legacy = self.request(id: action.id, fireDate: due)
+        #expect(ReminderResponse(action: ReminderReceipt.action, request: legacy) == nil)
+        #expect(ReminderResponse(action: UNNotificationDefaultActionIdentifier, request: legacy) == .open(action.id))
+
+        action.type = .event
+        action.end = due.addingTimeInterval(3_600)
+        #expect(ReminderReceipt(action) == nil)
+        action.completable = true
+        #expect(ReminderReceipt(action) != nil)
+        action.done = true
+        #expect(ReminderReceipt(action) == nil)
+        action.done = false
+        action.type = .note
+        #expect(ReminderReceipt(action) == nil)
+        await scheduler.schedule(action)
+        let notes = await center.pendingRequests()
+        let note = try #require(notes.first)
+        #expect(note.content.categoryIdentifier.isEmpty)
+        #expect(ReminderResponse(action: ReminderReceipt.action, request: note) == nil)
+        #expect(ReminderResponse(action: UNNotificationDefaultActionIdentifier, request: note) == .open(action.id))
+        action.type = .task
+        action.deletedAt = .now
+        #expect(ReminderReceipt(action) == nil)
+        action.deletedAt = nil
+        action.reminder?.enabled = false
+        #expect(ReminderReceipt(action) == nil)
+    }
+
+    @Test @MainActor func notificationCompletionSurvivesRelaunchAndCannotAdvanceTwice() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("Receipt-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = FileStore(root: root)
+        try await files.ensureRoot()
+        try await files.writeList(.makeInbox())
+        let center = FakeNotificationCenter()
+        let scheduler = NotificationScheduler(center: center)
+        let store = ItemStore(store: files, scheduler: scheduler)
+        try await store.bootstrap()
+        let due = Date.now.addingTimeInterval(3_600)
+        let item = Item(type: .task, title: "Pack lunch", body: "A sandwich 🥪", listId: ItemList.inboxId,
+                        due: due, reminder: Reminder(enabled: true), recurrence: Recurrence(rrule: "FREQ=DAILY"))
+        try await store.add(item)
+        let requests = await center.pendingRequests()
+        let request = try #require(requests.first)
+        let receipt = try #require(ReminderReceipt(request: request))
+        let old = try #require(store.item(item.id))
+        #expect(ReminderReceipt(old) == receipt)
+        let newStore = ItemStore(store: FileStore(root: root), scheduler: scheduler)
+        let library = ListsLibrary(store: newStore)
+        #expect(!newStore.isLoaded)
+        await library.handle(.complete(receipt))
+        #expect(library.openings.notice == nil)
+        #expect(newStore.isLoaded)
+        let advanced = try #require(newStore.item(item.id))
+        #expect(advanced.recurrenceOccurrences.filter { $0.status == .completed }.count == 1)
+        let followingDate = try #require(advanced.due)
+        #expect(followingDate > due && !advanced.done)
+        #expect(advanced.body == item.body + "\n")
+        let next = await center.pendingRequests()
+        #expect(next.count == 1)
+        let replacement = try #require(next.first)
+        #expect(ReminderReceipt(request: replacement) == ReminderReceipt(advanced))
+        #expect(replacement.identifier != request.identifier)
+        await library.handle(.complete(receipt))
+        #expect(library.openings.notice == .completionFailed(item.id))
+        #expect(newStore.item(item.id) == advanced)
+        #expect(newStore.pendingSaveFailureCount == 0)
+        try await newStore.flushPendingWrites()
+        let verify = ItemStore(store: FileStore(root: root), scheduler: scheduler)
+        try await verify.bootstrap()
+        #expect(verify.item(item.id)?.recurrenceOccurrences.filter { $0.status == .completed }.count == 1)
+        #expect(verify.item(item.id).flatMap(ReminderReceipt.init) == ReminderReceipt(advanced))
+    }
+
+    @Test @MainActor func staleAndSimultaneousActionsNeverReopenOrOverwriteAnItem() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("Simultaneous-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = FileStore(root: root)
+        try await files.ensureRoot()
+        try await files.writeList(.makeInbox())
+        let center = FakeNotificationCenter()
+        let store = ItemStore(store: files, scheduler: NotificationScheduler(center: center))
+        try await store.bootstrap()
+        let item = Item(type: .task, title: "Pack", body: "Lunch", listId: ItemList.inboxId,
+                        due: .now.addingTimeInterval(3_600), reminder: Reminder(enabled: true))
+        try await store.add(item)
+        var edited = try #require(store.item(item.id))
+        let receipt = try #require(ReminderReceipt(edited))
+        edited.body = "Lunch and a drink"
+        // Same timestamp is insufficient proof of identity.
+        #expect(ReminderReceipt(edited) != receipt)
+        try await store.update(edited)
+        await #expect(throws: ItemCompletionChange.Unavailable.self) {
+            try await store.completeFromReminder(receipt)
+        }
+        let saved = try #require(store.item(item.id))
+        #expect(!saved.done && saved.body == edited.body)
+        let latest = try #require(ReminderReceipt(saved))
+        let first = Task { try await store.completeFromReminder(latest) }
+        let second = Task { try await store.completeFromReminder(latest) }
+        var completions = 0
+        for task in [first, second] {
+            do { try await task.value; completions += 1 }
+            catch is ItemCompletionChange.Unavailable { }
+        }
+        #expect(completions == 1 && store.item(item.id)?.done == true)
+        #expect(store.pendingSaveFailureCount == 0)
+        let pending = await center.pendingRequests()
+        #expect(pending.isEmpty)
+        try await store.softDelete(item.id)
+        await #expect(throws: ItemStore.MutationConflictError.deletedItemRequiresRestore) {
+            try await store.completeFromReminder(latest)
+        }
+        #expect(store.item(item.id)?.deletedAt != nil)
+    }
+
     @Test func recurringReminderIdentifierCarriesCurrentOccurrenceIdentity() async throws {
         let center = FakeNotificationCenter()
         let scheduler = NotificationScheduler(center: center)

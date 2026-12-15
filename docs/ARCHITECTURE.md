@@ -6,7 +6,12 @@ target. Other clients and a shared cross-platform core are deferred.
 
 ## Runtime and storage
 
-`ListsApp` creates one `ItemStore` rooted at app-private `Documents/Lists/`.
+`ListsLibrary` shares one bootstrap task and one `ItemStore` rooted at
+app-private `Documents/Lists/` between `ListsApp` and notification actions.
+`LibraryOpenings` holds the latest pending destination until the foreground
+scene can present it. A presented document can follow the link in its stack.
+An alert completion carries a digest of the version that was scheduled.
+The ordered writer checks it before changing the open occurrence.
 `ContentView` hosts loading/recovery state and the shared `CalendarPreferences`;
 `SidebarView` owns navigation, search and the persistent `ItemMoveSession`.
 The phone uses a navigation stack. On iPad, `SidebarSelection` resolves an

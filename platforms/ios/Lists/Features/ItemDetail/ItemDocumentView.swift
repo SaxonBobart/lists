@@ -20,6 +20,8 @@ struct ItemDocumentView: View {
     @Environment(\.undoManager) private var itemUndoManager
     @Environment(\.dynamicTypeSize) private var documentDynamicTypeSize
     @Environment(\.attachmentMoveSession) private var attachmentMoveSession
+    @Environment(LibraryOpenings.self) private var openings: LibraryOpenings?
+    @Environment(\.scenePhase) private var scenePhase
     @State private var itemActionError: String?
 
     @State private var draft: Item
@@ -484,8 +486,28 @@ struct ItemDocumentView: View {
         .overlay(alignment: .bottom) { importOverlay }
     }
 
+    @ViewBuilder private var externalLinkReceiver: some View {
+        if let openings, phaseAllowsNavigation, let request = openings.pending,
+           case .document(let id, let heading) = request.destination {
+            WhenFrontmost {
+                guard openings.take(request.id) != nil else { return }
+                // Reuse the reading stack so Back returns to this selection.
+                if id == draft.id, heading == nil { return }
+                let origin = focusBridge.position()
+                showsContentsInspector = false
+                followDocument(BreadcrumbDestination(id: id, heading: heading), from: origin)
+            }.id(request.id)
+        }
+    }
+
+    private var phaseAllowsNavigation: Bool {
+        scenePhase == .active && path != nil && activeSheet == nil && !isImportingAttachment &&
+            MarkdownAudioRecording.shared.session == nil
+    }
+
     var body: some View {
         attachmentContent
+        .background { externalLinkReceiver }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
                 if let change = previewUndo {
@@ -708,11 +730,11 @@ struct ItemDocumentView: View {
                 }
                 .accessibilityIdentifier("document.edit.menu")
                 Menu {
-                    Section("Selection") {
-                        copyActions(scope: .selection)
-                    }
-                    Section("Document") {
-                        copyActions(scope: .document)
+                    if hasCopySelection {
+                        Section("Selection") { copyActions(scope: .selection) }
+                        Section("Document") { documentCopyActions }
+                    } else {
+                        documentCopyActions
                     }
                 } label: {
                     Label("Copy As", systemImage: "doc.on.doc")
@@ -754,6 +776,14 @@ struct ItemDocumentView: View {
         }
     }
 
+    @ViewBuilder private var documentCopyActions: some View {
+        Button("Copy Link to Item", systemImage: "link") {
+            MarkdownClipboard.copyAppLink(to: draft.id)
+        }
+        .accessibilityIdentifier("document.copy.link")
+        copyActions(scope: .document)
+    }
+
     @ViewBuilder
     private func copyActions(scope: CopyScope) -> some View {
         ForEach(MarkdownCopyFormat.allCases, id: \.self) { format in
@@ -766,7 +796,6 @@ struct ItemDocumentView: View {
             } label: {
                 Label(format.title, systemImage: format.systemImage)
             }
-            .disabled(scope == .selection && !hasCopySelection)
             .accessibilityIdentifier(
                 "document.copy.\(scope.rawValue).\(copyFormatIdentifier(format))"
             )

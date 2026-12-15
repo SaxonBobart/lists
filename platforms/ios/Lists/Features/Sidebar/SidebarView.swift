@@ -128,6 +128,8 @@ struct SidebarView: View {
                                 })
             }
         }
+        .modifier(LibraryPresentation(store: store, choosingDestination: isDestinationModeActive,
+                                      beginMove: beginMove, beginLink: beginDocumentLink))
         .environment(\.attachmentMoveSession, moveSession)
         .environment(\.moveShelfHeight, moveSession.isActive ? moveShelfHeight : 0)
         .tint(.primary)

@@ -244,6 +244,12 @@ struct DocumentNavigatorSheet: View {
                         .accessibilityAddTraits(selected ? .isSelected : [])
                         .accessibilityHint(isTitle ? "Go to the top of the page" : "Go to heading")
                         .accessibilityIdentifier("document.navigator.heading.\(row.id)")
+                        .contextMenu {
+                            Button(isTitle ? "Copy Link to Item" : "Copy Link to Heading", systemImage: "link") {
+                                MarkdownClipboard.copyAppLink(to: currentItemId, heading: isTitle ? nil : row.entry.anchor)
+                            }
+                            .accessibilityIdentifier("document.navigator.copy.\(row.id)")
+                        }
                         if row.hasChildren {
                             Button {
                                 withAnimation(reduceMotion ? nil : .snappy) {

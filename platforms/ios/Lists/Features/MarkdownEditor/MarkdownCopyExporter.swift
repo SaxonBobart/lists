@@ -159,6 +159,11 @@ enum MarkdownCopyExporter {
 
 @MainActor
 enum MarkdownClipboard {
+    static func copyAppLink(to item: UUID, heading: String? = nil, pasteboard: UIPasteboard = .general) {
+        let link = DocumentMarkdownIndex.internalLinkURL(for: item, heading: heading)
+        pasteboard.setItems([[UTType.url.identifier: link, UTType.utf8PlainText.identifier: link.absoluteString]])
+    }
+
     static func copy(_ source: String, as format: MarkdownCopyFormat) {
         let payload = MarkdownCopyExporter.payload(for: source, format: format)
         UIPasteboard.general.setItems([payload.pasteboardItem])

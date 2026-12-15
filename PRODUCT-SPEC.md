@@ -64,7 +64,8 @@ This is the single behavior standard for the app. iOS is the source of truth for
   confirmed replacement's staging library; repeated loads recreate one set.
 - The document header has no generic “Note” label. After scrolling past the
   title, a compact title appears beside Back, leaving Attachments and More visible.
-  More offers Find and Replace, Copy As and Export Markdown. Edit groups
+  More offers Find and Replace, Copy As and Export Markdown. Copy As shows
+  the document link and formats. Selecting text adds a Selection group. Edit groups
   Undo, Redo, Add Attachment, Raw Markdown, whole-item clipboard actions
   and offline Editor Help. Organization groups Type, Priority and Move.
 - Standalone attachment references are atomic objects in Live Markdown.
@@ -667,6 +668,17 @@ Adding a date or time does not enable an alert. The shared editor preserves
 unrelated triggers and skipped occurrences on unrelated edits. When iOS
 permission is undecided, disabled, quiet or summarized, a reminder shows
 the delivery limitation. Only an explicit action can request permission.
+
+Tapping a Lists notification opens the current document. Eligible task and
+completable-event alerts also offer Mark Complete after authentication.
+It applies only to the same saved version and occurrence. A late or repeated
+response cannot reopen an item or advance a second occurrence. If the action
+fails, Lists offers to review the current item on the next visit.
+
+Copy Link to Item and Copy Link to Heading create local `lists://item/…`
+links. Opening one waits for any sheet or unfinished move and preserves the
+current reading stack. Links confer no access to the document on another
+device. A URL can never mark an item complete, edit its data or import files.
 
 ## Recurrence
 
