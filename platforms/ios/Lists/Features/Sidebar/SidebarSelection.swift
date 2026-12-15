@@ -4,6 +4,7 @@ enum SidebarSelection: Hashable, Sendable {
     case smart(SmartList)
     case list(String)
     case recentlyDeleted
+    case page(LibraryPage)
 
     static func resolved(
         _ selection: SidebarSelection?, in lists: [ItemList],
@@ -12,6 +13,8 @@ enum SidebarSelection: Hashable, Sendable {
         if let selection {
             switch selection {
             case .list(let id) where lists.contains(where: { $0.id == id && $0.deletedAt == nil }):
+                return selection
+            case .page:
                 return selection
             case .smart(let list) where visible.contains(list):
                 return selection

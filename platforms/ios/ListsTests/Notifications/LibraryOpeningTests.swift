@@ -94,6 +94,69 @@ struct LibraryOpeningTests {
         #expect(requests.take(replacement.id) == nil && requests.pending == nil)
     }
 
+    @Test func launchRoutesOnlyNavigateOrPrepareAnEmptyDraft() throws {
+        let requests = LibraryOpenings()
+        let expected: [ListsRoute: LibraryOpenings.Destination] = [
+            .today: .page(.today), .calendar: .page(.calendar),
+            .newTask: .capture(.task), .newNote: .capture(.note), .newEvent: .capture(.event)
+        ]
+        for route in ListsRoute.allCases {
+            requests.open(route.url)
+            let request = try #require(requests.pending)
+            #expect(requests.take(request.id) == expected[route])
+        }
+        for invalid in ["lists://calendar?delete=all", "lists://today#action", "lists://new/task?title=Hello",
+                        "lists://new/event/now", "lists://user@new/note", "lists://new:20/note",
+                        "lists://new/note#fragment", "lists://new/%74ask", "lists://new/task/", "https://new/task"] {
+            requests.open(try #require(URL(string: invalid)))
+            #expect(requests.pending == nil)
+        }
+    }
+
+    @Test func aSecondLaunchNeverReplacesAnUnsavedNote() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("DraftRoute-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try await emptyStore(at: root)
+        try await store.bootstrap()
+        let requests = LibraryOpenings()
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.windows.first(where: \.isKeyWindow)
+        let window = UIWindow(windowScene: scene)
+        let host = UIHostingController(rootView: SidebarView(store: store, calendarPreferences: CalendarPreferences())
+            .environment(requests).environment(\.scenePhase, .active))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer {
+            window.endEditing(true)
+            host.dismiss(animated: false)
+            window.isHidden = true
+            window.rootViewController = nil
+            previous?.makeKeyAndVisible()
+        }
+        func editor(in view: UIView) -> UITextView? {
+            if let field = view as? UITextView, field.accessibilityIdentifier == "quickcapture.body" { return field }
+            for child in view.subviews {
+                if let target = editor(in: child) { return target }
+            }
+            return nil
+        }
+        requests.open(ListsRoute.newNote.url)
+        for _ in 0..<80 where editor(in: window) == nil { try await Task.sleep(for: .milliseconds(50)) }
+        let body = try #require(editor(in: window))
+        let presented = try #require(host.presentedViewController)
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(body.becomeFirstResponder())
+        body.insertText("Keep this draft 🪴")
+        requests.open(ListsRoute.newEvent.url)
+        try await Task.sleep(for: .milliseconds(480))
+        #expect(requests.pending?.destination == .capture(.event))
+        #expect(host.presentedViewController === presented)
+        #expect(editor(in: window)?.text == "Keep this draft 🪴")
+        #expect(store.items.isEmpty)
+        let pending = try #require(requests.pending)
+        _ = requests.take(pending.id)
+    }
+
     @Test func linkWaitsForAnOpenSheetAndThenReachesTheHeadingAndANestedPage() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("ExternalLink-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }

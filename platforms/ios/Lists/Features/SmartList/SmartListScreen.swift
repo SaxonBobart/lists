@@ -15,6 +15,11 @@ struct SmartListScreen: View {
     let calendarPreferences: CalendarPreferences
     let moveSession: ItemMoveSession
     let documentLinkSession: DocumentLinkSession
+    var opensAsCalendar = false
+    @State private var didChooseView = false
+
+    @Environment(\.preferredCaptureList) private var preferredCaptureList
+    private var captureListID: String? { preferredCaptureList ?? store.defaultCaptureListId }
 
     @State private var captureTarget: CaptureTarget?
     @State private var fabIsInteracting = false
@@ -46,7 +51,7 @@ struct SmartListScreen: View {
                         overdueItems: calendarOverdueItems,
                         surfaceKey: prefsKey,
                         tint: tint,
-                        defaultListId: store.defaultCaptureListId,
+                        defaultListId: captureListID,
                         defaultSection: nil,
                         defaultNewItemType: defaultNewItemType,
                         appliesGlobalListVisibility: smartList == .scheduled,
@@ -89,18 +94,18 @@ struct SmartListScreen: View {
                     FloatingAddButton(
                         tint: tint,
                         action: {
-                            if let id = store.defaultCaptureListId {
+                            if let id = captureListID {
                                 captureTarget = CaptureTarget(listId: id, section: nil)
                             }
                         },
                         isInteracting: $fabIsInteracting
                     )
-                    .opacity(store.defaultCaptureListId == nil ? 0.4 : 1)
-                    .allowsHitTesting(store.defaultCaptureListId != nil)
+                    .opacity(captureListID == nil ? 0.4 : 1)
+                    .allowsHitTesting(captureListID != nil)
                     .bottomControlPlacement()
                 }
             }
-        .navigationTitle(smartList.displayName)
+        .navigationTitle(opensAsCalendar && effectiveViewMode == .calendar ? "Calendar" : smartList.displayName)
         .navigationBarTitleDisplayMode(.large)
         .navigationBarTitleColor(tint)
         .tint(tint)
@@ -110,7 +115,11 @@ struct SmartListScreen: View {
                     SmartListToolbarMenu(
                         smartList: smartList,
                         prefs: prefs,
-                        calendarPreferences: calendarPreferences
+                        calendarPreferences: calendarPreferences,
+                        currentViewMode: Binding(get: { effectiveViewMode }, set: { mode in
+                            didChooseView = true
+                            prefs.setViewMode(mode, for: prefsKey)
+                        })
                     )
                 }
             }
@@ -194,6 +203,7 @@ struct SmartListScreen: View {
     }
 
     private var effectiveViewMode: ListViewPreferences.ViewMode {
+        if opensAsCalendar && !didChooseView { return .calendar }
         let requested = prefs.viewMode(for: prefsKey)
         return requested == .columns ? .list : requested
     }
@@ -439,6 +449,31 @@ struct SmartListScreen: View {
         case .completed: return "Items you finish appear here, sorted by completion time."
         case .all:       return "Add an item to a list to see it here."
         case .tags:      return "Tag an item to see it here."
+        }
+    }
+}
+
+
+/// Today respects its chosen view. A direct Calendar opening previews the
+/// dated projection and leaves the Scheduled pin's preference untouched.
+struct LibraryPageView: View {
+    let page: LibraryPage
+    let store: ItemStore
+    let defaultNewItemType: Item.ItemType
+    let calendarPreferences: CalendarPreferences
+    let moveSession: ItemMoveSession
+    let documentLinkSession: DocumentLinkSession
+
+    var body: some View {
+        switch page {
+        case .today:
+            TodayView(store: store, defaultNewItemType: defaultNewItemType,
+                      calendarPreferences: calendarPreferences, moveSession: moveSession,
+                      documentLinkSession: documentLinkSession)
+        case .calendar:
+            SmartListScreen(store: store, smartList: .scheduled, defaultNewItemType: defaultNewItemType,
+                            calendarPreferences: calendarPreferences, moveSession: moveSession,
+                            documentLinkSession: documentLinkSession, opensAsCalendar: true)
         }
     }
 }

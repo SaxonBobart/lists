@@ -121,6 +121,18 @@ struct ShortcutLibraryTests {
         }
     }
 
+    @Test func foregroundShortcutsNavigateWithoutMakingExampleItems() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.finish() }
+        let openings = fixture.library.openings
+        _ = try await ShowTodayIntent(library: fixture.actions).perform()
+        #expect(openings.pending?.destination == .page(.today))
+        _ = try await ShowCalendarIntent(library: fixture.actions).perform()
+        #expect(openings.pending?.destination == .page(.calendar))
+        #expect(fixture.library.store.items.isEmpty)
+        #expect(fixture.library.store.isLoaded)
+    }
+
     @Test func allDayShortcutTreatsTheLastDayAsInclusive() async throws {
         let fixture = try await Fixture()
         defer { fixture.finish() }

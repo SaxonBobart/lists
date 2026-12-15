@@ -60,14 +60,24 @@ struct ItemDetailSheet: View {
             }
             .navigationDestination(for: DocumentListDestination.self) { destination in
                 if let list = destination.resolve(in: store.lists) {
-                    LinkedListPage(store: store, list: list, destination: destination,
-                                   beginMove: moveHandler, beginLink: linkHandler,
-                                   leave: { dismiss() })
+                    collection(.list(list, destination))
                 } else {
                     ContentUnavailableView("View Unavailable", systemImage: "list.bullet")
                 }
             }
+            .navigationDestination(for: LibraryPage.self) { page in
+                collection(.page(page))
+            }
         }
+    }
+
+    private func collection(_ destination: LinkedCollectionPage.Destination) -> some View {
+        LinkedCollectionPage(store: store, destination: destination,
+                             beginMove: moveHandler, beginLink: linkHandler, leave: { dismiss() })
+            .modifier(LibraryRequestReceiver(store: store, enabled: true, openDocument: { id, heading in
+                guard let item = store.item(id), item.deletedAt == nil else { return }
+                path.append(BreadcrumbDestination(id: id, heading: heading))
+            }, openPage: { path.append($0) }))
     }
 
     private var moveHandler: ((Item) -> Void)? {
@@ -92,26 +102,38 @@ struct ItemDetailSheet: View {
 /// Keep the real list and its pull-down browser inside this document's
 /// navigation stack. Library-wide moves and link picking belong to the same
 /// outer session that presented the document.
-private struct LinkedListPage: View {
+private struct LinkedCollectionPage: View {
+    enum Destination {
+        case list(ItemList, DocumentListDestination)
+        case page(LibraryPage)
+    }
+
     let store: ItemStore
-    let list: ItemList
-    let destination: DocumentListDestination
+    let destination: Destination
     let beginMove: ((Item) -> Void)?
     let beginLink: ((DocumentLinkSource) -> Void)?
     let leave: () -> Void
 
     @Environment(\.attachmentMoveSession) private var outerMoveSession
     @State private var preferences = AutoListPreferences()
-    @State private var calendar = CalendarPreferences()
+    @Environment(CalendarPreferences.self) private var libraryCalendar: CalendarPreferences?
+    @State private var fallbackCalendar = CalendarPreferences()
+    private var calendar: CalendarPreferences { libraryCalendar ?? fallbackCalendar }
     @State private var hierarchy = ListHierarchyRevealSession()
     @State private var moves = ItemMoveSession()
     @State private var links = DocumentLinkSession()
 
     var body: some View {
         ListHierarchyRevealHost(session: hierarchy, store: store) {
-            ListDetailView(store: store, list: list, autoListPrefs: preferences,
-                           calendarPreferences: calendar, moveSession: moves,
-                           documentLinkSession: links, openingView: destination)
+            switch destination {
+            case .list(let list, let opening):
+                ListDetailView(store: store, list: list, autoListPrefs: preferences,
+                               calendarPreferences: calendar, moveSession: moves,
+                               documentLinkSession: links, openingView: opening)
+            case .page(let page):
+                LibraryPageView(page: page, store: store, defaultNewItemType: preferences.defaultNewItemType,
+                                calendarPreferences: calendar, moveSession: moves, documentLinkSession: links)
+            }
         }
         .onChange(of: moves.isActive) {
             guard moves.isActive else { return }

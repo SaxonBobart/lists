@@ -7,6 +7,9 @@ struct TodayView: View {
     let moveSession: ItemMoveSession
     let documentLinkSession: DocumentLinkSession
 
+    @Environment(\.preferredCaptureList) private var preferredCaptureList
+    private var captureListID: String? { preferredCaptureList ?? store.defaultCaptureListId }
+
     @State private var captureTarget: CaptureTarget?
     @State private var fabIsInteracting = false
     @State private var lingeringIds: Set<UUID> = []
@@ -36,7 +39,7 @@ struct TodayView: View {
                         preferences: calendarPreferences,
                         surfaceKey: prefsKey,
                         tint: tint,
-                        defaultListId: store.defaultCaptureListId,
+                        defaultListId: captureListID,
                         defaultSection: nil,
                         defaultNewItemType: defaultNewItemType,
                         moveSession: moveSession,
@@ -74,14 +77,14 @@ struct TodayView: View {
                     FloatingAddButton(
                         tint: tint,
                         action: {
-                            if let id = store.defaultCaptureListId {
+                            if let id = captureListID {
                                 captureTarget = CaptureTarget(listId: id, section: nil)
                             }
                         },
                         isInteracting: $fabIsInteracting
                     )
-                    .opacity(store.defaultCaptureListId == nil ? 0.4 : 1)
-                    .allowsHitTesting(store.defaultCaptureListId != nil)
+                    .opacity(captureListID == nil ? 0.4 : 1)
+                    .allowsHitTesting(captureListID != nil)
                     .bottomControlPlacement()
                 }
             }

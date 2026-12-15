@@ -78,6 +78,7 @@ struct SidebarView: View {
     // Keep the split container alive at compact widths so resizing an
     // iPad window never replaces the active editor with a different stack.
     @State private var splitSelection: SidebarSelection?
+    @State private var pageVisit = UUID()
     @State private var compactColumn: NavigationSplitViewColumn = .sidebar
     @State private var splitVisibility: NavigationSplitViewVisibility = .all
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -96,7 +97,12 @@ struct SidebarView: View {
     }
 
     private var highlightedRow: SidebarSelection? {
-        usesSplitView && sizeClass == .regular ? splitDestination : nil
+        guard usesSplitView && sizeClass == .regular else { return nil }
+        switch splitDestination {
+        case .page(.today): return .smart(.today)
+        case .page(.calendar): return .smart(.scheduled)
+        default: return splitDestination
+        }
     }
 
     var body: some View {
@@ -129,7 +135,10 @@ struct SidebarView: View {
             }
         }
         .modifier(LibraryPresentation(store: store, choosingDestination: isDestinationModeActive,
-                                      beginMove: beginMove, beginLink: beginDocumentLink))
+                                      beginMove: beginMove, beginLink: beginDocumentLink,
+                                      openPage: { select(.page($0)) }))
+        .environment(\.preferredCaptureList, defaultCaptureList?.id)
+        .environment(calendarPreferences)
         .environment(\.attachmentMoveSession, moveSession)
         .environment(\.moveShelfHeight, moveSession.isActive ? moveShelfHeight : 0)
         .tint(.primary)
@@ -148,6 +157,8 @@ struct SidebarView: View {
                     switch destination {
                     case .smart(let smartList):
                         smartPage(smartList)
+                    case .page(let page):
+                        libraryPage(page).id(pageVisit)
                     case .list(let id):
                         if let list = store.lists.first(where: { $0.id == id && $0.deletedAt == nil }) {
                             listPage(list)
@@ -166,6 +177,7 @@ struct SidebarView: View {
             NavigationStack(path: $path) {
                 home
                     .navigationDestination(for: SmartList.self, destination: smartPage)
+                    .navigationDestination(for: LibraryPage.self, destination: libraryPage)
                     .navigationDestination(for: ItemList.self, destination: listPage)
                     .navigationDestination(for: SystemDestination.self) { destination in
                         switch destination {
@@ -180,11 +192,15 @@ struct SidebarView: View {
     private func select(_ destination: SidebarSelection) {
         if usesSplitView {
             searchFieldFocused = false
+            // A repeated Calendar request must leave a temporary List view
+            // and return to the current day, even in an already open pane.
+            if case .page = destination { pageVisit = UUID() }
             splitSelection = destination
             compactColumn = .detail
         } else {
             switch destination {
             case .smart(let smartList): path.append(smartList)
+            case .page(let page): path.append(page)
             case .list(let id):
                 if let list = store.lists.first(where: { $0.id == id && $0.deletedAt == nil }) {
                     path.append(list)
@@ -194,12 +210,16 @@ struct SidebarView: View {
         }
     }
 
+    private func libraryPage(_ page: LibraryPage) -> some View {
+        LibraryPageView(page: page, store: store, defaultNewItemType: effectiveDefaultNewItemType,
+                        calendarPreferences: calendarPreferences, moveSession: moveSession,
+                        documentLinkSession: documentLinkSession)
+    }
+
     @ViewBuilder private func smartPage(_ smartList: SmartList) -> some View {
         switch smartList {
         case .today:
-            TodayView(store: store, defaultNewItemType: effectiveDefaultNewItemType,
-                      calendarPreferences: calendarPreferences, moveSession: moveSession,
-                      documentLinkSession: documentLinkSession)
+            libraryPage(.today)
         case .tags:
             TagsOverviewView(store: store, calendarPreferences: calendarPreferences,
                              moveSession: moveSession, documentLinkSession: documentLinkSession)
@@ -276,6 +296,13 @@ struct SidebarView: View {
                         .fixedSize()
                 }
                 .sharedBackgroundVisibility(.hidden)
+            }
+            if !isSearchActive && !isDestinationModeActive {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Calendar", systemImage: "calendar") { select(.page(.calendar)) }
+                        .labelStyle(.iconOnly)
+                        .accessibilityIdentifier("sidebar.calendar")
+                }
             }
             if !isSearchActive && !documentLinkSession.isActive {
                 ToolbarItem(placement: .topBarTrailing) {

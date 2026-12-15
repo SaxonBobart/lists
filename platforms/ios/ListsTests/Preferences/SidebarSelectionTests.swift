@@ -26,6 +26,13 @@ struct SidebarSelectionTests {
         #expect(selection(.list(trips.id), lists: []) == .smart(.today))
     }
 
+    @Test func directOpeningsDoNotRequireRepinningASmartList() {
+        let lists = [ItemList.makeInbox()]
+        #expect(selection(.page(.today), lists: lists, pins: []) == .page(.today))
+        #expect(selection(.page(.calendar), lists: lists, pins: []) == .page(.calendar))
+        #expect(selection(.smart(.scheduled), lists: lists, pins: []) == .list(ItemList.inboxId))
+    }
+
     @Test func hidesUnavailablePinsAndTrashDuringDestinationPicking() {
         let lists: [ItemList] = [.makeInbox()]
         #expect(selection(.smart(.scheduled), lists: lists) == .smart(.scheduled))

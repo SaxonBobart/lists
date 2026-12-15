@@ -17,7 +17,10 @@ This is the single behavior standard for the app. iOS is the source of truth for
   with the default capture list. Renaming or moving the list keeps it selected.
   A narrow window collapses the sidebar into the navigation stack. Quick Add
   uses the default list or the list you drag it onto. The detail's Add
-  control keeps its local placement and list-specific defaults.
+  control keeps its local placement and list-specific defaults. Home's
+  Calendar button opens the global Scheduled calendar directly. The button
+  works even if Scheduled is hidden. It leaves the saved List or Calendar
+  choice alone unless the person changes View As.
 - Markdown body text is part of the item, not a separate note system.
 - The single link button offers Internal Link or External Link from every
   Markdown editing surface, including table cells. Internal Link uses the item
@@ -459,6 +462,12 @@ Add Task can set a due date without an alert. Add Reminder requires a future
 time and notification access. If delivery is quiet, summarized or unconfirmed,
 the response says so. Save Note preserves the supplied Markdown. Timed events default
 to one hour. All-day events include the chosen last day.
+
+Show Today and Show Calendar work without a pinned tile. Keyboard commands
+open Today (⌘1), Calendar (⌘2) or a new task (⌘N), note (⇧⌘N) or event
+(⌥⌘N). Home, smart lists and these commands share the Default List setting.
+Opening from a document keeps its place on Back. A request waits for a sheet
+or move to finish. A link can open a blank draft and cannot save it.
 
 ## Shared item actions and clipboard
 

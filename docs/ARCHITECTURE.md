@@ -15,6 +15,12 @@ Add Reminder verifies the current revision in the system queue.
 
 `LibraryOpenings` holds the latest pending destination until the foreground
 scene can present it. A presented document can follow the link in its stack.
+The root and document stacks share `LibraryRequestReceiver`. The frontmost
+page handles a request once. `ListsRoute` allows five fixed URLs for Today,
+Calendar and three blank drafts. Item links retain their separate ID and
+heading checks. Calendar uses the Scheduled projection with a temporary
+display mode. Ending document editing promotes pending text immediately.
+
 An alert completion carries a digest of the version that was scheduled.
 The ordered writer checks it before changing the open occurrence.
 An optional `reminder.snooze` block records the original due day or instant,

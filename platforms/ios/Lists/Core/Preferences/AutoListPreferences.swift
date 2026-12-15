@@ -47,7 +47,7 @@ final class AutoListPreferences {
     /// Defaults to `.task`.
     var defaultNewItemType: Item.ItemType { didSet { saveDefaultNewItemType() } }
 
-    /// The user-list target for the overview "+". Defaults to Inbox.
+    /// Global capture target. Local list buttons always use their own list.
     var defaultCaptureListId: String { didSet { saveDefaultCaptureList() } }
 
     init(defaults: UserDefaults = .standard) {

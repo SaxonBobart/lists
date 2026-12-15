@@ -14,6 +14,9 @@ struct TagsOverviewView: View {
     let moveSession: ItemMoveSession
     let documentLinkSession: DocumentLinkSession
 
+    @Environment(\.preferredCaptureList) private var preferredCaptureList
+    private var captureListID: String? { preferredCaptureList ?? store.defaultCaptureListId }
+
     @State private var selected: Set<String> = []
     @State private var renameTarget: String?
     @State private var renameDraft: String = ""
@@ -64,7 +67,7 @@ struct TagsOverviewView: View {
                             preferences: calendarPreferences,
                             surfaceKey: "tags:\(selected.sorted().joined(separator: ","))",
                             tint: ListsTokens.tagAccent,
-                            defaultListId: store.defaultCaptureListId,
+                            defaultListId: captureListID,
                             defaultSection: nil,
                             defaultNewItemType: .task,
                             moveSession: moveSession,

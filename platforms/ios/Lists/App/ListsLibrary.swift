@@ -73,20 +73,26 @@ final class ListsLibrary {
     }
 }
 
+enum LibraryPage: Hashable, Sendable {
+    case today, calendar
+}
+
 @Observable @MainActor
 final class LibraryOpenings {
     enum Destination: Equatable, Sendable {
         case document(UUID, heading: String?)
+        case page(LibraryPage)
+        case capture(Item.ItemType)
     }
 
     enum Notice: Hashable, Sendable {
-        case unavailable
+        case unavailable, noLists
         case completionFailed(UUID)
         case snoozeFailed(UUID)
 
         var itemID: UUID? {
             switch self {
-            case .unavailable: nil
+            case .unavailable, .noLists: nil
             case .completionFailed(let id), .snoozeFailed(let id): id
             }
         }
@@ -94,6 +100,7 @@ final class LibraryOpenings {
         var title: String {
             switch self {
             case .unavailable: "Item Unavailable"
+            case .noLists: "No Lists Available"
             case .completionFailed: "Couldn’t Mark Complete"
             case .snoozeFailed: "Couldn’t Confirm the Reminder"
             }
@@ -101,6 +108,8 @@ final class LibraryOpenings {
 
         var message: String {
             switch self {
+            case .noLists:
+                "Create a list or restore one from Recently Deleted before adding an item."
             case .unavailable:
                 "This item is missing or in Recently Deleted."
             case .snoozeFailed:
@@ -141,7 +150,7 @@ final class LibraryOpenings {
         switch notice {
         case .completionFailed(let id): defaults?.set(id.uuidString, forKey: Self.failedItemKey)
         case .snoozeFailed(let id): defaults?.set("later." + id.uuidString, forKey: Self.failedItemKey)
-        case .unavailable: break
+        case .unavailable, .noLists: break
         }
         self.notice = notice
     }
@@ -157,9 +166,19 @@ final class LibraryOpenings {
         return pending.destination
     }
 
-    /// Accept only the existing, read-only Lists item link. Untrusted URLs
-    /// cannot complete, create, edit, or import anything.
+    /// Only navigation and blank drafts. A URL cannot save, complete,
+    /// edit, delete or import anything.
     func open(_ url: URL) {
+        if let route = ListsRoute(url: url) {
+            switch route {
+            case .today: request(.page(.today))
+            case .calendar: request(.page(.calendar))
+            case .newTask: request(.capture(.task))
+            case .newNote: request(.capture(.note))
+            case .newEvent: request(.capture(.event))
+            }
+            return
+        }
         guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
               parts.scheme == "lists", parts.host == "item",
               parts.user == nil, parts.password == nil, parts.port == nil, parts.query == nil,

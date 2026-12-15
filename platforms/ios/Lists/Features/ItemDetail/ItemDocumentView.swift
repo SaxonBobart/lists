@@ -163,6 +163,9 @@ struct ItemDocumentView: View {
         // Wait for a focus transfer between title, body, cells, tags or
         // properties to settle before hiding the editing controls.
         DispatchQueue.main.async {
+            // A table cell can hand focus back to its containing text view.
+            // Commit the old input's changes even when the keyboard stays up.
+            promotePendingTextDraft()
             if !focusBridge.isEditingDocument { isEditing = false }
         }
     }
@@ -486,18 +489,20 @@ struct ItemDocumentView: View {
         .overlay(alignment: .bottom) { importOverlay }
     }
 
-    @ViewBuilder private var externalLinkReceiver: some View {
-        if let openings, phaseAllowsNavigation, let request = openings.pending,
-           case .document(let id, let heading) = request.destination {
-            WhenFrontmost {
-                guard openings.take(request.id) != nil else { return }
-                // Reuse the reading stack so Back returns to this selection.
-                if id == draft.id, heading == nil { return }
-                let origin = focusBridge.position()
-                showsContentsInspector = false
-                followDocument(BreadcrumbDestination(id: id, heading: heading), from: origin)
-            }.id(request.id)
-        }
+    private func followExternalDocument(_ id: UUID, heading: String?) {
+        guard id != draft.id || heading != nil else { return }
+        let origin = focusBridge.position()
+        showsContentsInspector = false
+        followDocument(BreadcrumbDestination(id: id, heading: heading), from: origin)
+    }
+
+    private func followLibraryPage(_ page: LibraryPage) {
+        guard let path else { return }
+        returnPosition = focusBridge.position()
+        showsContentsInspector = false
+        focusBridge.endEditing()
+        finalizeAndFlush()
+        path.wrappedValue.append(page)
     }
 
     private var phaseAllowsNavigation: Bool {
@@ -507,7 +512,8 @@ struct ItemDocumentView: View {
 
     var body: some View {
         attachmentContent
-        .background { externalLinkReceiver }
+        .modifier(LibraryRequestReceiver(store: store, enabled: phaseAllowsNavigation,
+                                          openDocument: followExternalDocument, openPage: followLibraryPage))
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
                 if let change = previewUndo {

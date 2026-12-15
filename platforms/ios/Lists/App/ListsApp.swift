@@ -37,6 +37,7 @@ struct ListsApp: App {
                     pendingWriteFlusher.flush(store: library.store)
                 }
         }
+        .commands { ListsCommands(openings: library.openings) }
     }
 
     /// Retained editor writes are memory-backed until FileStore accepts them.

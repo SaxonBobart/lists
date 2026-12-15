@@ -68,6 +68,12 @@ struct ScheduleSummary: Equatable {
         return isAlarm ? "alarm" : "bell"
     }
 
+    var spokenReminder: String? {
+        if let snooze { return snooze }
+        guard let reminder else { return nil }
+        return isPastReminder ? "Reminder passed, \(reminder)" : "Reminder \(reminder)"
+    }
+
     var additionalReminder: String? {
         guard let reminder else { return nil }
         if let snooze { return snooze }
@@ -115,7 +121,7 @@ struct ScheduleSummaryButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel([summary.isEvent ? "Event" : "Due", summary.date,
-                             summary.snooze ?? summary.reminder.map { "Reminder \($0)" }, summary.repeats]
+                             summary.spokenReminder, summary.repeats]
             .compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint("Edit date and time")
         .accessibilityIdentifier(identifier)

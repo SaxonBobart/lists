@@ -59,6 +59,11 @@ final class ShortcutLibrary {
         self.deliveryStatus = deliveryStatus
     }
 
+    func show(_ page: LibraryPage) async throws {
+        do { try await library.prepare() } catch { throw Failure.cannotRead }
+        library.openings.request(.page(page))
+    }
+
     func availableLists() async throws -> [ItemList] {
         do { try await library.prepare() } catch { throw Failure.cannotRead }
         return library.store.lists.filter { $0.deletedAt == nil }

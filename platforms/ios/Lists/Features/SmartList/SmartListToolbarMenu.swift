@@ -6,10 +6,7 @@ struct SmartListToolbarMenu: View {
     @Bindable var calendarPreferences: CalendarPreferences
 
     private var prefsKey: String { "smart:\(smartList.rawValue)" }
-    private var currentViewMode: ListViewPreferences.ViewMode {
-        let requested = prefs.viewMode(for: prefsKey)
-        return requested == .columns ? .list : requested
-    }
+    @Binding var currentViewMode: ListViewPreferences.ViewMode
 
     var body: some View {
         Menu {
@@ -44,7 +41,7 @@ struct SmartListToolbarMenu: View {
     private var viewMenu: some View {
         let current = currentViewMode
         return Menu {
-            Picker(selection: viewModeBinding) {
+            Picker(selection: $currentViewMode) {
                 ForEach(ListViewPreferences.ViewMode.queryModes, id: \.self) { mode in
                     Label(mode.label, systemImage: mode.systemImage)
                         .tag(mode)
@@ -145,13 +142,6 @@ struct SmartListToolbarMenu: View {
         Binding(
             get: { prefs.sort(for: prefsKey) },
             set: { prefs.setSort($0, for: prefsKey) }
-        )
-    }
-
-    private var viewModeBinding: Binding<ListViewPreferences.ViewMode> {
-        Binding(
-            get: { currentViewMode },
-            set: { prefs.setViewMode($0, for: prefsKey) }
         )
     }
 

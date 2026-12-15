@@ -447,10 +447,19 @@ struct ItemDocumentViewRenderTests {
         let body = try #require(element("document.body", in: host.view) as? UITextView)
         #expect(body.text.contains("| Check tyres |"))
         #expect(body.text.contains("After the table."))
-        host.view.endEditing(true)
-        try await Task.sleep(for: .milliseconds(500))
+        #expect(host.view.endEditing(true))
+        // The normal typing debounce is 700 ms. Leaving the cell must make
+        // the change available to a shortcut without waiting that long.
+        let edited = try #require(body.text)
+        for _ in 0..<12 where store.item(note.id)?.body != edited {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(store.item(note.id)?.body == edited)
         try await store.flushPendingWrites()
-        #expect(store.item(note.id)?.body.contains("| Check tyres |") == true)
+        try await store.reloadFromDisk()
+        // FrontmatterCodec terminates a nonempty file with a newline.
+        let expectedOnDisk = edited.hasSuffix("\n") ? edited : edited + "\n"
+        #expect(store.item(note.id)?.body == expectedOnDisk)
     }
 
     @Test func taskDocumentRouteRenders() async throws {

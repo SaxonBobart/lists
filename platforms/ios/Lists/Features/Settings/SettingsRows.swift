@@ -95,8 +95,7 @@ struct SettingsDatePickerRow: View {
     }
 }
 
-/// Picks the list used by the overview "+" button. List-detail plus buttons
-/// still create inside the list currently being viewed.
+/// Home, smart lists, the calendar and shortcuts share the global destination.
 struct DefaultCaptureListRow: View {
     let lists: [ItemList]
     @Binding var selection: String

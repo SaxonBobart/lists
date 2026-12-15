@@ -142,5 +142,13 @@ struct ListsShortcuts: AppShortcutsProvider {
             "Add an event in \(.applicationName)",
             "Schedule an event in \(.applicationName)"
         ], shortTitle: "Add Event", systemImageName: "calendar.badge.plus")
+        AppShortcut(intent: ShowTodayIntent(), phrases: [
+            "Show today in \(.applicationName)",
+            "Open today in \(.applicationName)"
+        ], shortTitle: "Today", systemImageName: "calendar.day.timeline.left")
+        AppShortcut(intent: ShowCalendarIntent(), phrases: [
+            "Show my calendar in \(.applicationName)",
+            "Open the calendar in \(.applicationName)"
+        ], shortTitle: "Calendar", systemImageName: "calendar")
     }
 }
