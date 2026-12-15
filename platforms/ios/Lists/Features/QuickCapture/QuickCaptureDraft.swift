@@ -297,6 +297,31 @@ struct QuickCaptureDraft: Equatable {
         hasAlarm = enabled
     }
 
+    /// Capture and a saved task stage exactly the same values. Nothing in
+    /// the stored item changes until the user confirms the date sheet.
+    mutating func prepareDatePicker(withReminder: Bool, now: Date = .now) {
+        setReminderEnabled(withReminder, now: now)
+        setDateEnabled(true)
+        setTimeEnabled(withReminder)
+    }
+
+    /// Presets are for an unambiguous first alert. In particular, a task
+    /// completed or scheduled elsewhere while the menu was open must retain
+    /// that change. Unusual or disabled settings stay in the full editor.
+    static func offersFirstReminder(for item: Item, now: Date = .now) -> Bool {
+        item.type == .task && item.deletedAt == nil && !item.isComplete(at: now)
+            && item.due == nil && item.end == nil && item.dueTimeZone == nil
+            && item.reminder == nil && item.triggers?.alarm == nil && item.recurrence == nil
+    }
+
+    static func addingFirstReminder(to live: Item, at date: Date, now: Date = .now) -> Item? {
+        guard date > now, offersFirstReminder(for: live, now: now) else { return nil }
+        let initial = editingSchedule(of: live)
+        var draft = initial
+        draft.remind(at: date)
+        return draft.applyingSchedule(to: live, from: initial)
+    }
+
     mutating func remind(at date: Date) {
         setTimeEnabled(true)
         moveStart(to: date)

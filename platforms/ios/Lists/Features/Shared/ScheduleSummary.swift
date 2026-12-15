@@ -3,6 +3,7 @@ import SwiftUI
 /// Plain-language values shared by the compact capture row and the page.
 struct ScheduleSummary: Equatable {
     let date: String
+    private(set) var stackedDate: String?
     let reminder: String?
     let repeats: String?
     let isPastReminder: Bool
@@ -32,9 +33,14 @@ struct ScheduleSummary: Equatable {
                 let span = calendar.isDate(start, inSameDayAs: last) ? startDay : "\(startDay) – \(day(last))"
                 date = "\(span) · All day"
             } else if calendar.isDate(start, inSameDayAs: end) {
-                date = "\(startDay) · \(time(start)) – \(time(end))"
+                let times = "\(time(start)) – \(time(end))"
+                date = "\(startDay) · \(times)"
+                stackedDate = "\(startDay)\n\(times)"
             } else {
-                date = "\(startDay), \(time(start)) – \(day(end)), \(time(end))"
+                let first = "\(startDay), \(time(start))"
+                let last = "\(day(end)), \(time(end))"
+                date = "\(first) – \(last)"
+                stackedDate = "\(first) –\n\(last)"
             }
         } else {
             date = item.dueAllDay ? startDay : "\(startDay), \(time(start))"
@@ -77,7 +83,7 @@ struct ScheduleSummary: Equatable {
     var additionalReminder: String? {
         guard let reminder else { return nil }
         if let snooze { return snooze }
-        if reminder == date && !isEvent && !isPastReminder { return nil }
+        if reminder == date && !isEvent { return isPastReminder ? "Reminder passed" : nil }
         return isPastReminder ? "Reminder passed · \(reminder)" : "Reminder · \(reminder)"
     }
 }
@@ -95,9 +101,17 @@ struct ScheduleSummaryButton: View {
                     .foregroundStyle(ListsTokens.accent)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(summary.date)
+                    if let split = summary.stackedDate {
+                        ViewThatFits(in: .horizontal) {
+                            Text(summary.date).fixedSize()
+                            Text(split).fixedSize(horizontal: false, vertical: true)
+                        }
                         .foregroundStyle(.primary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Text(summary.date)
+                            .foregroundStyle(.primary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     if let reminder = summary.additionalReminder {
                         Text(reminder)
                             .font(.subheadline)

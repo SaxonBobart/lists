@@ -572,14 +572,18 @@ Behavior worth preserving:
   task or a completable event, using the same geometry as a list row's checkbox.
   A note or plain event hides its decorative glyph (the type is available in
   Organization) so the title sits flush at the margin.
-- A plain note starts with the title and writing area. Show Details reveals
-  its property tools. Flagged and prioritised notes start with tools visible.
-  Saved tags, schedules and custom values remain visible when tools are hidden.
-  Empty fields wait in Show Details. When editing a visible value, clearing
-  it keeps that field available until the next visit or Details toggle.
-  Tasks and events always show the tools.
-- One fixed, icon-only rail provides Date & time, Flag, Priority, Tags, Move
-  and item Type, with 44-point targets. Narrow layouts put Move/Type in More.
+- A plain note starts with the title and writing area. An empty task or
+  event body invites the user to Add Notes. Show Details reveals the same
+  tools for all three. Keep schedules, active flags and priorities, saved
+  tags and custom values visible and editable when the tools are hidden.
+  Empty fields wait in Show Details. Clearing a visible field keeps it
+  available until the next visit or Details toggle.
+- On an open task with no schedule, Remind Me offers the same shortcuts as
+  capture. A preset applies immediately. Custom and date-only choices stage
+  the change until Done. Never replace a newer schedule with a first alert.
+- One fixed, icon-only rail provides Flag, Priority, Tags, Move and item
+  Type, with 44-point targets. Show Date & Time here when the page has
+  no schedule control. Narrow layouts put Move/Type in More.
   Scheduling uses blue when configured, Flag orange when enabled, and priority
   yellow/orange/red for low/medium/high. Move uses the shared placement shelf.
 - A scheduled document shows a tappable value with the actual date or event

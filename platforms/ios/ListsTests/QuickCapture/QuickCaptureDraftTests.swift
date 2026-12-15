@@ -424,6 +424,51 @@ struct QuickCaptureDraftTests {
         #expect(draft.makeItem().end == after)
     }
 
+    @Test func firstReminderPreservesRecentWritingAndNeverReplacesAnExistingSchedule() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let fire = now.addingTimeInterval(900)
+        var task = Item(type: .task, title: "Call", body: "## Questions\n- [ ] Photo", listId: ItemList.inboxId,
+                        tags: ["car"], priority: .high, flagged: true)
+        task.triggers = Triggers(location: LocationTrigger(enabled: true, fire: .arrive))
+        let updated = try #require(QuickCaptureDraft.addingFirstReminder(to: task, at: fire, now: now))
+        var expected = task
+        expected.due = fire
+        expected.reminder = .init(enabled: true)
+        #expect(updated == expected)
+        #expect(ScheduleSummary(updated, now: now)?.additionalReminder == nil)
+        #expect(ScheduleSummary(updated, now: fire)?.additionalReminder == "Reminder passed")
+        #expect(QuickCaptureDraft.addingFirstReminder(to: task, at: now, now: now) == nil)
+        #expect(QuickCaptureDraft.addingFirstReminder(to: updated, at: fire, now: now) == nil)
+        for variant in ["scheduled", "disabled", "recurring", "deleted", "done", "event", "note", "zone"] {
+            var other = task
+            switch variant {
+            case "scheduled": other.due = now
+            case "disabled": other.reminder = .init(enabled: false)
+            case "recurring": other.recurrence = .init(rrule: "FREQ=DAILY")
+            case "deleted": other.deletedAt = now
+            case "done": other.done = true
+            case "event": other.type = .event
+            case "note": other.type = .note
+            default: other.dueTimeZone = "Pacific/Auckland"
+            }
+            #expect(QuickCaptureDraft.addingFirstReminder(to: other, at: fire, now: now) == nil)
+        }
+    }
+
+    @Test func pickingTheFirstDateDoesNotCommitUntilConfirmedAndCanStaySilent() throws {
+        let task = Item(type: .task, title: "Call", listId: ItemList.inboxId)
+        let initial = QuickCaptureDraft.editingSchedule(of: task)
+        for withReminder in [true, false] {
+            var draft = initial
+            draft.prepareDatePicker(withReminder: withReminder)
+            #expect(!initial.hasDate && !initial.hasReminder)
+            #expect(draft.hasDate && draft.hasTime == withReminder && draft.hasReminder == withReminder)
+            let item = try #require(draft.applyingSchedule(to: task, from: initial))
+            #expect(item.due != nil && item.dueAllDay != withReminder)
+            #expect((item.reminder?.enabled == true) == withReminder)
+        }
+    }
+
     @Test func scheduleSheetOnlyMergesChangedFields() throws {
         var source = Item(type: .task, title: "Before", listId: ItemList.inboxId,
                           due: Date(timeIntervalSince1970: 1_800_000_000),

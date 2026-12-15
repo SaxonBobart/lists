@@ -45,6 +45,23 @@ import XCTest
     func testSelectedEventAndTimedTask_Accessibility() {
         assertSnapshot(of: cards(width: 393, larger: true), as: .image(layout: .fixed(width: 393, height: 700), traits: SnapshotEnvironment.fixedDarkTraits))
     }
+    func testTaskReadyForFirstReminder() async throws {
+        let store = try await TestStore.seeded()
+        let item = Item(type: .task, title: "Book the campsite", listId: ItemList.inboxId)
+        try await store.add(item)
+        try await assertMountedPage(ItemDetailSheet(item: item, store: store))
+    }
+
+    func testScheduledEventReadingPage() async throws {
+        let store = try await TestStore.seeded()
+        let start = day.addingTimeInterval(9 * 3600)
+        let event = Item(type: .event, title: "Meet at the trailhead", body: "## Directions\nTake the second entrance.",
+                         listId: ItemList.inboxId, due: start, end: start.addingTimeInterval(5400),
+                         priority: .high, flagged: true)
+        try await store.add(event)
+        try await assertMountedPage(ItemDetailSheet(item: event, store: store), style: .dark)
+    }
+
     func testSavedNote() async throws {
         let store = try await TestStore.seeded()
         var note = Item(type: .note, title: "Weekend trip", listId: ItemList.inboxId)

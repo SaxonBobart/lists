@@ -19,31 +19,8 @@ struct QuickCaptureReminderMenu: View {
         }
     }
 
-    @ViewBuilder private var choices: some View {
-        Button("In 15 Minutes", systemImage: "clock") {
-            onRemind(Date.now.addingTimeInterval(15 * 60))
-        }
-        .accessibilityIdentifier("quickcapture.remind.quarter")
-        Button("In an Hour", systemImage: "clock") {
-            onRemind(Date.now.addingTimeInterval(60 * 60))
-        }
-        .accessibilityIdentifier("quickcapture.remind.hour")
-        Button("Tomorrow, \(ScheduleFormatting.timeSubtitle(for: ReminderPreferences.defaultTime()))",
-               systemImage: "sunrise") {
-            if let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: .now) {
-                onRemind(ReminderPreferences.defaultTime(on: tomorrow))
-            }
-        }
-        .accessibilityIdentifier("quickcapture.remind.tomorrow")
-        Button("Pick a Date & Time…", systemImage: "calendar.badge.clock") {
-            onChooseDate(true)
-        }
-        .accessibilityIdentifier("quickcapture.remind.choose")
-        Divider()
-        Button("Due Date Only…", systemImage: "calendar") {
-            onChooseDate(false)
-        }
-        .accessibilityIdentifier("quickcapture.date.only")
+    private var choices: some View {
+        ReminderMenuChoices(idPrefix: "quickcapture", onRemind: onRemind, onChooseDate: onChooseDate)
     }
 
     private func scheduleLabel(_ summary: ScheduleSummary) -> some View {
@@ -72,5 +49,38 @@ struct QuickCaptureReminderMenu: View {
                 .foregroundStyle(.tertiary)
                 .accessibilityHidden(true)
         }
+    }
+}
+
+struct ReminderMenuChoices: View {
+    let idPrefix: String
+    let onRemind: (Date) -> Void
+    let onChooseDate: (Bool) -> Void
+
+    var body: some View {
+        Button("In 15 Minutes", systemImage: "clock") {
+            onRemind(Date.now.addingTimeInterval(15 * 60))
+        }
+        .accessibilityIdentifier("\(idPrefix).remind.quarter")
+        Button("In an Hour", systemImage: "clock") {
+            onRemind(Date.now.addingTimeInterval(60 * 60))
+        }
+        .accessibilityIdentifier("\(idPrefix).remind.hour")
+        Button("Tomorrow, \(ScheduleFormatting.timeSubtitle(for: ReminderPreferences.defaultTime()))",
+               systemImage: "sunrise") {
+            if let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: .now) {
+                onRemind(ReminderPreferences.defaultTime(on: tomorrow))
+            }
+        }
+        .accessibilityIdentifier("\(idPrefix).remind.tomorrow")
+        Button("Pick a Date & Time…", systemImage: "calendar.badge.clock") {
+            onChooseDate(true)
+        }
+        .accessibilityIdentifier("\(idPrefix).remind.choose")
+        Divider()
+        Button("Due Date Only…", systemImage: "calendar") {
+            onChooseDate(false)
+        }
+        .accessibilityIdentifier("\(idPrefix).date.only")
     }
 }

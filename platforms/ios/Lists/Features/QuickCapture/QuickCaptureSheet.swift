@@ -380,9 +380,7 @@ struct QuickCaptureSheet: View {
             endEditing()
             withFormAnimation {
                 showsSchedule = true
-                draft.setReminderEnabled(withReminder)
-                draft.setDateEnabled(true)
-                draft.setTimeEnabled(withReminder)
+                draft.prepareDatePicker(withReminder: withReminder)
                 expandedPicker = .date
             }
         }

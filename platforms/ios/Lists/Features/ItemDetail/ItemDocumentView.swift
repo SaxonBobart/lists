@@ -35,7 +35,7 @@ struct ItemDocumentView: View {
     @State private var showsContentsInspector = false
     @State private var findRequest: UUID?
     @Environment(\.horizontalSizeClass) private var documentSizeClass
-    @State private var expandedNoteTools: Bool?
+    @State private var showsPropertyTools = false
     @State private var navigatorOrigin: DocumentFocusBridge.ReadingPosition?
     @State private var returnPosition: DocumentFocusBridge.ReadingPosition?
     @State private var pendingNavigation: NavigatorAction?
@@ -73,12 +73,12 @@ struct ItemDocumentView: View {
     @State private var linkSelectionToRestore: DocumentEditorFocusTarget?
     @State private var propertyVisibility = DocumentPropertyVisibility()
     @State private var editingProperty: DocumentPropertyKind?
-    @State private var showingDateTimeEditor = false
+    @State private var scheduleStart: InlineDateTimePopover.Start?
     @State private var showingListPicker = false
     @State private var showingDatabaseProperties = false
     /// Retain a value the user clears while typing so its editor doesn't
     /// disappear between deleting the previous number and entering the next.
-    @State private var touchedNoteFields = Set<UUID>()
+    @State private var touchedFields = Set<UUID>()
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// True while a field on this page holds the keyboard — the hide-keyboard
     /// tick only shows then (like the inline editor's Done on the list screens).
@@ -398,10 +398,10 @@ struct ItemDocumentView: View {
             SectionPickerSheet(store: store, listId: draft.listId, section: sectionBinding)
                 .tint(.primary)
         }
-        .sheet(isPresented: $showingDateTimeEditor, onDismiss: {
+        .sheet(item: $scheduleStart, onDismiss: {
             if let live = store.item(draft.id) { draft = live }
-        }) {
-            InlineDateTimePopover(item: store.item(draft.id) ?? draft, store: store)
+        }) { start in
+            InlineDateTimePopover(item: store.item(draft.id) ?? draft, store: store, start: start)
         }
         .fullScreenCover(isPresented: $showingListPicker) {
             DocumentListHierarchyPicker(store: store, selectedListID: draft.listId) { list in
@@ -611,26 +611,27 @@ struct ItemDocumentView: View {
 
     // MARK: - Toolbar
 
-    private var showsNoteTools: Bool {
-        draft.type == .note && !showsCollapsedTitle
+    private var showsDetailsButton: Bool {
+        !showsCollapsedTitle && (!showsKeyboardAction || documentWidth >= 390)
     }
 
-    private var showsPropertyTools: Bool {
-        draft.type != .note || (expandedNoteTools ?? (draft.flagged || draft.priority != .none))
+    private var offersFirstReminder: Bool {
+        QuickCaptureDraft.offersFirstReminder(for: draft)
     }
 
     private var showsProperties: Bool {
-        showsPropertyTools || isPropertyActive(.date) || !draft.customProperties.isEmpty
-            || draft.hasCustomPropertyStorageConflict || !touchedNoteFields.isEmpty
+        showsPropertyTools || isPropertyActive(.date) || offersFirstReminder
+            || draft.flagged || draft.priority != .none || !draft.customProperties.isEmpty
+            || draft.hasCustomPropertyStorageConflict || !touchedFields.isEmpty
     }
 
     private var showsKeyboardAction: Bool { isEditing || isTableSelectionActive || formatPanelSession != nil }
 
-    private func toggleNoteTools() {
+    private func toggleDetails() {
         let opening = !showsPropertyTools
         withAnimation(reduceMotion ? nil : .smooth(duration: 0.2)) {
-            expandedNoteTools = opening
-            touchedNoteFields.removeAll()
+            showsPropertyTools = opening
+            touchedFields.removeAll()
         }
         if showsCollapsedTitle, opening {
             focusBridge.endEditing()
@@ -654,10 +655,10 @@ struct ItemDocumentView: View {
                     .accessibilityIdentifier("document.outline")
             }
         }
-        if showsNoteTools && (!showsKeyboardAction || documentWidth >= 390) {
+        if showsDetailsButton {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(showsPropertyTools ? "Hide Details" : "Show Details",
-                       systemImage: "slider.horizontal.3", action: toggleNoteTools)
+                       systemImage: "slider.horizontal.3", action: toggleDetails)
                     .labelStyle(.iconOnly)
                     .tint(showsPropertyTools ? ListsTokens.accent : Color.primary)
                     .accessibilityIdentifier("document.details")
@@ -695,9 +696,9 @@ struct ItemDocumentView: View {
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
-                if draft.type == .note && (!showsNoteTools || showsKeyboardAction && documentWidth < 390) {
+                if !showsDetailsButton {
                     Button(showsPropertyTools ? "Hide Details" : "Show Details",
-                           systemImage: "slider.horizontal.3", action: toggleNoteTools)
+                           systemImage: "slider.horizontal.3", action: toggleDetails)
                         .accessibilityIdentifier("document.menu.details")
                 }
                 let actions = documentItemActions
@@ -851,11 +852,35 @@ struct ItemDocumentView: View {
     }
 
     private func openDetails() {
+        openSchedule(.edit)
+    }
+
+    private func prepareForScheduling() -> Item? {
         closeFormatPanel(refocusesBody: false)
         focusBridge.endEditing()
         editingProperty = nil
-        applyNow()
-        showingDateTimeEditor = true
+        finalizeAndFlush()
+        guard pendingTextBaselines.isEmpty, let live = store.item(draft.id), live.deletedAt == nil else {
+            propertyUpdateRejected = true
+            return nil
+        }
+        draft = live
+        return live
+    }
+
+    private func openSchedule(_ start: InlineDateTimePopover.Start) {
+        guard prepareForScheduling() != nil else { return }
+        scheduleStart = start
+    }
+
+    private func setFirstReminder(_ date: Date) {
+        guard let live = prepareForScheduling() else { return }
+        guard let item = QuickCaptureDraft.addingFirstReminder(to: live, at: date),
+              store.applyUpdateSync(item) else {
+            propertyUpdateRejected = true
+            return
+        }
+        if let live = store.item(item.id) { draft = live }
     }
 
     /// The quick bar's tags button: reveal the tag field (if hidden) and focus
@@ -1404,12 +1429,63 @@ struct ItemDocumentView: View {
         if field == .tags { revealTagField() }
     }
 
-    private var toolbarPropertyFields: [DocumentPropertyKind] { [.date, .flag, .priority, .tags] }
+    private var toolbarPropertyFields: [DocumentPropertyKind] {
+        // When a date or a Remind Me menu is on the page, that row is
+        // already the way into Date & Time. Don't offer the same action twice.
+        draft.due != nil || offersFirstReminder
+            ? [.flag, .priority, .tags] : [.date, .flag, .priority, .tags]
+    }
 
-    @ViewBuilder private func scheduleSummary(now: Date) -> some View {
-        if let schedule = ScheduleSummary(draft, now: now) {
-            ScheduleSummaryButton(summary: schedule, identifier: "document.schedule", onEdit: openDetails)
-            if schedule.reminder != nil && !schedule.isPastReminder {
+    private var firstReminderMenu: some View {
+        Menu {
+            ReminderMenuChoices(idPrefix: "document", onRemind: setFirstReminder) { reminder in
+                openSchedule(reminder ? .reminder : .dueOnly)
+            }
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Image(systemName: "bell")
+                    .frame(width: 24)
+                    .foregroundStyle(ListsTokens.accent)
+                    .accessibilityHidden(true)
+                Text("Remind Me")
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(.primary)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Choose a reminder or just a due date")
+        .accessibilityIdentifier("document.remind")
+    }
+
+    @ViewBuilder private var activeControls: some View {
+        if draft.flagged { propertyToolbarButton(.flag) }
+        if draft.priority != .none { propertyToolbarButton(.priority) }
+    }
+
+    @ViewBuilder private func scheduleAndStatus(now: Date) -> some View {
+        let schedule = ScheduleSummary(draft, now: now)
+        let hasIndicators = !showsPropertyTools && (draft.flagged || draft.priority != .none)
+        let stack = documentDynamicTypeSize.isAccessibilitySize || documentWidth < 350
+        if schedule != nil || offersFirstReminder || hasIndicators {
+            HStack(alignment: .top, spacing: 8) {
+                if let schedule {
+                    ScheduleSummaryButton(summary: schedule, identifier: "document.schedule", onEdit: openDetails)
+                } else if offersFirstReminder {
+                    firstReminderMenu
+                }
+                if hasIndicators && !stack { activeControls }
+            }
+            if hasIndicators && stack {
+                HStack(spacing: 8) { activeControls }
+            }
+            if let schedule, schedule.reminder != nil && !schedule.isPastReminder {
                 ReminderDeliveryNotice(store: store)
             }
         }
@@ -1419,10 +1495,10 @@ struct ItemDocumentView: View {
         VStack(alignment: .leading, spacing: 8) {
             if let fire = NotificationScheduler.singleReminderFireDate(for: draft) {
                 ReminderTimeline(fire: fire) { now in
-                    VStack(alignment: .leading, spacing: 8) { scheduleSummary(now: now) }
+                    VStack(alignment: .leading, spacing: 8) { scheduleAndStatus(now: now) }
                 }
             } else {
-                scheduleSummary(now: .now)
+                scheduleAndStatus(now: .now)
             }
             if showsPropertyTools { propertyToolbar }
 
@@ -1456,7 +1532,7 @@ struct ItemDocumentView: View {
                             if let index = definitions.firstIndex(where: { $0.id == updated.id }) { definitions[index] = updated }
                             try await store.saveDatabaseFields(definitions, in: selectedList.id)
                         }, onBeginEditing: {
-                            if !showsPropertyTools { touchedNoteFields.insert(field.id) }
+                            if !showsPropertyTools { touchedFields.insert(field.id) }
                             applyNow()
                         })
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1509,12 +1585,12 @@ struct ItemDocumentView: View {
     }
 
     private var documentDatabaseFields: [DatabaseField] {
-        guard let selectedList, showsPropertyTools || !draft.customProperties.isEmpty || !touchedNoteFields.isEmpty else { return [] }
+        guard let selectedList, showsPropertyTools || !draft.customProperties.isEmpty || !touchedFields.isEmpty else { return [] }
         var items = store.items.filter { $0.id != draft.id }; items.append(draft)
         let fields = DatabaseSchema.fields(for: selectedList, items: items, knownFields: store.lists.flatMap(\.databaseFields))
         if showsPropertyTools { return fields }
         return fields.filter { field in
-            touchedNoteFields.contains(field.id) || DatabaseSchema.property(field, in: draft)?.value.isEmpty == false
+            touchedFields.contains(field.id) || DatabaseSchema.property(field, in: draft)?.value.isEmpty == false
         }
     }
 

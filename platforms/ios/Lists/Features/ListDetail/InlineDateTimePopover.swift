@@ -3,6 +3,11 @@ import SwiftUI
 /// All existing items use the same schedule fields as Quick Capture. Cancel
 /// leaves the store alone, and confirming patches only the fields that changed.
 struct InlineDateTimePopover: View {
+    enum Start: String, Identifiable {
+        case edit, reminder, dueOnly
+        var id: String { rawValue }
+    }
+
     let itemId: UUID
     let store: ItemStore
     @Environment(\.dismiss) private var dismiss
@@ -11,12 +16,21 @@ struct InlineDateTimePopover: View {
     @State private var picker: SchedulePicker = .none
     @State private var rejected = false
 
-    init(item: Item, store: ItemStore) {
+    @State private var detent: PresentationDetent
+    @State private var creatingFirstSchedule: Bool
+
+    init(item: Item, store: ItemStore, start: Start = .edit) {
         self.itemId = item.id
         self.store = store
         let initial = QuickCaptureDraft.editingSchedule(of: item)
         _initial = State(initialValue: initial)
-        _draft = State(initialValue: initial)
+        var proposal = initial
+        let choosing = start != .edit && QuickCaptureDraft.offersFirstReminder(for: item)
+        if choosing { proposal.prepareDatePicker(withReminder: start == .reminder) }
+        _creatingFirstSchedule = State(initialValue: choosing)
+        _draft = State(initialValue: proposal)
+        _picker = State(initialValue: choosing ? .date : .none)
+        _detent = State(initialValue: choosing ? .large : .medium)
     }
 
     var body: some View {
@@ -65,12 +79,13 @@ struct InlineDateTimePopover: View {
                 Text("The item may have changed. Close the editor and check the item before trying again.")
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium, .large], selection: $detent)
         .presentationDragIndicator(.visible)
     }
 
     private func apply() {
         guard let live = store.item(itemId),
+              !creatingFirstSchedule || QuickCaptureDraft.offersFirstReminder(for: live),
               let item = draft.applyingSchedule(to: live, from: initial),
               item == live || store.applyUpdateSync(item) else {
             rejected = true

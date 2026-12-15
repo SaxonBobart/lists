@@ -255,15 +255,18 @@ Sub-items render under their parent regardless of their own `section`, so the in
 
 ## Document properties
 
-Leave the writing area directly under a plain note's title and tags. Show
-Details reveals the property tools in place. Keep the tappable schedule and
-any existing custom fields readable. Use the toolbar Contents shortcut for a
-long document or one with headings. Give fold and jump distinct touch targets.
+Leave the writing area directly under a plain note's title and tags. Tasks
+and events invite the same writing with Add Notes. Keep their schedules,
+active flags, priorities and existing custom values editable in place. Offer
+Remind Me on a fresh task. At narrow widths, wrap the date above the time
+range and move active indicators below the date as needed. Use the toolbar
+Contents shortcut for a long document or one with headings. Give fold and
+jump distinct touch targets.
 
-The property tools occupy one fixed, icon-only row beneath the title and tags. Date & time,
-Flag, Priority, Tags, Move, Type, plus. Use 44-point targets. On narrow layouts,
-Move/Type go in More; the rail never scrolls or clips controls. Scheduling is
-blue when configured; Flag is neutral when off and orange when on. Priority
+Show Details reveals one fixed row of icons for Flag, Priority, Tags, Move,
+Type and plus. Include Date & Time if no other schedule control is present.
+Use 44-point targets. Move and Type go in More on narrow layouts. The row
+never scrolls or clips controls. Flag is neutral when off and orange when on. Priority
 is neutral when unset and yellow/orange/red for low/medium/high. Keep labels
 and values available to accessibility. Retain the body's Markdown accessory.
 

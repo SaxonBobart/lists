@@ -74,8 +74,8 @@ struct DocumentPageContent<Properties: View>: View {
             // so wide tables can clip offscreen cells and still show handles.
             .padding(.leading, -DocumentRailMetrics.pageHorizontalPadding)
             .overlay(alignment: .topLeading) {
-                if item.type == .note && bodyText.isEmpty {
-                    Text("Start writing…")
+                if bodyText.isEmpty {
+                    Text(item.type == .note ? "Start writing…" : "Add Notes")
                         .foregroundStyle(Color(uiColor: .placeholderText))
                         .padding(.top, 10)
                         .allowsHitTesting(false)
