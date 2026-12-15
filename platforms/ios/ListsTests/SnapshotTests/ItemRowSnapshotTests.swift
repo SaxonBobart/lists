@@ -32,7 +32,7 @@ final class ItemRowSnapshotTests: XCTestCase {
     }
 
     @MainActor
-    func testInlineDocumentProperties_Dark() async throws {
+    func testPlainNote_Dark() async throws {
         let store = try await TestStore.seeded()
         let note = Item(type: .note, title: "Project notes", body: "Brief, drawings, and next steps.", listId: "inbox")
         try await store.add(note)
@@ -50,17 +50,17 @@ final class ItemRowSnapshotTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(300))
         controller.view.layoutIfNeeded()
         // Native glass toolbar blur varies slightly between render passes;
-        // retain pixel checks for the property layout with a small tolerance.
+        // retain pixel checks for the note layout with a small tolerance.
         assertSnapshot(of: controller, as: .image(on: SnapshotEnvironment.iPhone16Light,
             drawHierarchyInKeyWindow: true, precision: 0.995,
             size: CGSize(width: 393, height: 852), traits: SnapshotEnvironment.fixedDarkTraits))
     }
 
     @MainActor
-    func testSixDocumentControls_NarrowAccessibility_Dark() async throws {
+    func testDocumentProperty_NarrowAccessibility_Dark() async throws {
         let store = try await TestStore.seeded()
         var note = Item(type: .note, title: "Project notes", body: "Document body.", listId: "inbox")
-        note.customProperties = [ItemCustomProperty(name: "Owner", value: "Saxon")]
+        note.customProperties = [ItemCustomProperty(name: "Owner", value: "Alex")]
         try await store.add(note)
         let controller = UIHostingController(rootView: ItemDetailSheet(item: note, store: store)
             .environment(\.dynamicTypeSize, .accessibility3))
