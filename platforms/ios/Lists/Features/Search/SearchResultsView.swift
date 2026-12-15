@@ -23,8 +23,7 @@ struct SearchResultsView: View {
     }
 
     @State private var filter: LibrarySearch.Filter = .all
-    @State private var filePreview: FilePreview?
-    private struct FilePreview: Identifiable { let url: URL; let title: String; var id: String { url.path } }
+    @State private var filePreview: ManagedFilePreview?
 
     private var calendarScopedContent: some View {
         VStack(spacing: 0) {
@@ -51,7 +50,7 @@ struct SearchResultsView: View {
         }
         .background(Color(.systemBackground))
         .itemDetailCover(item: $detailItem, store: store, onBeginMove: beginMove, onBeginDocumentLink: beginDocumentLink)
-        .sheet(item: $filePreview) { LocalFilePreviewScreen(url: $0.url, title: $0.title) }
+        .localFilePreview($filePreview)
         .itemMutationErrorAlert($rowMutationError)
     }
 
@@ -93,7 +92,7 @@ struct SearchResultsView: View {
             Button {
                 onOpenItem()
                 Task {
-                    do { filePreview = FilePreview(url: try await store.standaloneFileURL(file), title: file.fileName) }
+                    do { filePreview = ManagedFilePreview(url: try await store.standaloneFileURL(file), title: file.fileName) }
                     catch { rowMutationError = error.localizedDescription }
                 }
             } label: {

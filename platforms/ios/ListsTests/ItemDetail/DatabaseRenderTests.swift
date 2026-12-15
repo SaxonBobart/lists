@@ -655,7 +655,7 @@ struct DatabaseRenderTests {
         host.view.layoutIfNeeded(); try await Task.sleep(for: .milliseconds(500)); host.view.layoutIfNeeded()
         try await inspect?(host)
         let image = UIGraphicsImageRenderer(bounds: host.view.bounds).image { _ in host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true) }
-        try image.pngData()?.write(to: URL(fileURLWithPath: "/tmp/lists-audit-" + name + ".png"))
+        try #require(image.pngData()).write(to: TestStore.renderingDirectory.appendingPathComponent("lists-audit-" + name + ".png"))
     }
 }
 

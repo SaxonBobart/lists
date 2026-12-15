@@ -87,7 +87,7 @@ struct CalendarConnectionSheet: View {
     @ViewBuilder private var calendarSections: some View {
         if service.calendars.isEmpty {
             Section {
-                Text("No calendars on this iPhone yet. Add an account in the Calendar app, then come back.")
+                Text("No calendars on this device yet. Add an account in the Calendar app, then come back.")
                     .foregroundStyle(.secondary)
             }
         }

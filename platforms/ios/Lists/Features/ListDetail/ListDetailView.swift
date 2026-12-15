@@ -364,7 +364,9 @@ struct ListDetailView: View {
             // commits the inline edit. The spacer breaks iOS 26's shared-glass
             // grouping so the ✓ sits apart from the ⋯ pill, not inside it.
             if editingItemId != nil && !inSelectMode && !isDestinationModeActive {
+                #if !targetEnvironment(macCatalyst)
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                #endif
                 ToolbarItem(placement: .topBarTrailing) {
                     inlineDoneTick
                 }
@@ -406,9 +408,7 @@ struct ListDetailView: View {
             onBeginMove: beginMove,
             onBeginDocumentLink: beginDocumentLink
         )
-        .sheet(item: $filePreview) { preview in
-            LocalFilePreviewScreen(url: preview.url, title: preview.title)
-        }
+        .localFilePreview($filePreview)
         .sheet(isPresented: $showingDatabaseManager) {
             DatabaseViewManager(store: store, listID: list.id, showsViews: false) { selectSavedView($0) }
         }

@@ -101,7 +101,7 @@ struct SettingsView: View {
                 }
                 Button("Cancel", role: .cancel) { }
             } message: {
-                Text("This permanently replaces every list and item on this iPhone with the built-in List, Columns, Calendar, and Attachment demos.")
+                Text("This permanently replaces every list and item on this device with the built-in List, Columns, Calendar, and Attachment demos.")
             }
             .alert("Couldn’t Load Sample Data", isPresented: sampleLibraryErrorBinding) {
                 Button("OK", role: .cancel) { }
@@ -228,7 +228,7 @@ struct SettingsView: View {
                 showingSampleLibraryConfirmation = true
             }
             .disabled(isMaintenanceRunning)
-            .accessibilityHint("Replaces all lists and items on this iPhone after confirmation")
+            .accessibilityHint("Replaces all lists and items on this device after confirmation")
             .accessibilityIdentifier("settings.loadSampleLibrary")
             #endif
         }

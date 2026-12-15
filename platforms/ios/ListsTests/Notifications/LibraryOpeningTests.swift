@@ -140,9 +140,14 @@ struct LibraryOpeningTests {
             }
             return nil
         }
+        // On Mac the draft can live in a separate sheet window.
+        func draftBody() -> UITextView? {
+            guard let content = host.presentedViewController?.viewIfLoaded else { return nil }
+            return editor(in: content)
+        }
         requests.open(ListsRoute.newNote.url)
-        for _ in 0..<80 where editor(in: window) == nil { try await Task.sleep(for: .milliseconds(50)) }
-        let body = try #require(editor(in: window))
+        for _ in 0..<80 where draftBody() == nil { try await Task.sleep(for: .milliseconds(50)) }
+        let body = try #require(draftBody())
         let presented = try #require(host.presentedViewController)
         try await Task.sleep(for: .milliseconds(600))
         #expect(body.becomeFirstResponder())
@@ -151,7 +156,8 @@ struct LibraryOpeningTests {
         try await Task.sleep(for: .milliseconds(480))
         #expect(requests.pending?.destination == .capture(.event))
         #expect(host.presentedViewController === presented)
-        #expect(editor(in: window)?.text == "Keep this draft 🪴")
+        #expect(draftBody() === body)
+        #expect(body.text == "Keep this draft 🪴")
         #expect(store.items.isEmpty)
         let pending = try #require(requests.pending)
         _ = requests.take(pending.id)

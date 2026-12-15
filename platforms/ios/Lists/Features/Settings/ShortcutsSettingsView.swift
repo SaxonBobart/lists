@@ -5,8 +5,10 @@ struct ShortcutsSettingsView: View {
     var body: some View {
         Form {
             Section {
+                #if !targetEnvironment(macCatalyst)
                 SiriTipView(intent: AddReminderIntent())
                     .accessibilityIdentifier("settings.shortcuts.reminder")
+                #endif
                 ShortcutsLink()
                     .accessibilityIdentifier("settings.shortcuts.open")
             } header: {
@@ -27,6 +29,15 @@ struct ShortcutsSettingsView: View {
             } footer: {
                 Text("Choose Lists in the widget gallery. The wider widget also opens Today and new drafts. Your item titles and notes stay private, even on a shared display.")
             }
+            #if targetEnvironment(macCatalyst)
+            Section("Keyboard Shortcuts") {
+                LabeledContent("New Task", value: "⌘N")
+                LabeledContent("New Note", value: "⇧⌘N")
+                LabeledContent("New Event", value: "⌥⌘N")
+                LabeledContent("Today", value: "⌘1")
+                LabeledContent("Calendar", value: "⌘2")
+            }
+            #elseif os(iOS)
             Section {
                 Label("New Task", systemImage: "checkmark.circle")
                 Label("New Note", systemImage: "square.and.pencil")
@@ -36,6 +47,7 @@ struct ShortcutsSettingsView: View {
             } footer: {
                 Text("In Control Center, choose Add a Control and search for Lists. Each control opens a draft for you to review.")
             }
+            #endif
         }
         .navigationTitle("Siri & Widgets")
         .navigationBarTitleDisplayMode(.inline)

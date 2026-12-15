@@ -1,6 +1,8 @@
 import SwiftUI
 import Testing
+#if os(iOS) && !targetEnvironment(macCatalyst)
 import SnapshotTesting
+#endif
 import UIKit
 @testable import Lists
 
@@ -838,9 +840,15 @@ struct CaretInputDiagnosticTests {
                 let diagnostic = FileManager.default.temporaryDirectory.appendingPathComponent("CaretInputEvidence")
                 try FileManager.default.createDirectory(at: diagnostic, withIntermediateDirectories: true)
                 try rendered.pngData()?.write(to: diagnostic.appendingPathComponent("\(name).png"))
+                #if os(iOS) && !targetEnvironment(macCatalyst)
                 if let failure = verifySnapshot(of: rendered, as: .image, record: .never, testName: name) {
                     Issue.record(Comment(rawValue: failure))
                 }
+                #else
+                // The reference images are iPhone-sized. Keep the mounted
+                // editing assertions above on each platform.
+                #expect(rendered.size == window.bounds.size)
+                #endif
                 capture("property-rejection-visible-and-reverted")
                 _ = input.delegate?.textFieldShouldReturn?(input)
                 await nextTurn()

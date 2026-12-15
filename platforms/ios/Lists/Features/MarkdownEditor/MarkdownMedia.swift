@@ -150,6 +150,36 @@ struct ManagedFilePreview: Identifiable {
     let url: URL
     let title: String
     var id: String { url.path }
+    #if targetEnvironment(macCatalyst)
+    let usesPreviewPanel: Bool
+
+    @MainActor init(url: URL, title: String) {
+        self.url = url
+        self.title = title
+        usesPreviewPanel = QLPreviewController.canPreviewItem(url as NSURL)
+    }
+    #endif
+}
+
+extension View {
+    /// An embedded QLPreviewController on Mac only shows a thumbnail.
+    /// Request the system panel and retain Share for unsupported files.
+    func localFilePreview(_ selection: Binding<ManagedFilePreview?>) -> some View {
+        #if targetEnvironment(macCatalyst)
+        let panel = Binding<URL?>(
+            get: { selection.wrappedValue.flatMap { $0.usesPreviewPanel ? $0.url : nil } },
+            set: { if $0 == nil, selection.wrappedValue?.usesPreviewPanel == true { selection.wrappedValue = nil } }
+        )
+        let fallback = Binding<ManagedFilePreview?>(
+            get: { selection.wrappedValue.flatMap { $0.usesPreviewPanel ? nil : $0 } },
+            set: { if selection.wrappedValue?.usesPreviewPanel == false { selection.wrappedValue = $0 } }
+        )
+        return quickLookPreview(panel)
+            .sheet(item: fallback) { LocalFilePreviewScreen(url: $0.url, title: $0.title) }
+        #else
+        sheet(item: selection) { LocalFilePreviewScreen(url: $0.url, title: $0.title) }
+        #endif
+    }
 }
 
 struct StandaloneFileRow: View {
@@ -237,13 +267,12 @@ struct ItemAttachmentsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.attachmentMoveSession) private var moveSession
     @Environment(\.undoManager) private var undoManager
-    @State private var preview: AttachmentPreview?
+    @State private var preview: ManagedFilePreview?
     @State private var failure: String?
     @State private var selected: MarkdownMediaReference?
     @State private var importing = false
     @State private var busy = false
 
-    private struct AttachmentPreview: Identifiable { let url: URL; let title: String; var id: String { url.path } }
     private var currentReferences: [MarkdownMediaReference] {
         store.item(itemID).map { MarkdownMediaReference.distinctReferences(in: $0.body) } ?? references
     }
@@ -288,7 +317,7 @@ struct ItemAttachmentsSheet: View {
                 }
             }
             .disabled(busy)
-            .sheet(item: $preview) { LocalFilePreviewScreen(url: $0.url, title: $0.title) }
+            .localFilePreview($preview)
             .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true, onCompletion: importFiles)
             .confirmationDialog("Remove attachment?", isPresented: Binding(get: { selected != nil }, set: { if !$0 { selected = nil } }), titleVisibility: .visible) {
                 if let reference = selected {
@@ -322,7 +351,7 @@ struct ItemAttachmentsSheet: View {
     }
     private func open(_ reference: MarkdownMediaReference) {
         Task {
-            do { preview = AttachmentPreview(url: try await store.attachmentURL(for: reference.path), title: title(reference)) }
+            do { preview = ManagedFilePreview(url: try await store.attachmentURL(for: reference.path), title: title(reference)) }
             catch { failure = error.localizedDescription }
         }
     }
@@ -419,11 +448,15 @@ struct LocalFilePreviewScreen: View {
     var body: some View {
         NavigationStack {
             Group {
+                #if targetEnvironment(macCatalyst)
+                unavailable
+                #else
                 if QLPreviewController.canPreview(LocalFilePreview.PreviewItem(url: url, title: title)) {
                     LocalFilePreview(url: url, title: title)
                 } else {
-                    ContentUnavailableView("Preview unavailable", systemImage: "doc", description: Text("Open this file in another app using Share."))
+                    unavailable
                 }
+                #endif
             }
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
@@ -438,8 +471,13 @@ struct LocalFilePreviewScreen: View {
                 }
         }
     }
+
+    private var unavailable: some View {
+        ContentUnavailableView("Preview unavailable", systemImage: "doc", description: Text("Open this file in another app using Share."))
+    }
 }
 
+#if !targetEnvironment(macCatalyst)
 struct LocalFilePreview: UIViewControllerRepresentable {
     let url: URL
     let title: String
@@ -467,7 +505,7 @@ struct LocalFilePreview: UIViewControllerRepresentable {
         init(url: URL, title: String) { previewItemURL = url; previewItemTitle = title }
     }
 }
-
+#endif
 
 struct MarkdownAttachmentPresentation {
     let documentID: UUID?

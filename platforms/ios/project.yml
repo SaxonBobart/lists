@@ -75,7 +75,11 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: "$(LISTS_BUNDLE_ID)"
-        TARGETED_DEVICE_FAMILY: "1,2"
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": Lists/ListsMac.entitlements
+        "ENABLE_HARDENED_RUNTIME[sdk=macosx*]": YES
+        TARGETED_DEVICE_FAMILY: "1,2,6"
+        SUPPORTS_MACCATALYST: YES
+        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
         SWIFT_EMIT_LOC_STRINGS: YES
         GENERATE_INFOPLIST_FILE: NO
       configs:
@@ -100,7 +104,11 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: "$(LISTS_BUNDLE_ID).widgets"
-        TARGETED_DEVICE_FAMILY: "1,2"
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": ListsWidgets/ListsWidgetsMac.entitlements
+        "ENABLE_HARDENED_RUNTIME[sdk=macosx*]": YES
+        TARGETED_DEVICE_FAMILY: "1,2,6"
+        SUPPORTS_MACCATALYST: YES
+        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
         SKIP_INSTALL: YES
         APPLICATION_EXTENSION_API_ONLY: YES
         SWIFT_EMIT_LOC_STRINGS: YES
@@ -117,13 +125,18 @@ targets:
       - target: Lists
       - package: SnapshotTesting
         product: SnapshotTesting
+        platformFilter: iOS
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: "$(LISTS_BUNDLE_ID).tests"
+        # The stored pixel references describe iOS controls and metrics.
+        "EXCLUDED_SOURCE_FILE_NAMES[sdk=macosx*]": "*SnapshotTests.swift SnapshotEnvironment.swift"
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Lists.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Lists"
         BUNDLE_LOADER: "$(TEST_HOST)"
         GENERATE_INFOPLIST_FILE: YES
-        TARGETED_DEVICE_FAMILY: "1,2"
+        TARGETED_DEVICE_FAMILY: "1,2,6"
+        SUPPORTS_MACCATALYST: YES
+        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
 
 schemes:
   Lists:

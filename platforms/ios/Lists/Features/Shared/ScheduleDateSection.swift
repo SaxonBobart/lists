@@ -100,7 +100,11 @@ struct ScheduleDateSection: View {
                 selection: $due,
                 displayedComponents: .hourAndMinute
             )
+            #if targetEnvironment(macCatalyst) || os(visionOS)
+            .datePickerStyle(.compact)
+            #else
             .datePickerStyle(.wheel)
+            #endif
             .accessibilityIdentifier("\(idPrefix).time.picker")
             .labelsHidden()
             .tint(.blue)

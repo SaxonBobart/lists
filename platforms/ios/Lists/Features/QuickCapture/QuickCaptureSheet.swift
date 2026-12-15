@@ -96,9 +96,23 @@ struct QuickCaptureSheet: View {
                 }
                 .navigationTitle("New Item")
                 .navigationBarTitleDisplayMode(.inline)
+                #if targetEnvironment(macCatalyst)
+                .safeAreaInset(edge: .bottom, spacing: 0) { macActions }
+                #else
                 .toolbar { toolbar }
+                #endif
                 .task {
                     await Task.yield()
+                    #if targetEnvironment(macCatalyst)
+                    // A Mac sheet has its own window. The title may be
+                    // registered before that window can accept key events.
+                    for _ in 0..<50 {
+                        guard !Task.isCancelled, !focusedOnce, !bridge.isEditingDocument else { return }
+                        if bridge.titleView?.window?.isKeyWindow == true { break }
+                        try? await Task.sleep(for: .milliseconds(20))
+                    }
+                    guard !bridge.isEditingDocument else { return }
+                    #endif
                     guard !Task.isCancelled, !focusedOnce else { return }
                     focusedOnce = true
                     bridge.focusTitle()
@@ -123,8 +137,13 @@ struct QuickCaptureSheet: View {
                 }
         }
         .modifier(CaptureEditingTools(draft: $draft, session: editingSession, bridge: bridge, store: store))
+        #if targetEnvironment(macCatalyst)
+        .frame(idealWidth: 520, idealHeight: 560)
+        .presentationSizing(.fitted)
+        #else
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
+        #endif
         .alert("Replace this draft?", isPresented: $confirmReplacement) {
             Button("Replace", role: .destructive, action: pasteIntoDraft)
                 .accessibilityIdentifier("quickcapture.paste.replace")
@@ -141,13 +160,62 @@ struct QuickCaptureSheet: View {
         }
     }
 
+    #if targetEnvironment(macCatalyst)
+    /// Keep confirmation in the sheet, separate from the main window's
+    /// navigation toolbar. Return by itself remains available to the editor.
+    private var macActions: some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack(spacing: 10) {
+                if ItemClipboard.shared.canPaste {
+                    Button("Paste", systemImage: "doc.on.clipboard", action: requestPaste)
+                        .accessibilityIdentifier("quickcapture.paste")
+                }
+                Spacer()
+                Button("Cancel", action: requestClose)
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("quickcapture.cancel")
+                Button("Add and Open") { add(openCreatedItem: true) }
+                    .keyboardShortcut(.return, modifiers: [.command, .shift])
+                    .disabled(draft.saveTitle.isEmpty)
+                    .accessibilityIdentifier("quickcapture.save.and.open.notes")
+                Button("Add") { add(openCreatedItem: false) }
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .buttonStyle(.borderedProminent)
+                    .tint(ListsTokens.accent)
+                    .disabled(draft.saveTitle.isEmpty)
+                    .accessibilityIdentifier("quickcapture.save")
+            }
+            .controlSize(.large)
+            .disabled(isBusy)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 14)
+        }
+        .background(.bar)
+        .confirmationDialog("Discard this new item?", isPresented: $showDiscardConfirm, titleVisibility: .visible) {
+            Button("Discard Changes", role: .destructive, action: discardChanges)
+                .accessibilityIdentifier("quickcapture.discard")
+            Button("Keep Editing", role: .cancel) {}
+                .accessibilityIdentifier("quickcapture.keep")
+        }
+    }
+    #endif
+
+    private func requestClose() {
+        guard !isBusy else { return }
+        if isDirty { showDiscardConfirm = true }
+        else { dismiss() }
+    }
+
+    private func requestPaste() {
+        if isDirty { confirmReplacement = true }
+        else { pasteIntoDraft() }
+    }
+
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
-            Button {
-                if isDirty { showDiscardConfirm = true }
-                else { dismiss() }
-            } label: {
+            Button(action: requestClose) {
                 Image(systemName: "xmark").accessibilityLabel("Cancel")
             }
             .tint(.primary)
@@ -162,10 +230,7 @@ struct QuickCaptureSheet: View {
         }
         if ItemClipboard.shared.canPaste {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Paste", systemImage: "doc.on.clipboard") {
-                    if isDirty { confirmReplacement = true }
-                    else { pasteIntoDraft() }
-                }
+                Button("Paste", systemImage: "doc.on.clipboard", action: requestPaste)
                 .accessibilityIdentifier("quickcapture.paste")
                 .disabled(isBusy)
             }

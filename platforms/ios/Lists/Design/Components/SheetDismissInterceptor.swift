@@ -91,6 +91,19 @@ struct SheetDismissInterceptor: UIViewRepresentable {
         /// While detached, wait for didMoveToWindow instead of guessing.
         func installIfNeeded() {
             guard let coordinator, let window else { return }
+            // Catalyst can move a sheet into its own window. Its root
+            // may already be the presented controller. Walk outwards
+            // from the actual view to avoid unrelated sheets.
+            var responder = next
+            while let current = responder, current !== window {
+                if let host = current as? UIViewController,
+                   host.presentingViewController != nil,
+                   host.presentationController?.presentedViewController === host {
+                    coordinator.install(on: host)
+                    return
+                }
+                responder = current.next
+            }
             var candidate = window.rootViewController?.presentedViewController
             while let controller = candidate {
                 if let content = controller.viewIfLoaded, isDescendant(of: content) {

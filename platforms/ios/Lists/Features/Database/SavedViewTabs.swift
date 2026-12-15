@@ -6,6 +6,7 @@ import SwiftUI
 /// pressing and holding any tab) opens its options: the layout for "All",
 /// Edit / Delete for a saved view, and the list's properties.
 struct SavedViewTabs: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let views: [DatabaseView]
     let selectedID: UUID?
     let tint: Color
@@ -18,6 +19,16 @@ struct SavedViewTabs: View {
     let onEdit: (DatabaseView) -> Void
     let onEditProperties: () -> Void
     let onDelete: (DatabaseView) -> Void
+
+    private var labelFont: Font {
+        #if targetEnvironment(macCatalyst)
+        // Optimized Mac controls keep subheadline at caption size even
+        // with an accessibility-size request. Keep these titles readable.
+        dynamicTypeSize.isAccessibilitySize ? .title2 : .body
+        #else
+        .subheadline
+        #endif
+    }
 
     var body: some View {
         // Use smaller gaps if that saves a scroll. When even the compact
@@ -117,7 +128,7 @@ struct SavedViewTabs: View {
                 Image(systemName: "chevron.down").font(.caption2.weight(.bold)).accessibilityHidden(true)
             }
         }
-        .font(.subheadline.weight(isSelected ? .semibold : .regular))
+        .font(labelFont.weight(isSelected ? .semibold : .regular))
         .lineLimit(1)
         .padding(.horizontal, compact ? 8 : 14)
         .frame(minHeight: 36)
@@ -136,7 +147,11 @@ struct SavedViewTabs: View {
         .menuStyle(.button)
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+        #if targetEnvironment(macCatalyst)
+        .accessibilityHint(isSelected ? "Shows options for this view" : "Right-click for options")
+        #else
         .accessibilityHint(isSelected ? "Shows options for this view" : "Touch and hold for options")
+        #endif
         .accessibilityIdentifier("list.viewtabs.\(id)")
     }
 }

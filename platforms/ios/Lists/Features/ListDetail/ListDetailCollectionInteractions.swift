@@ -49,7 +49,7 @@ extension ListDetailCollectionView.Coordinator {
             }
             delete.image = UIImage(systemName: "trash")
             let open = UIContextualAction(style: .normal, title: "Open") { [weak self] _, _, completion in
-                self?.openFile(file, from: view); completion(true)
+                self?.parent?.onOpenFile?(file); completion(true)
             }
             open.image = UIImage(systemName: "arrow.up.right.square")
             let configuration = UISwipeActionsConfiguration(actions: [delete, open])
@@ -165,20 +165,10 @@ extension ListDetailCollectionView.Coordinator {
     }
     func fileMenu(_ file: StandaloneFile, from view: UIView) -> UIMenu {
         UIMenu(children: [
-            UIAction(title: "Open", image: UIImage(systemName: "arrow.up.right.square")) { [weak self] _ in self?.openFile(file, from: view) },
+            UIAction(title: "Open", image: UIImage(systemName: "arrow.up.right.square")) { [weak self] _ in self?.parent?.onOpenFile?(file) },
             UIAction(title: "Move", image: UIImage(systemName: "arrow.up.and.down.and.arrow.left.and.right")) { [weak self] _ in self?.moveFile(file, from: view) },
             UIAction(title: "Delete", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in self?.deleteFile(file, from: view) }
         ])
-    }
-
-    func openFile(_ file: StandaloneFile, from view: UIView) {
-        guard let parent else { return }
-        Task {
-            do {
-                let url = try await parent.store.standaloneFileURL(file)
-                ItemMenuPresentation.present(LocalFilePreviewScreen(url: url, title: file.fileName), from: view)
-            } catch { ItemMenuPresentation.error(error.localizedDescription, from: view) }
-        }
     }
 
     func moveFile(_ file: StandaloneFile, from view: UIView) {

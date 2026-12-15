@@ -40,8 +40,12 @@ private struct ListsCalendarWidget: Widget {
         }
         .configurationDisplayName("Calendar")
         .description("See the date and open your calendar. The wider widget also opens Today and creates blank drafts.")
+        #if os(iOS) && !targetEnvironment(macCatalyst)
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryCircular])
         .disfavoredLocations([.carPlay], for: [.systemSmall])
+        #else
+        .supportedFamilies([.systemSmall, .systemMedium])
+        #endif
     }
 }
 

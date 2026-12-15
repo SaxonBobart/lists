@@ -332,6 +332,7 @@ struct AttachmentStoreTests {
         let defaultsName = "FileActions-" + UUID().uuidString
         let defaults = UserDefaults(suiteName: defaultsName)!
         defer { defaults.removePersistentDomain(forName: defaultsName) }
+        var opened: [StandaloneFile] = []
         let view = ListDetailCollectionView(
             store: store, listId: ItemList.inboxId, prefs: ListViewPreferences(defaults: defaults), listColor: .blue,
             bridge: ListDetailBridge(), inSelectMode: .constant(false), selection: .constant([]),
@@ -341,7 +342,7 @@ struct AttachmentStoreTests {
             onPromptDeleteSection: { _, _ in }, onSoftDeleteSubList: { _ in }, onSoftDeleteItem: { _ in },
             onPromoteOthers: { _ in }, onRenameSection: { _, _ in }, onShowItemDetail: { _ in },
             onOpenSubList: { _ in }, onBeginInlineEdit: { _ in }, onBeginMove: { _ in },
-            onEndInlineEdit: { _ in }, onEndEditSection: {})
+            onEndInlineEdit: { _ in }, onEndEditSection: {}, onOpenFile: { opened.append($0) })
         let coordinator = view.makeCoordinator()
         coordinator.parent = view
         let collection = UICollectionView(frame: CGRect(x: 0, y: 0, width: 393, height: 800), collectionViewLayout: UICollectionViewFlowLayout())
@@ -354,6 +355,11 @@ struct AttachmentStoreTests {
         #expect(coordinator.leadingSwipeActions(for: path)?.actions.map(\.title) == ["Move"])
         let menu = coordinator.fileMenu(file, from: collection)
         #expect(menu.children.compactMap { ($0 as? UIAction)?.title } == ["Open", "Move", "Delete"])
+        let action = try #require(menu.children.first as? UIAction)
+        let button = UIButton()
+        button.addAction(action, for: .touchUpInside)
+        button.sendActions(for: .touchUpInside)
+        #expect(opened.map(\.id) == [file.id])
         #expect(coordinator.collectionView(collection, contextMenuConfigurationForItemAt: path, point: .zero) != nil)
     }
 

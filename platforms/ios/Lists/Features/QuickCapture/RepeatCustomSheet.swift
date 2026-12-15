@@ -158,24 +158,29 @@ struct CustomRepeatSheet: View {
 
     // MARK: Shared pieces
 
-    /// Side-by-side ordinal (first…last) + weekday wheels.
+    /// Side-by-side ordinal (first…last) and weekday.
     private var ordinalWeekdayPicker: some View {
         HStack(spacing: 0) {
             Picker("Ordinal", selection: $rule.ordinal) {
                 ForEach(RecurrenceOrdinal.allCases) { Text($0.word).tag($0) }
             }
-            .pickerStyle(.wheel)
             .frame(maxWidth: .infinity)
+            .accessibilityIdentifier("repeat.ordinal")
 
             Picker("Weekday", selection: $rule.ordinalWeekday) {
                 ForEach(RecurrenceWeekday.allCases) { Text($0.fullName).tag($0) }
             }
-            .pickerStyle(.wheel)
             .frame(maxWidth: .infinity)
+            .accessibilityIdentifier("repeat.weekday")
         }
         .labelsHidden()
+        #if targetEnvironment(macCatalyst) || os(visionOS)
+        .pickerStyle(.menu)
+        #else
+        .pickerStyle(.wheel)
         .frame(height: 160)
         .listRowInsets(EdgeInsets())
+        #endif
     }
 
     private func modeRow(title: String, isOn: Bool, action: @escaping () -> Void) -> some View {

@@ -20,7 +20,13 @@ struct ListDetailEmptyStateView: View {
         } description: {
             if childCount > 0 {
                 Text("Sub-lists: \(childCount). Open them here or add an item with +.")
-            } else { Text("Tap or drag the + button to add one.") }
+            } else {
+                #if targetEnvironment(macCatalyst)
+                Text("Click or drag the + button to add one.")
+                #else
+                Text("Tap or drag the + button to add one.")
+                #endif
+            }
         } actions: {
             if childCount > 0 {
                 Button("Browse sub-lists", action: onBrowseSubLists)

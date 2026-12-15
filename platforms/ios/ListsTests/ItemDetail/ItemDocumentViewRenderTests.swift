@@ -439,7 +439,7 @@ struct ItemDocumentViewRenderTests {
             context.fill(viewport.bounds)
             viewport.drawHierarchy(in: viewport.bounds, afterScreenUpdates: true)
         }
-        try rendered.pngData()?.write(to: URL(fileURLWithPath: "/tmp/lists-audit-scrolled-table.png"))
+        try #require(rendered.pngData()).write(to: TestStore.renderingDirectory.appendingPathComponent("lists-audit-scrolled-table.png"))
         last.insertText(" tyres")
         try await Task.sleep(for: .milliseconds(150))
         #expect(last.isFirstResponder)
@@ -607,7 +607,7 @@ private struct SearchStripFixture: View {
             let image = UIGraphicsImageRenderer(bounds: host.view.bounds).image { _ in
                 host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
             }
-            try image.pngData()?.write(to: URL(fileURLWithPath: "/tmp/lists-search-strip-\(Int(width)).png"))
+            try #require(image.pngData()).write(to: TestStore.renderingDirectory.appendingPathComponent("lists-search-strip-\(Int(width)).png"))
         }
     }
 }

@@ -15,7 +15,7 @@ This is the single behavior standard for the app. iOS is the source of truth for
 - Lists may have sections.
 - Items may have one parent item for sub-item hierarchy workflows.
 - Lists may nest under other lists (Apple Notes-style hybrid): any list can hold items and child lists.
-- Home stays the starting point on iPhone. On iPad the same list tree and
+- Home stays the starting point on iPhone. On iPad and Mac the same list tree and
   pinned destinations can stay beside the selected list. The detail starts
   with the default capture list. Renaming or moving the list keeps it selected.
   A narrow window collapses the sidebar into the navigation stack. Quick Add
@@ -24,6 +24,9 @@ This is the single behavior standard for the app. iOS is the source of truth for
   Calendar button opens the global Scheduled calendar directly. The button
   works even if Scheduled is hidden. It leaves the saved List or Calendar
   choice alone unless the person changes View As.
+- Each Mac has its own local library. Opening a managed file uses the
+  system Quick Look panel, with Share available for unsupported formats.
+  A new installation has no access to a library on another device.
 - Markdown body text is part of the item, not a separate note system.
 - The single link button offers Internal Link or External Link from every
   Markdown editing surface, including table cells. Internal Link uses the item
@@ -485,7 +488,7 @@ or move to finish. A link can open a blank draft and cannot save it.
 The small widget shows the current month and opens Calendar. When the
 background is removed or the text needs more space, the date takes priority.
 The medium widget adds Today and blank task, note and event drafts. Lock
-Screen date widgets open Today. The three Control Center actions each open a
+Screen date widgets open Today. The three iOS Control Center actions each open a
 blank draft after authentication. Settings → Siri & Widgets leads to the
 app's Shortcuts page. Shared displays never receive names, counts or notes.
 

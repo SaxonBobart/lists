@@ -64,7 +64,11 @@ struct WindowLayoutTests {
         await withCheckedContinuation { continuation in
             root.present(sheet, animated: false) { continuation.resume() }
         }
-        try #require(sheet.view.window === window)
+        let sheetWindow = try #require(sheet.view.window)
+        #if !targetEnvironment(macCatalyst)
+        #expect(sheetWindow === window)
+        #endif
+        #expect(root.presentedViewController === sheet)
         let presentation = try #require(sheet.presentationController)
         let coordinator = SheetDismissInterceptor.Coordinator()
         let bridge = SheetDismissInterceptor.BridgeView()
@@ -77,7 +81,7 @@ struct WindowLayoutTests {
         #expect(!sheet.isModalInPresentation)
 
         sheet.view.addSubview(bridge)
-        try #require(bridge.window === window)
+        try #require(bridge.window === sheetWindow)
         #expect(coordinator.presentedVC === sheet)
         #expect(sheet.isModalInPresentation)
         #expect(!coordinator.presentationControllerShouldDismiss(presentation))
