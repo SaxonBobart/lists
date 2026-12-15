@@ -304,18 +304,18 @@ enum DocumentMarkdownIndex {
                       lists: [ItemList],
                       documentFileNames: [UUID: String] = [:]) -> [DocumentLinkEntry] {
         let body = source.body
-        let itemTitles = Dictionary(uniqueKeysWithValues: items.map {
-            ($0.id, $0.title.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? "Untitled")
-        })
+        func title(of id: UUID) -> String {
+            items.first(where: { $0.id == id && $0.deletedAt == nil })?
+                .title.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? "Missing document"
+        }
         let ns = body as NSString
         let full = NSRange(location: 0, length: ns.length)
         var entries: [DocumentLinkEntry] = []
 
-        let markdown = try! NSRegularExpression(pattern: #"(?<!!)\[([^\]\n]+)\]\(([^)\n]+)\)"#)
-        markdown.enumerateMatches(in: body, range: full) { match, _, _ in
-            guard let match, match.numberOfRanges >= 3 else { return }
-            let label = ns.substring(with: match.range(at: 1))
-            let rawURL = ns.substring(with: match.range(at: 2))
+        let markdown = MarkdownInlineLink.links(in: body)
+        for link in markdown {
+            let label = link.label
+            let rawURL = link.destination
             let destination: DocumentLinkDestination
             let subtitle: String
             if let resolved = resolveInternalDestination(
@@ -326,7 +326,7 @@ enum DocumentMarkdownIndex {
                 documentFileNames: documentFileNames
             ) {
                 destination = .internalItem(resolved.itemId, heading: resolved.heading)
-                let itemTitle = itemTitles[resolved.itemId] ?? "Missing document"
+                let itemTitle = title(of: resolved.itemId)
                 subtitle = resolved.heading.map { "\(itemTitle) › \($0)" } ?? itemTitle
             } else if let url = URL(string: rawURL), url.scheme != nil {
                 destination = .external(url)
@@ -336,17 +336,21 @@ enum DocumentMarkdownIndex {
                 subtitle = "Unresolved"
             }
             entries.append(DocumentLinkEntry(
-                id: "md-\(match.range.location)",
+                id: "md-\(link.markdownRange.location)",
                 label: label,
                 subtitle: subtitle,
                 destination: destination,
-                range: match.range
+                range: link.markdownRange
             ))
         }
 
+        guard body.contains("[[") else { return entries }
+        let excludedRanges = MarkdownSyntax.inlineSpans(in: body).filter { $0.kind == .code }.map(\.fullRange)
+            + MarkdownFenceSyntax.blocks(in: body).map(\.fullRange) + markdown.map(\.markdownRange)
         let wikilink = try! NSRegularExpression(pattern: #"\[\[([^\[\]\n]+)\]\]"#)
         wikilink.enumerateMatches(in: body, range: full) { match, _, _ in
-            guard let match, match.numberOfRanges >= 2 else { return }
+            guard let match, match.numberOfRanges >= 2,
+                  !excludedRanges.contains(where: { NSIntersectionRange($0, match.range).length > 0 }) else { return }
             let rawTarget = ns.substring(with: match.range(at: 1))
             let pieces = rawTarget.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
             let label = pieces.count == 2 ? String(pieces[1]) : String(pieces[0]).split(separator: "#").first.map(String.init) ?? rawTarget
@@ -355,7 +359,7 @@ enum DocumentMarkdownIndex {
             let subtitle: String
             if let resolved {
                 linkDestination = .internalItem(resolved.itemId, heading: resolved.heading)
-                let itemTitle = itemTitles[resolved.itemId] ?? "Missing document"
+                let itemTitle = title(of: resolved.itemId)
                 subtitle = resolved.heading.map { "\(itemTitle) › \($0)" } ?? itemTitle
             } else {
                 linkDestination = .unresolved(rawTarget)
@@ -378,9 +382,10 @@ enum DocumentMarkdownIndex {
                           lists: [ItemList],
                           documentFileNames: [UUID: String] = [:]) -> [DocumentBacklinkEntry] {
         items
-            .filter { $0.id != itemId && $0.deletedAt == nil }
+            .filter { $0.id != itemId && $0.deletedAt == nil && $0.body.contains("[") }
             .flatMap { source -> [DocumentBacklinkEntry] in
-                links(
+                guard !Task.isCancelled else { return [] }
+                return links(
                     in: source,
                     items: items,
                     lists: lists,
@@ -500,4 +505,51 @@ struct DocumentFindResult: Identifiable, Hashable {
 enum DocumentFindTarget: Hashable {
     case title(NSRange)
     case body(NSRange)
+}
+
+/// A level jump (H2 straight to H5) has one parent, not three empty levels.
+/// Folding changes only this outline, never the Markdown or heading anchors.
+struct DocumentOutlineRow: Identifiable, Equatable {
+    let entry: DocumentOutlineEntry
+    let depth: Int
+    let hasChildren: Bool
+    var id: String { entry.id }
+
+    static func visible(_ entries: [DocumentOutlineEntry], folded: Set<String>) -> [Self] {
+        var rows: [Self] = []
+        var parents: [DocumentOutlineEntry] = []
+        for (index, entry) in entries.enumerated() {
+            while let parent = parents.last, parent.level >= entry.level { parents.removeLast() }
+            let hasChildren = entry.target != .title && index + 1 < entries.count
+                && entries[index + 1].level > entry.level
+            if !parents.contains(where: { folded.contains($0.id) }) {
+                rows.append(Self(entry: entry, depth: parents.count, hasChildren: hasChildren))
+            }
+            if hasChildren { parents.append(entry) }
+        }
+        return rows
+    }
+}
+
+struct DocumentConnections: Sendable {
+    let links: [DocumentLinkEntry]
+    let backlinks: [DocumentBacklinkEntry]
+
+    /// Snapshot the library once per navigator presentation. Neither folding
+    /// a heading nor typing in Find should re-scan every other document.
+    @concurrent
+    static func load(itemID: UUID, title: String, body: String, items: [Item], lists: [ItemList],
+                     fileNames: [UUID: String]) async -> Self {
+        var library = items
+        guard let index = library.firstIndex(where: { $0.id == itemID && $0.deletedAt == nil }) else {
+            return Self(links: [], backlinks: [])
+        }
+        library[index].title = title
+        library[index].body = body
+        let links = DocumentMarkdownIndex.links(in: library[index], items: library, lists: lists,
+                                                documentFileNames: fileNames)
+        let backlinks = DocumentMarkdownIndex.backlinks(to: itemID, items: library, lists: lists,
+                                                        documentFileNames: fileNames)
+        return Self(links: links, backlinks: backlinks)
+    }
 }

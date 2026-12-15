@@ -211,6 +211,9 @@ struct DocumentBodyEditor: UIViewRepresentable {
         }
         context.coordinator.onHistoryChanged = { [weak bridge] in bridge?.refreshHistory() }
 
+        bridge?.editingSelection = { [weak coordinator = context.coordinator] in
+            coordinator?.currentEditingPosition()
+        }
         bridge?.endTableSelection = { [weak coordinator = context.coordinator] in
             coordinator?.deactivateTableSelections()
         }

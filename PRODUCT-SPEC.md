@@ -372,8 +372,9 @@ unknown frontmatter, and exclusions for an unchanged recurrence rule.
 ## Shared item actions and clipboard
 
 Whole-item menus share Details, Flag/Unflag, and Delete in a native three-action
-header, followed by applicable completion, scheduling, priority, Move, and clipboard
-actions. List, Columns, query rows, calendar rows/all-day entries, and detail menus
+header. In an open document, Contents occupies the Details slot. Applicable
+completion, scheduling, priority, Move, and clipboard actions follow.
+List, Columns, query rows, calendar rows/all-day entries, and detail menus
 use the same action provider. Markdown/text-selection menus remain content-specific.
 Ordinary drag still reorders; Move is explicit.
 
@@ -420,10 +421,8 @@ glyph or the text opens the document. Attachment and child controls remain separ
 
 ## Item Detail (document page)
 
-Tasks, notes, and events open **full screen** as **one scrollable document**:
-the title at the top, a compact inline property toolbar, and the Markdown
-body editable inline below. Edits apply live — there is no Save/Discard
-step on this page.
+Tasks, notes, and events open **full screen** as **one scrollable document**.
+The title and Markdown body edit in place. Edits apply live.
 
 Behavior worth preserving:
 
@@ -435,6 +434,10 @@ Behavior worth preserving:
   task or a completable event, using the same geometry as a list row's checkbox.
   A note or plain event hides its decorative glyph (the type is available in
   Organization) so the title sits flush at the margin.
+- A plain note starts with the title and writing area. Show Details reveals
+  its property tools. Flagged and prioritised notes start with tools visible.
+  Saved tags, schedules and custom values remain visible when tools are hidden.
+  Tasks and events always show the tools.
 - One fixed, icon-only rail provides Date & time, Flag, Priority, Tags, Move
   and item Type, with 44-point targets. Narrow layouts put Move/Type in More.
   Scheduling uses blue when configured, Flag orange when enabled, and priority
@@ -460,6 +463,13 @@ Behavior worth preserving:
 - More → Related Items opens the item's hierarchy as a bottom sheet when it
   has ancestors or children. It shows the ancestor path, current item and direct
   children; selecting another item opens its document. There is no separate tree pill.
+- Contents is one tap away on longer pages and pages with headings. More →
+  Contents always opens the outline, links, find and attachments navigator.
+  Folding a heading in Contents hides its descendants there and leaves the
+  text intact. Readers can jump without opening the keyboard. While writing,
+  jumping to a heading places the caret at the end of its first line.
+  Following another document and going Back restores the previous reading
+  position or editing selection. Code samples do not create backlinks.
 - Return in the title hops into the body; property controls stay on the page.
 - During inline row editing, the trailing affordance for these types is a
   **document glyph** ("open as a page"); the open-the-page actions are labeled

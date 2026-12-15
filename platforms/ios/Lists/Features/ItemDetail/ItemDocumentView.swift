@@ -28,6 +28,18 @@ struct ItemDocumentView: View {
     private enum ActiveSheet: Int, Identifiable { case breadcrumb, navigator, linkPicker, help, find, properties; var id: Int { rawValue } }
     private enum CopyScope: String { case selection, document }
     @State private var activeSheet: ActiveSheet?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var showsOutlineShortcut = false
+    @State private var expandedNoteTools: Bool?
+    @State private var navigatorOrigin: DocumentFocusBridge.ReadingPosition?
+    @State private var returnPosition: DocumentFocusBridge.ReadingPosition?
+    @State private var pendingNavigation: NavigatorAction?
+    private enum NavigatorAction {
+        case jump(DocumentOutlineTarget)
+        case document(BreadcrumbDestination)
+        case link(DocumentLinkEntry)
+        case find(DocumentFindTarget)
+    }
     @State private var pendingLinkSelection: DocumentLinkEditorSelection?
     @State private var pendingAttachmentSelection: DocumentLinkEditorSelection?
     @State private var restoresAttachmentEditorFocus = true
@@ -155,6 +167,7 @@ struct ItemDocumentView: View {
                         }
                     },
                     onCopySelectionChanged: { hasCopySelection = $0 },
+                    showsProperties: showsProperties,
                     properties: inlineProperties,
                     onEditTags: revealTagField,
                     onEndEditingTags: { showTagField = false }
@@ -195,6 +208,18 @@ struct ItemDocumentView: View {
         // Animate the toggle so the tick rides iOS 26's liquid-glass toolbar
         // morph (separating in/out) instead of snapping — same spring as the
         // inline editor's Done on the list screens.
+        // An external keyboard may focus a text view without showing the
+        // software keyboard. Keep the same exit affordance in both cases.
+        .onReceive(NotificationCenter.default.publisher(for: UITextView.textDidBeginEditingNotification)) { event in
+            guard let editor = event.object as? UITextView, focusBridge.owns(editor) else { return }
+            withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.7)) { isEditing = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UITextView.textDidEndEditingNotification)) { event in
+            guard let editor = event.object as? UITextView, focusBridge.owns(editor) else { return }
+            DispatchQueue.main.async {
+                if !focusBridge.isEditingDocument { isEditing = false }
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { isEditing = true }
         }
@@ -223,10 +248,33 @@ struct ItemDocumentView: View {
             promotePendingTextDraft()
         }
         .onAppear {
+            if returnPosition != nil, pendingTextBaselines.isEmpty, let live = store.item(draft.id) {
+                draft = live
+            }
             normalizeEventDates()
             scrollToInitialHeadingIfNeeded()
         }
+        .task(id: draft.body) {
+            if draft.body.utf8.count > 640 { showsOutlineShortcut = true; return }
+            if isEditing {
+                do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            }
+            showsOutlineShortcut = DocumentMarkdownIndex.outline(title: draft.title, body: draft.body).count > 1
+        }
         .task {
+            if let position = returnPosition {
+                // The previous page's TextKit views must rejoin the window first.
+                for _ in 0..<30 {
+                    guard !Task.isCancelled else { return }
+                    if let view = focusBridge.bodyView, view.window != nil {
+                        view.window?.layoutIfNeeded()
+                        restorePosition(position)
+                        returnPosition = nil
+                        return
+                    }
+                    try? await Task.sleep(for: .milliseconds(20))
+                }
+            }
             guard !didApplyInitialEditorFocus, let initialEditorFocus else { return }
             // The returned document must mount its TextKit body/table before
             // focus is restored; cancellation leaves the captured range intact.
@@ -308,7 +356,7 @@ struct ItemDocumentView: View {
         } message: {
             Text(unavailableLinkMessage ?? "This linked item is no longer available.")
         }
-        .sheet(item: $activeSheet, onDismiss: restoreLinkSelectionAfterDismiss) { sheet in
+        .sheet(item: $activeSheet, onDismiss: sheetDidDismiss) { sheet in
             switch sheet {
             case .properties:
                 DocumentAddPropertyPicker(fields: availablePropertyFields,
@@ -481,6 +529,51 @@ struct ItemDocumentView: View {
 
     // MARK: - Toolbar
 
+    private var showsNoteTools: Bool {
+        draft.type == .note && !showsCollapsedTitle
+    }
+
+    private var showsPropertyTools: Bool {
+        draft.type != .note || (expandedNoteTools ?? (draft.flagged || draft.priority != .none))
+    }
+
+    private var showsProperties: Bool {
+        showsPropertyTools || isPropertyActive(.date) || !draft.customProperties.isEmpty
+            || draft.hasCustomPropertyStorageConflict
+    }
+
+    private var showsKeyboardAction: Bool { isEditing || isTableSelectionActive || formatPanelSession != nil }
+
+    private func toggleNoteTools() {
+        let opening = !showsPropertyTools
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.2)) { expandedNoteTools = opening }
+        if showsCollapsedTitle, opening {
+            focusBridge.endEditing()
+            focusBridge.jump(to: .title, editing: false)
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var documentToolbarActions: some ToolbarContent {
+        if showsOutlineShortcut && (!showsKeyboardAction || !showsCollapsedTitle && documentWidth >= 390) {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Contents", systemImage: "list.bullet", action: openNavigator)
+                    .labelStyle(.iconOnly)
+                    .tint(Color.primary)
+                    .accessibilityIdentifier("document.outline")
+            }
+        }
+        if showsNoteTools && (!showsKeyboardAction || documentWidth >= 390) {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(showsPropertyTools ? "Hide Details" : "Show Details",
+                       systemImage: "slider.horizontal.3", action: toggleNoteTools)
+                    .labelStyle(.iconOnly)
+                    .tint(showsPropertyTools ? ListsTokens.accent : Color.primary)
+                    .accessibilityIdentifier("document.details")
+            }
+        }
+    }
+
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
@@ -496,6 +589,7 @@ struct ItemDocumentView: View {
         ToolbarItem(placement: .topBarLeading) {
             if showsCollapsedTitle { collapsedToolbarTitle }
         }.sharedBackgroundVisibility(.hidden)
+        documentToolbarActions
         ToolbarItem(placement: .topBarTrailing) {
             Button {
                 finalizeAndFlush()
@@ -510,8 +604,13 @@ struct ItemDocumentView: View {
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
+                if draft.type == .note && (!showsNoteTools || showsKeyboardAction && documentWidth < 390) {
+                    Button(showsPropertyTools ? "Hide Details" : "Show Details",
+                           systemImage: "slider.horizontal.3", action: toggleNoteTools)
+                        .accessibilityIdentifier("document.menu.details")
+                }
                 ItemActionsMenu(actions: ItemActions(item: draft, store: store,
-                    onOpen: openDetails, onDelete: { showingDeleteConfirm = true },
+                    onOpen: openNavigator, onDelete: { showingDeleteConfirm = true },
                     onError: { itemActionError = $0 }, onSchedule: openDetails,
                     onMove: onBeginMove.map { begin in { applyNow(); beginMoveFromDetails(draft, begin: begin) } },
                     undoManager: itemUndoManager, onCut: {
@@ -524,7 +623,7 @@ struct ItemDocumentView: View {
                         }
                     }, onToggle: toggleDone,
                     onFlag: { draft.flagged.toggle(); applyNow() },
-                    onPriority: { draft.priority = $0; applyNow() }))
+                    onPriority: { draft.priority = $0; applyNow() }, isDocumentOpen: true))
                 organizationMenu
                 Divider()
                 Section {
@@ -536,22 +635,15 @@ struct ItemDocumentView: View {
                         .accessibilityIdentifier("document.redo")
                     Button("Find and Replace", systemImage: "magnifyingglass") { activeSheet = .find }
                         .accessibilityIdentifier("document.find")
-                    Button("Attachments", systemImage: "paperclip") { focusBridge.requestAttachment?() }
+                    Button("Add Attachment", systemImage: "paperclip") { focusBridge.requestAttachment?() }
                         .accessibilityIdentifier("document.attachments.add")
                     Button("Editor Help", systemImage: "questionmark.circle") { activeSheet = .help }
                         .accessibilityIdentifier("document.help")
                     if hasHierarchyContext {
                         Button("Related Items", systemImage: "point.3.connected.trianglepath.dotted") {
-                            focusBridge.endEditing()
-                            activeSheet = .breadcrumb
+                            presentNavigator(.breadcrumb)
                         }.accessibilityIdentifier("document.related")
                     }
-                }
-                Button {
-                    focusBridge.endEditing()
-                    activeSheet = .navigator
-                } label: {
-                    Label("Document Navigator", systemImage: "list.bullet.rectangle")
                 }
                 Button {
                     editorMode = editorMode == .live ? .raw : .live
@@ -562,6 +654,7 @@ struct ItemDocumentView: View {
                         Label("Raw Markdown", systemImage: "chevron.left.forwardslash.chevron.right")
                     }
                 }
+                .accessibilityIdentifier("document.markdown.mode")
                 Menu {
                     Section("Selection") {
                         copyActions(scope: .selection)
@@ -581,7 +674,7 @@ struct ItemDocumentView: View {
             .accessibilityIdentifier("document.menu")
             .itemMutationErrorAlert($itemActionError)
         }
-        if isEditing || isTableSelectionActive || formatPanelSession != nil {
+        if showsKeyboardAction {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     closeFormatPanel(refocusesBody: false)
@@ -644,7 +737,7 @@ struct ItemDocumentView: View {
             .foregroundStyle(ListsTokens.Foreground.primary)
             .lineLimit(1)
             .truncationMode(.tail)
-            .frame(width: max(40, min(170, documentWidth - (isEditing || isTableSelectionActive || formatPanelSession != nil ? 310 : 250))), alignment: .leading)
+            .frame(width: max(40, min(170, documentWidth - (showsKeyboardAction ? 310 : showsOutlineShortcut ? 298 : 250))), alignment: .leading)
             .fixedSize(horizontal: true, vertical: false)
             .accessibilityIdentifier("document.collapsedTitle")
     }
@@ -909,33 +1002,7 @@ struct ItemDocumentView: View {
             UIApplication.shared.open(url)
             return
         }
-        guard store.items.contains(where: { $0.id == targetID && $0.deletedAt == nil }) else {
-            unavailableLinkMessage = "The linked item may have been deleted or moved out of this library."
-            return
-        }
-
-        let heading = resolved?.heading
-        let targetItem = targetID == draft.id ? draft : store.item(targetID)
-        if let heading, let targetItem,
-           DocumentMarkdownIndex.heading(heading, title: targetItem.title, body: targetItem.body) == nil {
-            unavailableLinkMessage = "The linked heading could not be found. It may have been renamed or removed."
-            return
-        }
-        if targetID == draft.id {
-            guard let heading,
-                  let outline = DocumentMarkdownIndex.heading(heading, title: draft.title, body: draft.body),
-                  case .body(let range) = outline.target else {
-                focusBridge.endEditing()
-                return
-            }
-            focusBridge.endEditing()
-            focusBridge.scrollBody(range: range)
-            return
-        }
-
-        focusBridge.endEditing()
-        finalizeAndFlush()
-        path?.wrappedValue.append(BreadcrumbDestination(id: targetID, heading: heading))
+        followDocument(BreadcrumbDestination(id: targetID, heading: resolved?.heading), from: focusBridge.position())
     }
 
     private static func pdfData(from images: [UIImage]) -> Data {
@@ -1070,10 +1137,7 @@ struct ItemDocumentView: View {
     /// Jump to an ancestor's own document page (pushed onto this stack). Flush
     /// pending edits first so nothing typed here is lost on the way up.
     private func openBreadcrumb(_ id: UUID) {
-        focusBridge.endEditing()
-        finalizeAndFlush()
-        activeSheet = nil
-        path?.wrappedValue.append(BreadcrumbDestination(id: id))
+        completeNavigation(.document(BreadcrumbDestination(id: id)))
     }
 
     /// Only a *functional* control gets a leading slot on the page: the
@@ -1144,39 +1208,8 @@ struct ItemDocumentView: View {
                     ReminderDeliveryNotice(store: store)
                 }
             }
-            DocumentPropertyToolbar {
-                ForEach(toolbarPropertyFields) { field in
-                    propertyToolbarButton(field)
-                }
-                propertyMoveButton
-                propertyTypeMenu
-            } compactControls: {
-                ForEach(toolbarPropertyFields) { field in propertyToolbarButton(field) }
-                Menu {
-                    Button("Move", systemImage: "arrow.up.and.down.and.arrow.left.and.right") {
-                        focusBridge.endEditing(); applyNow(); beginMoveFromDetails(currentDraftItem)
-                    }
-                    .disabled(onBeginMove == nil)
-                    .accessibilityIdentifier("document.property.overflow.move")
-                    propertyTypeMenu
-                } label: { propertyRailLabel("", symbol: "ellipsis", active: false) }
-                .buttonStyle(.plain)
-                .accessibilityLabel("More item actions")
-                .accessibilityIdentifier("document.property.more")
-            } addControl: {
-                Button {
-                    focusBridge.endEditing()
-                    applyNow(); showingDatabaseProperties = true
-                } label: {
-                    Image(systemName: "plus").font(.body.weight(.medium))
-                        .frame(width: 44, height: 44)
-                        .background(Color(.tertiarySystemFill), in: Circle())
-                }
-                .buttonStyle(.plain)
-                .disabled(draft.hasCustomPropertyStorageConflict)
-                .accessibilityLabel("New custom property")
-                .accessibilityIdentifier("document.custom.add")
-            }
+            if showsPropertyTools { propertyToolbar }
+
             if draft.hasCustomPropertyStorageConflict {
                 Text("Existing custom-property metadata is preserved, but cannot be edited here.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -1220,8 +1253,44 @@ struct ItemDocumentView: View {
         }
     }
 
+    private var propertyToolbar: some View {
+        DocumentPropertyToolbar {
+            ForEach(toolbarPropertyFields) { field in
+                propertyToolbarButton(field)
+            }
+            propertyMoveButton
+            propertyTypeMenu
+        } compactControls: {
+            ForEach(toolbarPropertyFields) { field in propertyToolbarButton(field) }
+            Menu {
+                Button("Move", systemImage: "arrow.up.and.down.and.arrow.left.and.right") {
+                    focusBridge.endEditing(); applyNow(); beginMoveFromDetails(currentDraftItem)
+                }
+                .disabled(onBeginMove == nil)
+                .accessibilityIdentifier("document.property.overflow.move")
+                propertyTypeMenu
+            } label: { propertyRailLabel("", symbol: "ellipsis", active: false) }
+            .buttonStyle(.plain)
+            .accessibilityLabel("More item actions")
+            .accessibilityIdentifier("document.property.more")
+        } addControl: {
+            Button {
+                focusBridge.endEditing()
+                applyNow(); showingDatabaseProperties = true
+            } label: {
+                Image(systemName: "plus").font(.body.weight(.medium))
+                    .frame(width: 44, height: 44)
+                    .background(Color(.tertiarySystemFill), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(draft.hasCustomPropertyStorageConflict)
+            .accessibilityLabel("New custom property")
+            .accessibilityIdentifier("document.custom.add")
+        }
+    }
+
     private var documentDatabaseFields: [DatabaseField] {
-        guard let selectedList else { return [] }
+        guard let selectedList, showsPropertyTools || !draft.customProperties.isEmpty else { return [] }
         var items = store.items.filter { $0.id != draft.id }; items.append(draft)
         return DatabaseSchema.fields(for: selectedList, items: items, knownFields: store.lists.flatMap(\.databaseFields))
     }
@@ -1461,6 +1530,85 @@ struct ItemDocumentView: View {
         .accessibilityIdentifier("document.organization")
     }
 
+    private func presentNavigator(_ sheet: ActiveSheet) {
+        navigatorOrigin = focusBridge.position()
+        closeFormatPanel(refocusesBody: false)
+        focusBridge.endEditing()
+        finalizeAndFlush()
+        activeSheet = sheet
+    }
+
+    private func openNavigator() { presentNavigator(.navigator) }
+
+    private func completeNavigation(_ action: NavigatorAction) {
+        pendingNavigation = action
+        activeSheet = nil
+    }
+
+    /// Sheet dismissal finishes before scrolling, changing first responder or
+    /// pushing a document. Swiping the navigator closed restores the old caret.
+    private func sheetDidDismiss() {
+        if let origin = navigatorOrigin {
+            let action = pendingNavigation
+            navigatorOrigin = nil
+            pendingNavigation = nil
+            switch action {
+            case nil: restorePosition(origin)
+            case .jump(let target):
+                focusBridge.jump(to: target, editing: origin.editing != nil)
+            case .document(let destination):
+                followDocument(destination, from: origin)
+            case .link(let link):
+                switch link.destination {
+                case .internalItem(let id, let heading):
+                    followDocument(BreadcrumbDestination(id: id, heading: heading), from: origin)
+                case .external(let url):
+                    restorePosition(origin)
+                    UIApplication.shared.open(url)
+                case .unresolved:
+                    focusBridge.focusBody(range: link.range)
+                    unavailableLinkMessage = "This link could not be found. Check the destination in the selected text."
+                }
+            case .find(let target):
+                switch target {
+                case .title(let range): focusBridge.focusTitle(range: range)
+                case .body(let range): focusBridge.focusBody(range: range)
+                }
+            }
+        }
+        restoreLinkSelectionAfterDismiss()
+    }
+
+    private func restorePosition(_ position: DocumentFocusBridge.ReadingPosition) {
+        needsRestoredKeyboardRefresh = position.editing != nil
+        focusBridge.restore(position)
+    }
+
+    private func followDocument(_ destination: BreadcrumbDestination, from origin: DocumentFocusBridge.ReadingPosition) {
+        let id = destination.id
+        guard let item = id == draft.id ? draft : store.item(id), item.deletedAt == nil else {
+            unavailableLinkMessage = "The linked item may have been deleted or moved out of this library."
+            return
+        }
+        var target: DocumentOutlineTarget = .title
+        if let heading = destination.heading {
+            guard let match = DocumentMarkdownIndex.heading(heading, title: item.title, body: item.body) else {
+                unavailableLinkMessage = "The linked heading could not be found. It may have been renamed or removed."
+                return
+            }
+            target = match.target
+        }
+        if id == draft.id {
+            focusBridge.jump(to: target, editing: origin.editing != nil)
+            return
+        }
+        guard let path else { return }
+        returnPosition = origin
+        focusBridge.endEditing()
+        finalizeAndFlush()
+        path.wrappedValue.append(destination)
+    }
+
     private var navigatorSheet: some View {
         DocumentNavigatorSheet(
             currentItemId: draft.id,
@@ -1470,43 +1618,10 @@ struct ItemDocumentView: View {
             lists: store.lists,
             documentFileNames: store.documentFileNamesById,
             onClose: { activeSheet = nil },
-            onSelectOutline: { entry in
-                activeSheet = nil
-                switch entry.target {
-                case .title:
-                    focusBridge.focusTitle()
-                case .body(let range):
-                    focusBridge.focusBody(range: range)
-                }
-            },
-            onOpenLink: { link in
-                activeSheet = nil
-                switch link.destination {
-                case .internalItem(let id, let heading):
-                    if id != draft.id {
-                        finalizeAndFlush()
-                        path?.wrappedValue.append(BreadcrumbDestination(id: id, heading: heading))
-                    }
-                case .external(let url):
-                    UIApplication.shared.open(url)
-                case .unresolved:
-                    break
-                }
-            },
-            onOpenBacklink: { backlink in
-                activeSheet = nil
-                finalizeAndFlush()
-                path?.wrappedValue.append(BreadcrumbDestination(id: backlink.sourceItemId))
-            },
-            onSelectFindResult: { result in
-                activeSheet = nil
-                switch result.target {
-                case .title(let range):
-                    focusBridge.focusTitle(range: range)
-                case .body(let range):
-                    focusBridge.focusBody(range: range)
-                }
-            }
+            onSelectOutline: { completeNavigation(.jump($0.target)) },
+            onOpenLink: { completeNavigation(.link($0)) },
+            onOpenBacklink: { completeNavigation(.document(BreadcrumbDestination(id: $0.sourceItemId))) },
+            onSelectFindResult: { completeNavigation(.find($0.target)) }
         )
     }
 

@@ -105,6 +105,108 @@ struct ItemDocumentViewRenderTests {
         window?.rootViewController = nil
     }
 
+    @Test func outlineFoldingPreservesAnchorsAndSkippedHeadingLevels() throws {
+        let body = """
+        # Travel
+        ### Hotels
+        ##### Brisbane
+        ### Hotels
+        ```
+        ## Hidden
+        ```
+        # Receipts
+        ## Scans
+        """
+        let entries = DocumentMarkdownIndex.outline(title: "Trip", body: body)
+        let visible = DocumentOutlineRow.visible(entries, folded: [])
+        #expect(visible.map(\.depth) == [0, 0, 1, 2, 1, 0, 1])
+        #expect(visible.map(\.hasChildren) == [false, true, true, false, false, true, false])
+        let travel = try #require(entries.first { $0.anchor == "travel" })
+        let nested = try #require(entries.first { $0.anchor == "hotels" })
+        let folded = DocumentOutlineRow.visible(entries, folded: [travel.id, nested.id])
+        #expect(folded.map(\.entry.title) == ["Trip", "Travel", "Receipts", "Scans"])
+        let reopened = DocumentOutlineRow.visible(entries, folded: [nested.id])
+        #expect(reopened.map(\.entry.anchor) == ["", "travel", "hotels", "hotels-1", "receipts", "scans"])
+        #expect(reopened.map(\.id) == entries.filter { $0.title != "Brisbane" }.map(\.id))
+    }
+
+    @Test func navigatorIndexesUnsavedEditsAndSkipsCodeAndDeletedSources() async throws {
+        var note = Item(type: .note, title: "Old", listId: ItemList.inboxId)
+        note.body = "[Stale](https://example.com)"
+        var source = Item(type: .note, title: "Inbox", listId: ItemList.inboxId)
+        source.body = "[[Travel]]\n`[[Travel]]`\n```\n[[Travel]]\n```"
+        var deleted = Item(type: .note, title: "Discarded", listId: ItemList.inboxId)
+        deleted.body = "[[Travel]]"
+        deleted.deletedAt = .now
+        let result = await DocumentConnections.load(
+            itemID: note.id, title: "Travel",
+            body: "[Go there](#packing)\n# Packing\n`[sample](https://example.com)`",
+            items: [note, source, deleted], lists: [], fileNames: [:])
+        #expect(result.links.map(\.destination) == [.internalItem(note.id, heading: "packing")])
+        #expect(result.backlinks.map(\.sourceItemId) == [source.id])
+        #expect(note.title == "Old")
+    }
+
+    @Test func readingJumpLeavesKeyboardHiddenAndEditingJumpPreservesHeading() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let bridge = DocumentFocusBridge()
+        let text = String(repeating: "Before 🧳\n", count: 48) + "## Packing\n" + String(repeating: "After\n", count: 36)
+        let host = UIHostingController(rootView: ScrollView {
+            DocumentBodyEditor(text: .constant(text), bridge: bridge)
+        })
+        window.frame = CGRect(x: 0, y: 0, width: 393, height: 600)
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil }
+        host.view.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(50))
+        host.view.layoutIfNeeded()
+        let body = try #require(bridge.bodyView)
+        let scroll = try #require(body.enclosingDocumentScrollView)
+        let heading = try #require(DocumentMarkdownIndex.heading("packing", title: "Trip", body: text))
+        bridge.jump(to: heading.target, editing: false)
+        #expect(!body.isFirstResponder)
+        #expect(scroll.contentOffset.y > 120)
+        let position = bridge.position()
+        #expect(position.editing == nil)
+        bridge.jump(to: .title, editing: false)
+        #expect(abs(scroll.contentOffset.y + scroll.adjustedContentInset.top) < 1)
+        bridge.restore(position)
+        #expect(abs(bridge.position().offsetFromTop - position.offsetFromTop) < 1)
+        bridge.jump(to: heading.target, editing: true)
+        let expected = NSRange(location: NSMaxRange((text as NSString).range(of: "## Packing")), length: 0)
+        #expect(body.selectedRange == expected)
+        #expect(body.isFirstResponder)
+        #expect(body.text == text)
+        let caret = bridge.position()
+        #expect(caret.editing == .editor(.body(expected)))
+        bridge.endEditing()
+        bridge.restore(caret)
+        #expect(body.selectedRange == expected)
+        #expect(body.isFirstResponder)
+        bridge.focusBody(range: NSRange(location: NSNotFound, length: 1))
+        bridge.jump(to: .body(NSRange(location: 5, length: Int.max)), editing: true)
+        #expect(body.selectedRange == expected)
+        bridge.endEditing()
+    }
+
+    @Test func aPageOffersContentsInsteadOfOpeningTheSameDocumentAgain() async throws {
+        let store = try await TestStore.seeded()
+        let note = Item(type: .note, title: "Trip", listId: ItemList.inboxId)
+        var contents = false
+        var schedule = false
+        var actions = ItemActions(item: note, store: store, onOpen: { contents = true },
+                                  onDelete: {}, onError: { _ in }, onSchedule: { schedule = true })
+        #expect(actions.primary.map(\.id) == ["details", "flag", "delete"])
+        actions.isDocumentOpen = true
+        #expect(actions.primary.map(\.id) == ["contents", "flag", "delete"])
+        actions.primary.first?.run()
+        #expect(contents && !schedule)
+        actions.secondary.first?.run()
+        #expect(schedule)
+    }
+
     @Test func taskDocumentRouteRenders() async throws {
         let store = try await TestStore.seeded()
         var item = Item(

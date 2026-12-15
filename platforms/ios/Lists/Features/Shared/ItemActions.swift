@@ -28,6 +28,7 @@ import UIKit
     var onFlag: (() -> Void)?
     var onPriority: ((Item.Priority) -> Void)?
     var allowsCompletion = true
+    var isDocumentOpen = false
 
     private var pasteDestination: ItemPasteDestination {
         destination ?? .init(listId: item.listId, section: item.section, parentId: item.parentId, afterId: item.id)
@@ -41,7 +42,9 @@ import UIKit
     }
 
     var primary: [Action] {
-        [Action(id: "details", title: "Details", symbol: "info.circle", run: onOpen),
+        [isDocumentOpen
+            ? Action(id: "contents", title: "Contents", symbol: "list.bullet", run: onOpen)
+            : Action(id: "details", title: "Details", symbol: "info.circle", run: onOpen),
          Action(id: "flag", title: item.flagged ? "Unflag" : "Flag", symbol: item.flagged ? "flag.slash" : "flag") {
              if let onFlag { onFlag() }
              else { perform { try await store.toggleFlagged(item.id) } }
@@ -103,7 +106,7 @@ import UIKit
     }
     func menu(compact: Bool = false) -> UIMenu {
         func ui(_ action: Action) -> UIAction {
-            UIAction(title: action.title, image: UIImage(systemName: action.symbol),
+            UIAction(title: action.title, image: action.symbol.isEmpty ? nil : UIImage(systemName: action.symbol),
                      identifier: .init("item.menu.\(action.id)"), attributes: action.destructive ? .destructive : []) { _ in action.run() }
         }
         let priority = UIMenu(title: "Priority", image: UIImage(systemName: "exclamationmark"), children: priorities.map(ui))
@@ -134,7 +137,8 @@ struct ItemActionsMenu: View {
     }
     private func actionButton(_ action: ItemActions.Action) -> some View {
         Button(role: action.destructive ? .destructive : nil, action: action.run) {
-            Label(action.title, systemImage: action.symbol)
+            if action.symbol.isEmpty { Text(action.title) }
+            else { Label(action.title, systemImage: action.symbol) }
         }
         .accessibilityIdentifier("item.menu.\(action.id)")
     }

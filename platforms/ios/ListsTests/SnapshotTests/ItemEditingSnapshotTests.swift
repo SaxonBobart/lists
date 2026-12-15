@@ -45,6 +45,63 @@ import XCTest
     func testSelectedEventAndTimedTask_Accessibility() {
         assertSnapshot(of: cards(width: 393, larger: true), as: .image(layout: .fixed(width: 393, height: 700), traits: SnapshotEnvironment.fixedDarkTraits))
     }
+    func testSavedNote() async throws {
+        let store = try await TestStore.seeded()
+        var note = Item(type: .note, title: "Weekend trip", listId: ItemList.inboxId)
+        note.body = """
+        Leave before breakfast and stop for coffee on the way.
+
+        ## Packing
+        - [ ] Camera
+        - [x] Walking shoes
+
+        ## Places to visit
+        Take the coastal path at low tide.
+        """
+        try await store.add(note)
+        try await assertMountedPage(ItemDetailSheet(item: note, store: store))
+    }
+
+    func testReadingOutline() async throws {
+        let document = DocumentNavigatorSheet(
+            currentItemId: UUID(), title: "Weekend trip",
+            bodyText: "# Friday\n## Packing\n### Camera\n### Clothing\n## Train\n# Saturday\n## Places to visit",
+            items: [], lists: [], documentFileNames: [:],
+            onClose: {}, onSelectOutline: { _ in }, onOpenLink: { _ in },
+            onOpenBacklink: { _ in }, onSelectFindResult: { _ in })
+        try await assertMountedPage(document, style: .dark)
+    }
+
+    /// Render the actual document after TextKit and the glass toolbar have
+    /// joined the window. A wait before mounting captures an empty body.
+    private func assertMountedPage(_ page: some View, style: UIUserInterfaceStyle = .light,
+                                   file: StaticString = #filePath, testName: String = #function,
+                                   line: UInt = #line) async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.windows.first(where: \.isKeyWindow)
+        let host = UIHostingController(rootView: page.transaction { $0.disablesAnimations = true })
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
+        window.overrideUserInterfaceStyle = style
+        host.traitOverrides.preferredContentSizeCategory = .large
+        host.traitOverrides.userInterfaceStyle = style
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+            previous?.makeKeyAndVisible()
+        }
+        host.view.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(1500))
+        host.view.layoutIfNeeded()
+        let format = UIGraphicsImageRendererFormat(for: UITraitCollection(userInterfaceStyle: style))
+        let image = UIGraphicsImageRenderer(bounds: host.view.bounds, format: format).image { _ in
+            host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
+        }
+        assertSnapshot(of: image, as: .image, file: file, testName: testName, line: line)
+    }
+
     func testQuickNote() async throws {
         let store = try await TestStore.seeded()
         try await ItemClipboard.shared.copy(Item(type: .note, title: "Example", listId: ItemList.inboxId), store: store)

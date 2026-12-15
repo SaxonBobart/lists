@@ -28,12 +28,13 @@ struct DocumentPageContent<Properties: View>: View {
     let onFormatRequested: (MarkdownFormatPanelSession) -> Void
     let onTableSelectionChanged: (Bool) -> Void
     let onCopySelectionChanged: (Bool) -> Void
+    let showsProperties: Bool
     let properties: Properties
     var onEditTags: () -> Void = {}
     var onEndEditingTags: () -> Void = {}
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: showsProperties ? 12 : 5) {
             DocumentTitleRow(
                 title: $title,
                 item: item,
@@ -46,8 +47,10 @@ struct DocumentPageContent<Properties: View>: View {
             DocumentTagsRow(tags: $tags, focusToken: tagFocusToken,
                             isVisible: showTagField, alignsToLeadingControl: showsLeadingControl,
                             onEdit: onEditTags, onEndEditing: onEndEditingTags)
-            Divider()
-            properties
+            if showsProperties {
+                Divider()
+                properties
+            }
             DocumentBodyEditor(
                 text: $bodyText,
                 documentID: item.id,
@@ -61,7 +64,15 @@ struct DocumentPageContent<Properties: View>: View {
                 onTableSelectionChanged: onTableSelectionChanged,
                 onCopySelectionChanged: onCopySelectionChanged
             )
-
+            .overlay(alignment: .topLeading) {
+                if item.type == .note && bodyText.isEmpty {
+                    Text("Start writing…")
+                        .foregroundStyle(Color(uiColor: .placeholderText))
+                        .padding(.top, 10)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
         }
         .padding(.horizontal, DocumentRailMetrics.pageHorizontalPadding)
         .padding(.top, 12)

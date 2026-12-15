@@ -1064,6 +1064,12 @@ final class EditorCoordinator: NSObject,
         onCopySelectionChanged?(currentCopySelection() != nil)
     }
 
+    func currentEditingPosition() -> DocumentEditorFocusTarget? {
+        if let cell = tableOverlayController?.activeCellLinkSelection() { return cell.focusTarget }
+        guard let editor = textViewRef, editor.isFirstResponder else { return nil }
+        return .body(editor.selectedRange)
+    }
+
     private func currentDocumentLinkSelection() -> DocumentLinkEditorSelection? {
         if let cellSelection = tableOverlayController?.activeCellLinkSelection() {
             return cellSelection

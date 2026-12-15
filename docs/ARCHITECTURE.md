@@ -137,9 +137,12 @@ source directly editable.
 preferences. `MarkdownAudioRecording` retains an interrupted recording manifest
 in Application Support until save/discard. No renderer fetches remote metadata.
 
-`DocumentMarkdownIndex` resolves paths/headings, outlines and backlinks using
-GFM parsing; store operations repair app-managed inbound paths during renames
-and moves. `MarkdownBodyView` provides read-only rendering through MarkdownUI
+`DocumentMarkdownIndex` resolves paths and extracts GFM headings.
+`DocumentConnections` scans a snapshot of the library for links and backlinks
+once per navigator presentation off the main actor. `DocumentFocusBridge`
+restores reading position or editor focus after navigation. Store operations
+repair app-managed inbound paths during renames and moves.
+`MarkdownBodyView` provides read-only rendering through MarkdownUI
 and the semantic renderer.
 
 ## Dependencies and verification

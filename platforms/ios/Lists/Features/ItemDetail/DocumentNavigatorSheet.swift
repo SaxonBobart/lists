@@ -16,31 +16,14 @@ struct DocumentNavigatorSheet: View {
     @State private var selectedTab: DocumentNavigatorTab = .outline
     @State private var findText = ""
 
-    private var outline: [DocumentOutlineEntry] {
-        DocumentMarkdownIndex.outline(title: title, body: bodyText)
-    }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var folded: Set<String> = []
+    @State private var connections: DocumentConnections?
+    @State private var outline: [DocumentOutlineEntry] = []
 
-    private var links: [DocumentLinkEntry] {
-        guard let source = items.first(where: { $0.id == currentItemId }) else { return [] }
-        var current = source
-        current.title = title
-        current.body = bodyText
-        return DocumentMarkdownIndex.links(
-            in: current,
-            items: items,
-            lists: lists,
-            documentFileNames: documentFileNames
-        )
-    }
-
-    private var backlinks: [DocumentBacklinkEntry] {
-        DocumentMarkdownIndex.backlinks(
-            to: currentItemId,
-            items: items,
-            lists: lists,
-            documentFileNames: documentFileNames
-        )
-    }
+    private var links: [DocumentLinkEntry] { connections?.links ?? [] }
+    private var backlinks: [DocumentBacklinkEntry] { connections?.backlinks ?? [] }
 
     private var findResults: [DocumentFindResult] {
         DocumentMarkdownIndex.find(findText, title: title, body: bodyText)
@@ -72,13 +55,21 @@ struct DocumentNavigatorSheet: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    SheetCloseButton {
-                        onClose()
-                    }
-                    .accessibilityIdentifier("document.navigator.close")
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done", systemImage: "checkmark", action: onClose)
+                        .labelStyle(.iconOnly)
+                        .tint(ListsTokens.accent)
+                        .accessibilityIdentifier("document.navigator.close")
                 }
             }
+        }
+        .onAppear {
+            outline = DocumentMarkdownIndex.outline(title: title, body: bodyText)
+        }
+        .task {
+            let result = await DocumentConnections.load(itemID: currentItemId, title: title, body: bodyText,
+                                                        items: items, lists: lists, fileNames: documentFileNames)
+            if !Task.isCancelled { connections = result }
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
@@ -87,31 +78,30 @@ struct DocumentNavigatorSheet: View {
     private var tabBar: some View {
         HStack(spacing: 0) {
             ForEach(DocumentNavigatorTab.allCases) { tab in
+                let count = tab.count(outline: outline.count, links: links.count + backlinks.count)
                 Button {
-                    withAnimation(.smooth) { selectedTab = tab }
+                    withAnimation(reduceMotion ? nil : .smooth) { selectedTab = tab }
                 } label: {
-                    Image(systemName: tab.symbol)
-                        .font(.title3.weight(.medium))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 44)
-                        .background {
-                            if selectedTab == tab {
-                                Capsule()
-                                    .fill(Color(.systemFill))
-                            }
+                    HStack(spacing: 5) {
+                        Image(systemName: tab.symbol)
+                            .font(.title3.weight(.medium))
+                        if count > 0 && !dynamicTypeSize.isAccessibilitySize {
+                            Text(count > 99 ? "99+" : "\(count)")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
                         }
-                        .overlay(alignment: .topTrailing) {
-                            if tab.count(outline: outline.count, links: links.count + backlinks.count) > 0 {
-                                Text("\(tab.count(outline: outline.count, links: links.count + backlinks.count))")
-                                    .font(ListsTypography.caption1.bold())
-                                    .foregroundStyle(ListsTokens.Foreground.secondary)
-                                    .padding(.top, 3)
-                                    .padding(.trailing, 16)
-                            }
-                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
+                    .background {
+                        if selectedTab == tab { Capsule().fill(Color(.systemFill)) }
+                    }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(tab.accessibilityLabel)
+                .accessibilityValue(count > 0 ? "\(count)" : "")
+                .accessibilityAddTraits(selectedTab == tab ? .isSelected : [])
                 .accessibilityIdentifier("document.navigator.\(tab.rawValue)")
             }
         }
@@ -121,53 +111,65 @@ struct DocumentNavigatorSheet: View {
 
     private var outlineView: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: ListsSpacing.s4) {
-                HStack(spacing: ListsSpacing.s2) {
-                    Text("Contents")
-                        .font(ListsTypography.title3.bold())
-                        .foregroundStyle(ListsTokens.Foreground.secondary)
-                    Text("\(outline.count)")
-                        .font(ListsTypography.caption1.bold())
-                        .foregroundStyle(ListsTokens.Foreground.secondary)
-                        .frame(width: 24, height: 24)
-                        .background(Color(.tertiarySystemFill), in: Circle())
-                }
-                .padding(.horizontal, ListsSpacing.s5)
-
-                VStack(alignment: .leading, spacing: ListsSpacing.s3) {
-                    ForEach(outline) { entry in
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(DocumentOutlineRow.visible(outline, folded: folded)) { row in
+                    let title = row.entry.title.isEmpty ? "Untitled Heading" : row.entry.title
+                    let isTitle = row.entry.target == .title
+                    let isFolded = folded.contains(row.id)
+                    HStack(spacing: 0) {
                         Button {
-                            onSelectOutline(entry)
+                            onSelectOutline(row.entry)
                         } label: {
-                            HStack(spacing: ListsSpacing.s3) {
-                                Rectangle()
-                                    .fill(ListsTokens.accent)
-                                    .frame(width: 3, height: 24)
-                                    .clipShape(Capsule())
-                                    .opacity(entry.target == .title || entry.level == 1 ? 1 : 0)
-
-                                Text(entry.title)
-                                    .font(entry.target == .title ? ListsTypography.title3 : ListsTypography.body)
+                            HStack(alignment: .firstTextBaseline, spacing: ListsSpacing.s3) {
+                                if isTitle {
+                                    Image(systemName: "doc.text")
+                                        .foregroundStyle(ListsTokens.accent)
+                                        .accessibilityHidden(true)
+                                }
+                                Text(title)
+                                    .font(isTitle ? .title3.bold() : row.depth == 0 ? .headline : .body)
                                     .foregroundStyle(ListsTokens.Foreground.primary)
-                                    .lineLimit(1)
-
+                                    .multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: false, vertical: true)
                                 Spacer(minLength: 0)
                             }
-                            .padding(.leading, CGFloat(max(0, entry.level - 1)) * 18)
+                            .padding(.vertical, ListsSpacing.s2)
+                            .frame(minHeight: 44)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityHint(isTitle ? "Go to the top of the page" : "Go to heading")
+                        .accessibilityIdentifier("document.navigator.heading.\(row.id)")
+                        if row.hasChildren {
+                            Button {
+                                withAnimation(reduceMotion ? nil : .snappy) {
+                                    if isFolded { folded.remove(row.id) } else { folded.insert(row.id) }
+                                }
+                            } label: {
+                                Image(systemName: isFolded ? "chevron.forward" : "chevron.down")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(isFolded ? "Expand \(title)" : "Collapse \(title)")
+                            .accessibilityIdentifier("document.navigator.fold.\(row.id)")
+                        }
                     }
+                    .padding(.leading, CGFloat(row.depth) * (dynamicTypeSize.isAccessibilitySize ? 8 : 16))
+                    if isTitle { Divider().padding(.vertical, ListsSpacing.s2) }
                 }
-                .padding(.horizontal, ListsSpacing.s5)
             }
-            .padding(.top, ListsSpacing.s2)
+            .padding(.horizontal, ListsSpacing.s5)
         }
     }
 
     @ViewBuilder
     private var linksView: some View {
-        if links.isEmpty, backlinks.isEmpty {
+        if connections == nil {
+            ProgressView("Finding links…")
+        } else if links.isEmpty, backlinks.isEmpty {
             VStack(spacing: ListsSpacing.s3) {
                 Image(systemName: "link")
                     .font(.system(size: 56, weight: .light))
@@ -263,6 +265,7 @@ struct DocumentNavigatorSheet: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(ListsTokens.Foreground.secondary)
                 TextField("Find in Document", text: $findText)
+                    .accessibilityIdentifier("document.navigator.search")
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
             }
@@ -287,6 +290,7 @@ struct DocumentNavigatorSheet: View {
                             .lineLimit(2)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("document.navigator.result.\(result.id)")
                     .listRowBackground(Color.clear)
                 }
                 .listStyle(.plain)

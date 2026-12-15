@@ -233,7 +233,12 @@ Sub-items render under their parent regardless of their own `section`, so the in
 
 ## Document properties
 
-The document has one fixed, icon-only rail beneath its title/tags: Date & time,
+Leave the writing area directly under a plain note's title and tags. Show
+Details reveals the property tools in place. Keep the tappable schedule and
+any existing custom fields readable. Use the toolbar Contents shortcut for a
+long document or one with headings. Give fold and jump distinct touch targets.
+
+The property tools occupy one fixed, icon-only row beneath the title and tags. Date & time,
 Flag, Priority, Tags, Move, Type, plus. Use 44-point targets. On narrow layouts,
 Move/Type go in More; the rail never scrolls or clips controls. Scheduling is
 blue when configured; Flag is neutral when off and orange when on. Priority
