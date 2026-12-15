@@ -243,7 +243,88 @@ struct DatabaseRenderTests {
             table.layoutIfNeeded()
             let header = try #require(table.collectionViewLayout.layoutAttributesForSupplementaryView(ofKind: UICollectionView.elementKindSectionHeader, at: IndexPath(item: 0, section: 0)))
             #expect(header.frame.minY == table.contentOffset.y)
+            let corner = try #require(table.collectionViewLayout.layoutAttributesForSupplementaryView(
+                ofKind: DatabaseTableLayout.titleHeader, at: IndexPath(item: 0, section: 0)))
+            #expect(corner.frame.origin == table.contentOffset)
+            #expect(corner.frame.width <= table.bounds.width * 0.46)
+            #expect(corner.zIndex > header.zIndex)
+            let left = try #require(table.collectionViewLayout.layoutAttributesForItem(at: IndexPath(item: 8, section: 0)))
+            let right = try #require(table.collectionViewLayout.layoutAttributesForItem(at: IndexPath(item: 9, section: 0)))
+            #expect(left.frame.minX == table.contentOffset.x)
+            #expect(left.frame.width == corner.frame.width)
+            #expect(left.frame.minY == right.frame.minY)
+            #expect(left.zIndex > right.zIndex && header.zIndex > left.zIndex)
+            #expect(right.frame.minX == header.frame.minX && right.frame.minX < left.frame.maxX)
+            // A property scrolled under a title must never receive the title's tap.
+            let title = try #require(table.cellForItem(at: left.indexPath))
+            let hit = try #require(table.hitTest(CGPoint(x: left.frame.maxX - 24, y: left.frame.midY), with: nil))
+            #expect(hit.isDescendant(of: title))
+            let add = try #require(table.collectionViewLayout.layoutAttributesForItem(
+                at: IndexPath(item: table.numberOfItems(inSection: 0) - 1, section: 0)))
+            #expect(add.frame.minX == table.contentOffset.x)
+            #expect(add.frame.width == table.bounds.width)
         }
+    }
+
+    @Test func titleOnlyAndEmptyViewsKeepOneUsableAddLine() async throws {
+        let (store, list, _, root) = try await fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        var view = DatabaseView()
+        view.columns = ["title", "title", "unknown"]
+        for empty in [false, true] {
+            if empty { view.filters = [.init(field: "title", operation: "equals", value: "Does not exist")] }
+            try await render(DatabaseItemsView(store: store, list: list, view: view, onOpen: { _ in }, onMove: { _ in }, onAdd: {}),
+                             name: empty ? "database-empty" : "database-titles") { host in
+                @MainActor func tableIn(_ view: UIView) -> UICollectionView? {
+                    if let table = view as? UICollectionView, table.accessibilityIdentifier == "database.table.scroll" { return table }
+                    for child in view.subviews {
+                        if let table = tableIn(child) { return table }
+                    }
+                    return nil
+                }
+                let table = try #require(tableIn(host.view))
+                #expect(table.numberOfItems(inSection: 0) == (empty ? 1 : 4))
+                #expect(abs(table.contentSize.width - table.bounds.width) < 0.5)
+                let corner = try #require(table.collectionViewLayout.layoutAttributesForSupplementaryView(
+                    ofKind: DatabaseTableLayout.titleHeader, at: IndexPath(item: 0, section: 0)))
+                #expect(corner.frame.width == table.bounds.width)
+                #expect(table.collectionViewLayout.layoutAttributesForSupplementaryView(
+                    ofKind: UICollectionView.elementKindSectionHeader, at: IndexPath(item: 0, section: 0)) == nil)
+            }
+        }
+    }
+
+    @Test func groupingOnlyChangesHowCanonicalWholeNumbersLook() {
+        let locale = Locale(identifier: "en_AU")
+        #expect(DatabaseNumberText.grouped("54000", locale: locale) == "54,000")
+        #expect(DatabaseNumberText.grouped("-12950", locale: locale) == "-12,950")
+        for raw in ["", "0", "20", "00003456", ".02", "1.", "10001.035", "12e5", "98765432101234567890"] {
+            #expect(DatabaseNumberText.grouped(raw, locale: locale) == nil)
+        }
+    }
+
+    @Test func titlePinningLeavesRoomForOneEditableProperty() {
+        let phone = DatabaseTableMetrics(viewport: 393, preferredTitle: 300, preferredValues: [140, 310], accessibility: false)
+        #expect(phone.pinsTitle && phone.titleWidth == 180)
+        #expect(phone.valueWidths == [140, 213])
+        #expect(phone.offset(revealingValue: 0, viewport: 393, current: 100) == 0)
+        #expect(phone.offset(revealingValue: 1, viewport: 393, current: 0) == 140)
+        let comparison = DatabaseTableMetrics(viewport: 393, preferredTitle: 300, preferredValues: [156, 92, 180], accessibility: false)
+        #expect(comparison.titleWidth >= 150 && comparison.valueWidths[1] > 82)
+        #expect(comparison.titleWidth + comparison.valueWidths.prefix(2).reduce(0, +) == 393)
+        let nested = DatabaseTableMetrics(viewport: 393, preferredTitle: 300, preferredValues: [92, 156],
+                                          accessibility: false, hierarchical: true)
+        #expect(nested.titleWidth == 180)
+        let pad = DatabaseTableMetrics(viewport: 900, preferredTitle: 300, preferredValues: [120, 120], accessibility: false)
+        #expect(pad.pinsTitle && pad.contentWidth == 900 && pad.titleWidth == 300)
+        let single = DatabaseTableMetrics(viewport: 320, preferredTitle: 400, preferredValues: [], accessibility: true)
+        #expect(!single.pinsTitle && single.contentWidth == 320 && single.titleWidth == 320)
+        let large = DatabaseTableMetrics(viewport: 320, preferredTitle: 490, preferredValues: [350, 240], accessibility: true)
+        #expect(!large.pinsTitle && large.valueWidths == [320, 240])
+        #expect(large.offset(revealingValue: 0, viewport: 320, current: 0) == 320)
+        #expect(large.offset(revealingValue: 1, viewport: 320, current: 320) == 560)
+        let compact = DatabaseTableMetrics(viewport: 260, preferredTitle: 300, preferredValues: [120], accessibility: false)
+        #expect(!compact.pinsTitle && compact.titleWidth == 260)
     }
 
     private func render<V: View>(_ view: V, name: String, width: CGFloat = 393, size: DynamicTypeSize = .large, scheme: ColorScheme = .dark, inspect: ((UIHostingController<AnyView>) throws -> Void)? = nil) async throws {

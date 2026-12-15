@@ -22,7 +22,7 @@ struct DatabaseItemsView: View {
             showCompleted: showCompleted, showPastEvents: showPastEvents, fallbackOrder: fallbackOrder,
             newItemType: newItemType,
             fields: store.databaseFields(in: list),
-            parents: Set(store.items.filter { $0.deletedAt == nil }.compactMap(\.parentId)))
+            parents: Set(store.items.filter { $0.listId == list.id && $0.deletedAt == nil }.compactMap(\.parentId)))
     }
 }
 
@@ -41,6 +41,7 @@ private struct DatabaseItemsContent: View {
     let parents: Set<UUID>
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.displayScale) private var displayScale
     @ScaledMetric(relativeTo: .body) private var titleWidth = 300.0
     @ScaledMetric(relativeTo: .body) private var valueWidth = 120.0
     @ScaledMetric(relativeTo: .body) private var rowHeight = 52.0
@@ -48,6 +49,7 @@ private struct DatabaseItemsContent: View {
     @ScaledMetric(relativeTo: .caption) private var errorHeight = 100.0
     @State private var collapsed = Set<UUID>()
     @State private var lingering: [UUID: UUID] = [:]
+    @State private var columnFocus: DatabaseColumnFocus?
     @State private var valueDrafts = DatabaseValueDraftCache()
     @State private var editing: Cell?
     @State private var failure: String?
@@ -64,7 +66,11 @@ private struct DatabaseItemsContent: View {
         }
     }
     private var rows: [DatabaseQuery.Row] { DatabaseQuery.rows(items: candidateItems, view: view, list: list, fields: fields, collapsed: collapsed, retaining: Set(lingering.keys), fallbackOrder: fallbackOrder) }
-    private var keys: [String] { ["title"] + view.columns.filter { key in key != "title" && (DatabaseSchema.builtins.contains(key) || fields.contains(where: { $0.key == key })) } }
+    private var keys: [String] {
+        var seen: Set<String> = ["title"]
+        let visible = Set(DatabaseSchema.builtins).union(fields.map(\.key))
+        return ["title"] + view.columns.filter { visible.contains($0) && seen.insert($0).inserted }
+    }
     private var groups: [Group] {
         guard let groupBy = view.groupBy else { return [.init(id: "", title: "", rows: rows)] }
         var grouped: [String: [DatabaseQuery.Row]] = [:]
@@ -82,7 +88,9 @@ private struct DatabaseItemsContent: View {
         for key in grouped.keys.sorted() where !order.contains(key) { order.append(key) }
         if groupBy == "section" { order.removeAll { $0.isEmpty }; order.insert("", at: 0) }
         else if !order.contains("") { order.append("") }
+        var visited = Set<String>()
         return order.compactMap { key -> Group? in
+            guard visited.insert(key).inserted else { return nil }
             if groupBy == "section" && (grouped[key] ?? []).isEmpty { return nil }
             let title: String
             if key.isEmpty && groupBy == "section" { title = "" }
@@ -99,14 +107,18 @@ private struct DatabaseItemsContent: View {
             else if view.layout == "list" { listContent }
             else { table }
             HStack {
-                Text("\(rows.filter { !$0.isContext }.count) items").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                let count = rows.lazy.filter { !$0.isContext }.count
+                Text(count == 1 ? "1 item" : "\(count) items")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 8)
                 Button(action: onAdd) {
-                    if dynamicTypeSize.isAccessibilitySize { Image(systemName: "plus").frame(width: 44, height: 44) }
-                    else { Label("New Item", systemImage: "plus") }
-                }.accessibilityLabel("New Item").frame(minHeight: 44)
-                    .accessibilityIdentifier("database.item.add")
-            }.padding(.horizontal, 16).background(Color(.systemBackground))
+                    Label("Add with Details", systemImage: "square.and.pencil")
+                        .labelStyle(.iconOnly).frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("database.item.add")
+            }
+            .padding(.leading, 16).padding(.trailing, 8)
+            .background(Color(.systemBackground))
         }
         .sheet(item: $editing) { cell in cellEditor(cell).presentationDetents([.medium, .large]) }
         .itemMutationErrorAlert($failure)
@@ -122,56 +134,99 @@ private struct DatabaseItemsContent: View {
                 let hasError = fields.contains { field in
                     valueDrafts.existingDraft(for: row.id.uuidString + field.key)?.error != nil
                 }
-                return .init(id: row.id.uuidString, title: nil, row: row, minimumHeight: hasError ? rowHeight + errorHeight : nil)
+                return .init(id: row.id.uuidString, title: nil, row: row, minimumHeight: hasError ? rowHeight + errorHeight : nil,
+                             childrenExpanded: parents.contains(row.id) ? !collapsed.contains(row.id) : nil)
             }
             lines.append(.init(id: "add." + group.id, title: nil, row: nil, addGroup: group.id))
             return lines
         }
     }
     private var table: some View {
-        BoundedDatabaseTable(lines: tableLines, keys: keys, fields: fields,
-            contentWidth: titleWidth + CGFloat(max(0, keys.count - 1)) * valueWidth,
-            rowHeight: rowHeight, headerHeight: headerHeight,
-            dynamicTypeSize: dynamicTypeSize, colorScheme: colorScheme) {
+        GeometryReader { geometry in
+            let columns = self.keys
+            let widths = columns.dropFirst().map(preferredWidth)
+            let metrics = DatabaseTableMetrics(viewport: geometry.size.width, preferredTitle: titleWidth,
+                                               preferredValues: widths, accessibility: dynamicTypeSize.isAccessibilitySize,
+                                               hierarchical: !parents.isEmpty)
+            BoundedDatabaseTable(lines: tableLines, keys: columns, fields: fields, metrics: metrics, reveal: columnFocus,
+                                 rowHeight: rowHeight, headerHeight: headerHeight,
+                                 dynamicTypeSize: dynamicTypeSize, colorScheme: colorScheme) { part in
                 HStack(spacing: 0) {
-                    ForEach(keys, id: \.self) { key in
-                        Label(DatabaseSchema.label(key, fields: fields), systemImage: headerSymbol(key))
-                            .font(.subheadline.weight(.semibold)).lineLimit(1)
-                            .padding(.horizontal, 12).frame(width: key == "title" ? titleWidth : valueWidth, height: headerHeight, alignment: .leading)
+                    if part == .title {
+                        columnHeading("title", width: metrics.titleWidth)
+                    } else {
+                        ForEach(Array(columns.dropFirst().enumerated()), id: \.element) { index, key in
+                            columnHeading(key, width: metrics.valueWidths[index])
+                        }
                     }
                     Spacer(minLength: 0)
-                }.frame(maxWidth: .infinity, alignment: .leading).background(Color(.secondarySystemBackground))
-            } rowContent: { line in
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .background(Color(.secondarySystemBackground))
+                .overlay(alignment: .trailing) { if part == .title && metrics.pinsTitle { columnSeparator } }
+            } rowContent: { line, part in
                 if let row = line.row {
-                    VStack(spacing: 0) {
-                        HStack(spacing: 0) {
-                            ForEach(keys, id: \.self) { key in
-                                cell(row, key: key).frame(width: key == "title" ? titleWidth : valueWidth, alignment: .leading).clipped()
+                    HStack(spacing: 0) {
+                        if part == .title {
+                            cell(row, key: "title").frame(width: metrics.titleWidth, alignment: .leading).clipped()
+                        } else {
+                            ForEach(Array(columns.dropFirst().enumerated()), id: \.element) { index, key in
+                                cell(row, key: key)
+                                    .frame(width: metrics.valueWidths[index], alignment: .leading).clipped()
                             }
-                            Spacer(minLength: 0)
-                        }.frame(maxHeight: .infinity)
-                        .background(Color(.systemBackground))
-                        .contentShape(.contextMenuPreview, Rectangle())
-                        // Sideways swipes scroll the table, so row actions
-                        // live on press-and-hold — the same menu as List.
-                        .modifier(ItemActionsModifier(item: row.item, store: store, onOpen: { onOpen(row.item) },
-                            onMove: { onMove(row.item) }, onToggle: { toggleCompletion(row) }))
-                        Divider()
-                    }.opacity(row.isContext ? 0.65 : 1)
-                } else if let group = line.addGroup {
-                    VStack(spacing: 0) {
-                        DatabaseInlineAddRow(groupID: group) { title in try await addInline(title, group: group) }
-                            .padding(.leading, 12)
-                            .frame(width: titleWidth, alignment: .leading)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                        Divider()
+                        }
+                        Spacer(minLength: 0)
                     }
+                    .frame(maxHeight: .infinity)
+                    .opacity(row.isContext ? 0.65 : 1)
+                    .background(Color(.systemBackground))
+                    .overlay(alignment: .trailing) { if part == .title && metrics.pinsTitle { columnSeparator } }
+                    .overlay(alignment: .bottom) { Divider() }
+                    .contentShape(.contextMenuPreview, Rectangle())
+                    .modifier(ItemActionsModifier(item: row.item, store: store, onOpen: { onOpen(row.item) },
+                        onMove: { onMove(row.item) }, onToggle: { toggleCompletion(row) }))
+                } else if let group = line.addGroup {
+                    DatabaseInlineAddRow(groupID: group) { title in try await addInline(title, group: group) }
+                        .padding(.horizontal, 12)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                        .background(Color(.systemBackground))
+                        .overlay(alignment: .bottom) { Divider() }
                 } else {
                     Text(line.title ?? "").font(.headline).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                         .padding(.horizontal, 12).background(Color(.secondarySystemBackground))
                 }
             }
+        }
     }
+
+    private var columnSeparator: some View {
+        Color(.separator).frame(width: 1 / max(displayScale, 1)).allowsHitTesting(false)
+    }
+
+    private func preferredWidth(_ key: String) -> CGFloat {
+        let label = DatabaseSchema.label(key, fields: fields)
+        let font = UIFont.preferredFont(forTextStyle: .subheadline)
+        let labelWidth = ceil((label as NSString).size(withAttributes: [.font: font]).width * 1.08)
+        let kind = fields.first { $0.key == key }?.kind
+        let compact = kind == .number || kind == .checkbox || ["type", "done", "flag"].contains(key)
+        let wide = key == "date" || kind == .date || kind == .select || kind == .multiSelect || kind == .url
+        let minimum = valueWidth * (compact ? 0.76 : wide ? 1.3 : 1)
+        return max(minimum, min(valueWidth * 2.2, labelWidth + valueWidth * 0.36))
+    }
+
+    private func columnHeading(_ key: String, width: CGFloat) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: headerSymbol(key)).font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary).accessibilityHidden(true)
+            Text(DatabaseSchema.label(key, fields: fields))
+                .font(.subheadline.weight(.semibold)).lineLimit(2)
+        }
+        .padding(.horizontal, 10)
+        .frame(width: width, height: headerHeight, alignment: .leading)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("database.header." + key.lowercased())
+    }
+
     private func headerSymbol(_ key: String) -> String {
         if let field = fields.first(where: { $0.key == key }) { return field.kind?.symbol ?? "questionmark.square" }
         switch key {
@@ -241,10 +296,11 @@ private struct DatabaseItemsContent: View {
                     Button {
                         if collapsed.contains(row.id) { collapsed.remove(row.id) } else { collapsed.insert(row.id) }
                     } label: { Image(systemName: collapsed.contains(row.id) ? "chevron.right" : "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.secondary).frame(width: 28, height: 44).contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
                     .accessibilityLabel(collapsed.contains(row.id) ? "Expand subitems" : "Collapse subitems")
                     .accessibilityIdentifier("database.expand.\(row.id.uuidString.lowercased())")
                 }
-            }.padding(.leading, 12 + CGFloat(min(row.depth, 4)) * 16).padding(.trailing, 8)
+            }.padding(.leading, 12 + CGFloat(min(row.depth, 4)) * 8).padding(.trailing, 8)
         } else if let field = fields.first(where: { $0.key == key }) {
             DatabasePropertyValue(field: field, value: DatabaseSchema.property(field, in: row.item)?.value ?? "",
                 identifier: "database.cell." + row.id.uuidString.lowercased() + "." + key,
@@ -256,6 +312,10 @@ private struct DatabaseItemsContent: View {
                     var definitions = store.databaseFields(in: current)
                     if let index = definitions.firstIndex(where: { $0.id == updated.id }) { definitions[index] = updated }
                     try await store.saveDatabaseFields(definitions, in: list.id)
+                }, onBeginEditing: {
+                    if field.kind == .text || field.kind == .number || field.kind == .url {
+                        columnFocus = DatabaseColumnFocus(key: key)
+                    }
                 })
                 .padding(.horizontal, 12)
                 .disabled(row.item.hasCustomPropertyStorageConflict)

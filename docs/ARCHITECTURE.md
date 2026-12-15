@@ -76,8 +76,11 @@ built-in property controls. The title has no keyboard accessory. Shared typed
 field/value and saved-view editors live in `Features/Database`.
 `DatabasePropertyValue` provides inline editing and one contextual picker;
 ordered property writes read the latest item inside the write queue.
-`BoundedDatabaseTable` uses native reusable rows, cached geometry and a pinned
-header. Its scroll surface disables bouncing locally; per-cell drafts survive
+`BoundedDatabaseTable` uses one native collection with paired title and
+property cells and pinned headers. `DatabaseTableMetrics` sizes the columns
+and reveals a focused field clear of the pinned title. The layout caches row
+frames and searches the visible range on scroll. Its scroll surface disables
+bouncing locally. Per-cell drafts survive
 reuse, and error visibility updates row sizing without invalidating every keystroke.
 Valid inline property edits enter the same retained synchronous write boundary
 as document text before their cells can disappear; maintenance flushes them

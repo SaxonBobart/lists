@@ -74,6 +74,15 @@ import SwiftUI
     }
 }
 
+/// The editor always receives the exact decimal string. Only group digits
+/// when a whole number can be shown without losing precision or spelling.
+enum DatabaseNumberText {
+    static func grouped(_ raw: String, locale: Locale = .current) -> String? {
+        guard let number = Int64(raw), number.magnitude >= 1000, String(number) == raw else { return nil }
+        return number.formatted(.number.locale(locale))
+    }
+}
+
 /// Shared by document rows and table cells. Simple values edit in place.
 struct DatabasePropertyValue: View {
     let field: DatabaseField
@@ -86,6 +95,7 @@ struct DatabasePropertyValue: View {
     @State private var draft: DatabaseValueDraft
     @State private var showingPicker = false
     @FocusState private var focused: Bool
+    @Environment(\.locale) private var locale
 
     init(field: DatabaseField, value: String, identifier: String, draft: DatabaseValueDraft? = nil,
          onSave: @escaping @MainActor (String) async throws -> Void,
@@ -137,6 +147,8 @@ struct DatabasePropertyValue: View {
             .accessibilityLabel(field.name).accessibilityValue(draft.raw == "true" ? "Checked" : "Unchecked")
             .accessibilityIdentifier(identifier)
         } else if field.kind == .text || field.kind == .number || field.kind == .url {
+            let display = field.kind == .number && !focused && draft.error == nil
+                ? DatabaseNumberText.grouped(draft.raw, locale: locale) : nil
             TextField("Empty", text: Binding(get: { draft.raw }, set: {
                 if let onEdit { draft.edit($0, field: field, using: onEdit) }
                 else { draft.raw = $0 }
@@ -146,6 +158,14 @@ struct DatabasePropertyValue: View {
                 .textInputAutocapitalization(field.kind == .url ? .never : .sentences)
                 .autocorrectionDisabled(field.kind != .text)
                 .submitLabel(field.kind == .text ? .return : .done).lineLimit(1...2).frame(minHeight: 44)
+                .foregroundStyle(display == nil ? Color.primary : .clear)
+                .overlay(alignment: .leading) {
+                    if let display {
+                        Text(display).font(.subheadline.monospacedDigit())
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                            .accessibilityHidden(true).allowsHitTesting(false)
+                    }
+                }
                 .onSubmit { focused = false }
                 .accessibilityLabel(field.name).accessibilityIdentifier(identifier)
         } else if field.kind != nil {

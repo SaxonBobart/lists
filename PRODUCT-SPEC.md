@@ -465,6 +465,12 @@ Behavior worth preserving:
   The title has no keyboard accessory; the body retains Markdown tools.
 - Table uses list-style leading task controls, event symbols, plain document
   titles and property-type header symbols. Both axes stop at content bounds.
+  The header stays visible. At ordinary text sizes and widths of at least
+  300 points the title stays visible as properties scroll. At accessibility
+  sizes the title scrolls away so a single property can fill the viewport.
+  Focusing a partly obscured text, number or URL field reveals it. Whole
+  numbers use local digit grouping when idle and retain plain editing text.
+  The footer shows the item count and a compose button for Add with Details.
 - Custom properties retain stable per-item ids, names and string values in
   optional `custom_properties` frontmatter. Shared field ids and type/options
   descriptors are optional additions. Unknown top-level and per-property YAML

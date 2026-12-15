@@ -93,6 +93,31 @@ import XCTest
         try await assertMountedPage(ItemDetailSheet(item: note, store: store))
     }
 
+    func testComparisonTable() async throws {
+        let store = try await TestStore.seeded()
+        var list = ItemList(id: "comparison", name: "Cars", icon: "car.fill", color: .teal,
+                            createdAt: .now, modifiedAt: .now, position: 5)
+        let distance = DatabaseField(name: "Odometer (km)", kind: .number)
+        let price = DatabaseField(name: "Price", kind: .number)
+        list.databaseFields = [distance, price]
+        var view = DatabaseView()
+        view.name = "Shortlist"
+        view.columns = ["title", distance.key, price.key, "date"]
+        list.databaseViews = [view]
+        try await store.addList(list)
+        for (index, title) in ["2020 i30", "2019 Corolla", "2017 Mazda 3", "2016 Swift"].enumerated() {
+            var car = Item(type: .note, title: title, listId: list.id, sortIndex: index)
+            XCTAssertTrue(DatabaseSchema.set(String(54000 + index * 13000), field: distance, in: &car))
+            XCTAssertTrue(DatabaseSchema.set(String(12950 - index * 650), field: price, in: &car))
+            try await store.add(car)
+        }
+        try await assertMountedPage(NavigationStack {
+            ListDetailView(store: store, list: list, autoListPrefs: AutoListPreferences(),
+                           calendarPreferences: CalendarPreferences(),
+                           openingView: DocumentListDestination(id: list.id, viewID: view.id))
+        })
+    }
+
     func testReadingOutline() async throws {
         let document = DocumentNavigatorSheet(
             currentItemId: UUID(), title: "Weekend trip",
