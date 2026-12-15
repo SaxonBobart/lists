@@ -47,7 +47,8 @@ struct ItemRow: View {
     /// this so pick targets stay compact; rich metadata would crowd and, at
     /// deep indent, collapse into a one-character-per-line sliver.
     var showMetadata: Bool = true
-    var showsNoteOrigin = false
+    var noteSort: ListViewPreferences.SortMode? = nil
+    var noteQuery = ""
     /// A saved list or board can choose the values underneath a title.
     /// Ordinary rows continue to show the system metadata and body preview.
     struct PropertyLine: Identifiable {
@@ -309,7 +310,24 @@ struct ItemRow: View {
     private var rowBodyPreview: String {
         var preview = item
         preview.body = MarkdownMediaReference.listPreviewSource(in: item.body)
-        return preview.plainTextBody
+        let text = preview.plainTextBody
+        guard noteSort != nil else { return text }
+        if !noteQuery.isEmpty,
+           let match = NotesOverview.matchedExcerpt(in: item, plainText: text, query: noteQuery,
+                                                    list: store.lists.first { $0.id == item.listId }) {
+            return match
+        }
+        return NotesOverview.excerpt(title: item.title, plainText: text)
+    }
+
+    private func highlightedText(_ text: String) -> Text {
+        guard let range = NotesOverview.match(noteQuery, in: text) else { return Text(text) }
+        var value = AttributedString(text)
+        if let match = Range(range, in: value) {
+            value[match].inlinePresentationIntent = .stronglyEmphasized
+            value[match].foregroundColor = .primary
+        }
+        return Text(value)
     }
 
     @ViewBuilder private var noteOrigin: some View {
@@ -320,13 +338,14 @@ struct ItemRow: View {
                 Text(list.name)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Spacer(minLength: 8)
-                let stamp = item.modifiedAt
-                Text(Calendar.current.isDateInToday(stamp)
+                Text("·").accessibilityHidden(true)
+                let stamp = noteSort == .created ? item.createdAt : item.modifiedAt
+                let fullDate = stamp.formatted(date: .abbreviated, time: .shortened)
+                Text(Calendar.current.isDateInToday(stamp) || (noteSort != .alphabetical && Calendar.current.isDateInYesterday(stamp))
                      ? stamp.formatted(date: .omitted, time: .shortened)
                      : stamp.formatted(date: .abbreviated, time: .omitted))
                     .lineLimit(1)
-                    .accessibilityLabel(Text("Edited \(stamp.formatted(date: .abbreviated, time: .shortened))"))
+                    .accessibilityLabel(noteSort == .created ? Text("Added \(fullDate)") : Text("Edited \(fullDate)"))
             }
             .font(.footnote)
             .foregroundStyle(.secondary)
@@ -363,12 +382,12 @@ struct ItemRow: View {
                             ItemMetaLine(item: item, isOverdue: isOverdue)
                         }
                         if propertyLines?.isEmpty != false && !bodyPreview.isEmpty {
-                            Text(bodyPreview)
+                            highlightedText(bodyPreview)
                                 .font(ListsTypography.subheadline)
                                 .foregroundStyle(ListsTokens.Foreground.secondary)
-                                .lineLimit(2)
+                                .lineLimit(noteSort == nil || !noteQuery.isEmpty ? 2 : 1)
                         }
-                        if showsNoteOrigin { noteOrigin }
+                        if noteSort != nil { noteOrigin }
                     }
                 }
                 // Fill the row's width (up to the trailing glyphs) so the title
@@ -422,7 +441,7 @@ struct ItemRow: View {
         let titleColor: Color = completed
             ? ListsTokens.Foreground.secondary
             : ListsTokens.Foreground.primary
-        return Text(item.title).foregroundStyle(titleColor)
+        return highlightedText(item.title).foregroundStyle(titleColor)
     }
 
     /// True when this item has any non-deleted children — used to render

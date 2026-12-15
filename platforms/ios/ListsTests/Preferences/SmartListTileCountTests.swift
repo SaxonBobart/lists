@@ -203,4 +203,64 @@ struct SmartListTileCountTests {
         child.type = .task
         #expect(!SmartList.notes.matches(child, includeCompleted: true))
     }
+
+    @Test func noteDatesFollowCivilDaysAndNeverCountHeadings() throws {
+        var clock = Calendar(identifier: .gregorian)
+        clock.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
+        let anchor = try #require(clock.date(from: DateComponents(year: 2026, month: 3, day: 9, hour: 0, minute: 15)))
+        let notes = try [0, -1, -2, -7, -8, -30, -31].map { offset in
+            let stamp = try #require(clock.date(byAdding: .day, value: offset, to: anchor))
+            return Item(type: .note, title: "\(offset)", listId: list.id, createdAt: stamp, modifiedAt: anchor)
+        }
+        func sections(_ sort: ListViewPreferences.SortMode, _ direction: ListViewPreferences.SortDirection) -> [SmartListGroup] {
+            NotesOverview.groups(notes: notes, lists: [list], query: " ", sort: sort,
+                                 direction: direction, now: anchor, calendar: clock)
+        }
+        let groups = sections(.created, .descending)
+        #expect(groups.count == 5)
+        #expect(groups.map { $0.rows.count } == [2, 2, 3, 3, 2])
+        #expect(groups[1].rows.last == .item(id: notes[1].id, indent: 0))
+        #expect(NotesOverview.total(groups) == notes.count)
+        #expect(sections(.modified, .descending).count == 1)
+        #expect(sections(.alphabetical, .ascending).first?.rows.count == notes.count)
+        #expect(sections(.created, .ascending).first?.rows.last == .item(id: notes.last!.id, indent: 0))
+    }
+
+    @Test func noteSearchPrefersTitlesAndFindsTagsAndReadableProperties() {
+        let exact = Item(type: .note, title: "Café", listId: list.id)
+        var details = Item(type: .note, title: "Choices", listId: list.id)
+        details.customProperties = [ItemCustomProperty(name: "Meeting place", value: "Cafe")]
+        let tagged = Item(type: .note, title: "Brunch", listId: list.id, tags: ["cafe"])
+        let body = Item(type: .note, title: "Ideas", body: "Try the café", listId: list.id)
+        let records = [details, tagged, body, exact]
+        let results = NotesOverview.groups(notes: records, lists: [list], query: "cafe",
+                                           sort: .alphabetical, direction: .ascending)
+        #expect(NotesOverview.total(results) == 4)
+        #expect(results.first?.rows.first == .item(id: exact.id, indent: 0))
+        #expect(NotesOverview.groups(notes: records, lists: [list], query: "breakfast",
+                                    sort: .created, direction: .descending).isEmpty)
+    }
+
+    @Test func matchesShowReadableContextEvenPastTheFirstParagraph() {
+        var note = Item(type: .note, title: "Compare", listId: list.id, tags: ["café"])
+        note.customProperties = [.init(name: "Colour", value: "Teal")]
+        note.body = String(repeating: "🚙", count: 990) + "Garage\n| Name | Year |\n|---|---|\n| **Corolla** | 2019 |"
+        func result(_ query: String) -> String? {
+            NotesOverview.matchedExcerpt(in: note, plainText: note.plainTextBody, query: query, list: list)
+        }
+        #expect(result("corolla") == "Corolla · 2019")
+        #expect(result(" cafe ") == "#café")
+        #expect(result("teal") == "Colour · Teal")
+        #expect(result("garage") == "…" + String(repeating: "🚙", count: 18) + "Garage")
+        #expect(result("compare") == nil)
+        #expect(result("") == nil)
+    }
+
+    @Test func noteExcerptsReadTableCellsAndSkipADuplicateTitle() {
+        let header = "| Model | Year | Location |"
+        #expect(NotesOverview.excerpt(title: "Compare cars", plainText: header) == "Model · Year · Location")
+        #expect(NotesOverview.excerpt(title: "Lunch", plainText: "Lunch\nCheck the menu\nCall Mia") == "Check the menu · Call Mia")
+        #expect(NotesOverview.excerpt(title: "A", plainText: "abc | xyz").contains("|"))
+        #expect(NotesOverview.excerpt(title: "Page", plainText: String(repeating: "A", count: 3000)).count == 160)
+    }
 }

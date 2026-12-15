@@ -658,9 +658,12 @@ Reminders shows items with Reminder enabled, using a bell symbol and the shared 
 
 Notes shows the original notes across lists, including child notes. A
 task or event with body text stays a task or event. Each result shows the
-list and last edit date. The default is most recently edited first. A
-person can also sort by Date Added or Title. The plus starts a note in
-the default capture list. Changing the item's type updates the query.
+list and date. Recent writing is grouped by day or period, most recently
+edited first. Date Added groups by creation time, Title gives a flat list.
+Search Notes checks titles, text, tags and readable property values. It
+ranks exact titles first and keeps the original sort when cleared.
+The plus starts a note in the default capture list. Changing the item's
+type updates the query.
 
 New Home layouts pin Today, Scheduled, Reminders, Notes, Flagged and All.
 Completed, Tags and Alarms open from More. Edit Pinned Lists can pin,

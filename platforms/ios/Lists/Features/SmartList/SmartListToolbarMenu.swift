@@ -16,7 +16,7 @@ struct SmartListToolbarMenu: View {
                 Divider()
             }
             if smartList == .notes {
-                sortMenu
+                sortControls
             } else if currentViewMode == .calendar {
                 if smartList != .completed {
                     calendarCompletedToggle
@@ -70,30 +70,36 @@ struct SmartListToolbarMenu: View {
         smartList == .notes ? [.modified, .created, .alphabetical] : ListViewPreferences.SortMode.allCases
     }
 
-    private var sortMenu: some View {
+    @ViewBuilder private var sortControls: some View {
         let currentMode = prefs.sort(for: prefsKey)
-        return Menu {
-            Picker(selection: sortBinding) {
-                ForEach(availableSortModes, id: \.self) { mode in
-                    Label(mode.label, systemImage: mode.systemImage)
-                        .tag(mode)
-                        .accessibilityIdentifier("smartlist.\(smartList.rawValue).menu.sort.\(mode.rawValue)")
+        Picker(selection: sortBinding) {
+            ForEach(availableSortModes, id: \.self) { mode in
+                Label(mode.label, systemImage: mode.systemImage)
+                    .tag(mode)
+                    .accessibilityIdentifier("smartlist.\(smartList.rawValue).menu.sort.\(mode.rawValue)")
+            }
+        } label: {
+            EmptyView()
+        }
+        .pickerStyle(.inline)
+
+        if currentMode != .manual {
+            Picker(selection: sortDirectionBinding) {
+                ForEach(ListViewPreferences.SortDirection.allCases, id: \.self) { direction in
+                    Text(currentMode.directionLabel(direction)).tag(direction)
+                        .accessibilityIdentifier("smartlist.\(smartList.rawValue).menu.sort.\(direction.rawValue)")
                 }
             } label: {
                 EmptyView()
             }
             .pickerStyle(.inline)
+        }
+    }
 
-            if currentMode != .manual {
-                Picker(selection: sortDirectionBinding) {
-                    ForEach(ListViewPreferences.SortDirection.allCases, id: \.self) { direction in
-                        Text(currentMode.directionLabel(direction)).tag(direction)
-                    }
-                } label: {
-                    EmptyView()
-                }
-                .pickerStyle(.inline)
-            }
+    private var sortMenu: some View {
+        let currentMode = prefs.sort(for: prefsKey)
+        return Menu {
+            sortControls
         } label: {
             Label {
                 Text("Sort By")

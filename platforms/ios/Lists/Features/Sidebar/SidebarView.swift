@@ -726,25 +726,26 @@ struct LibrarySearchPresentation: ViewModifier {
     @Binding var text: String
     @Binding var isPresented: Bool
     @FocusState.Binding var focused: Bool
+    var prompt: LocalizedStringKey = "Search"
 
     func body(content: Content) -> some View {
-        // Gate only the navigation search preference. Home stays mounted,
+        // Gate only the navigation search preference. The list stays mounted,
         // retaining its scroll, hierarchy and capture state on open/close.
         content.overlay {
             if isPresented {
                 Color.clear.frame(height: 0)
-                    .searchable(text: $text, isPresented: $isPresented, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Search"))
+                    .searchable(text: $text, isPresented: $isPresented, placement: .navigationBarDrawer(displayMode: .always), prompt: Text(prompt))
                     .searchFocused($focused)
                     .searchDictationBehavior(.inline(activation: .onSelect))
-                    .background { HomeSearchNavigationPlacement().frame(width: 0, height: 0) }
+                    .background { LibrarySearchNavigationPlacement().frame(width: 0, height: 0) }
             }
         }
     }
 }
 
-/// Keep native search in Home's navigation bar when the software keyboard opens.
+/// Keep native search in the current navigation bar when the software keyboard opens.
 /// SwiftUI's drawer placement alone still allows UIKit toolbar integration.
-private struct HomeSearchNavigationPlacement: UIViewControllerRepresentable {
+private struct LibrarySearchNavigationPlacement: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> Controller { Controller() }
     func updateUIViewController(_ controller: Controller, context: Context) { controller.configure() }
     static func dismantleUIViewController(_ controller: Controller, coordinator: ()) { controller.restore() }

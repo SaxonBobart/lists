@@ -53,7 +53,8 @@ struct SmartListCollectionView: UIViewControllerRepresentable {
     let documentLinkSession: DocumentLinkSession
     var prefs: ListViewPreferences
     let groups: [SmartListGroup]
-    var showsNoteOrigin = false
+    var noteSort: ListViewPreferences.SortMode? = nil
+    var noteQuery = ""
     let onToggleItem: (Item) -> Void
     let onSoftDeleteItem: (UUID) -> Void
     let onMutationFailure: (String) -> Void
@@ -191,7 +192,8 @@ extension SmartListCollectionView {
                         indent: indent,
                         showSubItemIndicator: false,
                         showMetadata: !isLinkMode,
-                        showsNoteOrigin: parent.showsNoteOrigin,
+                        noteSort: parent.noteSort,
+                        noteQuery: parent.noteQuery,
                         inSelectMode: false,
                         isSelected: false,
                         onSelectToggle: {},
@@ -376,6 +378,7 @@ private struct SLSectionTitleRow: View {
                     .padding(.horizontal, ListsDensity.rowPadX)
             }
             Text(text)
+                .accessibilityAddTraits(.isHeader)
                 .font(.title3.weight(.bold))
                 .foregroundStyle(color)
                 .padding(.horizontal, ListsDensity.rowPadX)

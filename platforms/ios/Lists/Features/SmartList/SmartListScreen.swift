@@ -7,7 +7,7 @@ import SwiftUI
 /// `.scheduled` is special-cased to group items by their due date (Today
 /// / Tomorrow / weekday / short date) and its menu offers visibility toggles
 /// instead of sorting, since date grouping is the order. `.all` groups by list
-/// and section; the remaining smart lists render as one flat section.
+/// and section. Notes groups recent writing by date and searches across lists.
 struct SmartListScreen: View {
     let store: ItemStore
     let smartList: SmartList
@@ -30,16 +30,62 @@ struct SmartListScreen: View {
 
     private var prefsKey: String { "smart:\(smartList.rawValue)" }
     private var tint: Color { ListsTokens.smartColor(smartList) }
-    private var hasMenu: Bool { true }
+    @State private var noteQuery = ""
+    @State private var noteSearchActive = false
+    @State private var referenceDate = Date.now
+    @FocusState private var searchFocused: Bool
+    @Environment(\.scenePhase) private var phase
+    private var isFiltering: Bool { smartList == .notes && !noteQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var bottomContentInset: CGFloat {
-        isDestinationModeActive ? 0 : 96
+        isDestinationModeActive || smartList == .notes ? 0 : 96
     }
 
     var body: some View {
-        calendarScopedContent.modifier(CalendarMenuScope())
+        let groups = effectiveViewMode == .calendar ? [] : snapshotGroups
+        if smartList == .notes {
+            let count = NotesOverview.total(groups)
+            calendarScopedContent(groups: groups)
+                .safeAreaBar(edge: .bottom, spacing: 0) { addControl }
+                .navigationSubtitle(count == 1 ? Text("1 Note") : Text("\(count) Notes"))
+                .modifier(LibrarySearchPresentation(text: $noteQuery, isPresented: $noteSearchActive,
+                                                    focused: $searchFocused, prompt: "Search Notes"))
+                .onChange(of: noteSearchActive) { _, active in
+                    if !active {
+                        searchFocused = false
+                        noteQuery = ""
+                    }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+                    referenceDate = .now
+                }
+                .onChange(of: phase) { _, phase in
+                    if phase == .active { referenceDate = .now }
+                }
+        } else {
+            calendarScopedContent(groups: groups).modifier(CalendarMenuScope())
+        }
     }
 
-    private var calendarScopedContent: some View {
+    @ViewBuilder private var addControl: some View {
+        if !isDestinationModeActive && effectiveViewMode != .calendar && !noteSearchActive {
+            FloatingAddButton(
+                tint: tint,
+                glyphColor: smartList == .notes ? .black : nil,
+                accessibilityLabel: smartList == .notes ? "New Note" : "New Item",
+                action: {
+                    if let id = captureListID {
+                        captureTarget = CaptureTarget(listId: id, section: nil)
+                    }
+                },
+                isInteracting: $fabIsInteracting
+            )
+            .opacity(captureListID == nil ? 0.4 : 1)
+            .allowsHitTesting(captureListID != nil)
+            .bottomControlPlacement()
+        }
+    }
+
+    private func calendarScopedContent(groups: [SmartListGroup]) -> some View {
         ZStack(alignment: .bottomTrailing) {
                 Color(.systemBackground).ignoresSafeArea()
 
@@ -58,7 +104,9 @@ struct SmartListScreen: View {
                         moveSession: moveSession,
                         documentLinkSession: documentLinkSession
                     )
-                } else if isEmpty {
+                } else if groups.isEmpty && isFiltering {
+                    ContentUnavailableView.search(text: noteQuery)
+                } else if groups.allSatisfy({ $0.rows.isEmpty }) {
                     ContentUnavailableView(
                         emptyTitle,
                         systemImage: smartList.iconName,
@@ -70,8 +118,9 @@ struct SmartListScreen: View {
                         moveSession: moveSession,
                         documentLinkSession: documentLinkSession,
                         prefs: prefs,
-                        groups: snapshotGroups,
-                        showsNoteOrigin: smartList == .notes,
+                        groups: groups,
+                        noteSort: smartList == .notes ? (isFiltering ? .alphabetical : prefs.sort(for: prefsKey)) : nil,
+                        noteQuery: isFiltering ? noteQuery.trimmingCharacters(in: .whitespacesAndNewlines) : "",
                         onToggleItem: { toggleAndLinger($0) },
                         onSoftDeleteItem: { id in
                             Task {
@@ -88,30 +137,29 @@ struct SmartListScreen: View {
                     )
                     // Full-bleed so rows scroll under the glass nav bar; the
                     // controller is auto-tracked for large-title collapse.
-                    .ignoresSafeArea()
+                    .ignoresSafeArea(.container, edges: smartList == .notes ? .top : .all)
                 }
 
-                if !isDestinationModeActive && effectiveViewMode != .calendar {
-                    FloatingAddButton(
-                        tint: tint,
-                        action: {
-                            if let id = captureListID {
-                                captureTarget = CaptureTarget(listId: id, section: nil)
-                            }
-                        },
-                        isInteracting: $fabIsInteracting
-                    )
-                    .opacity(captureListID == nil ? 0.4 : 1)
-                    .allowsHitTesting(captureListID != nil)
-                    .bottomControlPlacement()
-                }
+                if smartList != .notes { addControl }
             }
         .navigationTitle(opensAsCalendar && effectiveViewMode == .calendar ? "Calendar" : smartList.displayName)
         .navigationBarTitleDisplayMode(.large)
         .navigationBarTitleColor(tint)
         .tint(tint)
         .toolbar {
-            if hasMenu && !documentLinkSession.isActive {
+            if smartList == .notes && !noteSearchActive {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Search Notes", systemImage: "magnifyingglass") {
+                        noteSearchActive = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                            if noteSearchActive { searchFocused = true }
+                        }
+                    }
+                    .labelStyle(.iconOnly)
+                    .accessibilityIdentifier("smartlist.notes.search")
+                }
+            }
+            if !noteSearchActive && !documentLinkSession.isActive {
                 ToolbarItem(placement: .topBarTrailing) {
                     SmartListToolbarMenu(
                         smartList: smartList,
@@ -149,6 +197,10 @@ struct SmartListScreen: View {
     /// `SmartListCollectionView` consumes.
     private var snapshotGroups: [SmartListGroup] {
         switch smartList {
+        case .notes:
+            let notes = store.items.filter { SmartList.notes.matches($0) }
+            return NotesOverview.groups(notes: notes, lists: store.lists, query: noteQuery, sort: prefs.sort(for: prefsKey),
+                                        direction: prefs.sortDirection(for: prefsKey), now: referenceDate)
         case .completed:
             return [SmartListGroup(
                 id: "completed",
@@ -238,15 +290,6 @@ struct SmartListScreen: View {
             now: .now,
             calendar: .current
         ).first(where: { $0.isOverdue })?.items ?? []
-    }
-
-    private var isEmpty: Bool {
-        switch smartList {
-        case .completed: return completedEntries.isEmpty
-        case .scheduled: return scheduledGroups.isEmpty
-        case .all:       return allViewLists.isEmpty
-        default:         return flatItems.isEmpty
-        }
     }
 
     // MARK: - All view (per-list grouping with sections)
@@ -364,6 +407,7 @@ struct SmartListScreen: View {
     }
 
     private func openOrLink(_ item: Item) {
+        searchFocused = false
         if documentLinkSession.isActive {
             documentLinkSession.commit(to: item, store: store)
         } else {
