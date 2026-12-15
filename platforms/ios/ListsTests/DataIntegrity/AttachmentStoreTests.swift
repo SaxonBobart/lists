@@ -10,7 +10,8 @@ struct AttachmentStoreTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let files = FileStore(root: root)
         try await files.ensureRoot(); try await files.writeList(.makeInbox())
-        let store = ItemStore(store: files); try await store.bootstrap()
+        let store = ItemStore(store: files, scheduler: TestStore.SilentScheduler())
+        try await store.bootstrap()
         let invalid = root.appendingPathComponent("missing.csv")
         await #expect(throws: (any Error).self) { try await store.importStandaloneFile(fileURL: invalid, into: ItemList.inboxId) }
         await #expect(throws: (any Error).self) { try await store.importAttachment(fileURL: invalid) }

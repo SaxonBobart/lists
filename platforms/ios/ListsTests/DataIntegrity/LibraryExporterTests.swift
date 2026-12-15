@@ -66,11 +66,12 @@ struct LibraryExporterTests {
         let store = ItemStore(store: fileStore)
         try await store.bootstrap()
 
+        var item = Item(type: .task, title: "Saved", listId: ItemList.inboxId)
+        try await store.add(item)
         let inboxDirectory = try await fileStore.listDirectory(for: ItemList.inboxId)
         try FileManager.default.removeItem(at: inboxDirectory)
         try Data("not a directory".utf8).write(to: inboxDirectory)
 
-        var item = try #require(store.items.first { $0.listId == ItemList.inboxId })
         item.title = "Visible only in memory"
         store.applyUpdateSync(item)
 

@@ -290,8 +290,9 @@ struct StoreConcurrencyTests {
             scheduler: notifications
         )
 
-        try await store.bootstrap()
+        try await store.bootstrap(seedingExamplesIfEmpty: true)
         let bootstrappedItems = store.items
+        #expect(bootstrappedItems.contains { $0.reminder?.enabled == true })
         var snapshots = await notifications.reconciledSnapshots()
         #expect(snapshots == [bootstrappedItems])
 
@@ -543,7 +544,8 @@ struct StoreConcurrencyTests {
                 snapshotCaptured: { await gate.pauseAtSnapshot() },
                 mutationDeferred: { gate.noteMutationDeferred() }))
         try await store.bootstrap()
-        let original = try #require(store.items.first { $0.listId == ItemList.inboxId })
+        let original = Item(type: .task, title: "Saved before reload", listId: ItemList.inboxId)
+        try await store.add(original)
         var external = original
         external.title = "External title"
         external.tags = ["external"]
@@ -585,7 +587,8 @@ struct StoreConcurrencyTests {
             )
         )
         try await store.bootstrap()
-        let original = try #require(store.items.first { $0.listId == ItemList.inboxId })
+        let original = Item(type: .task, title: "Saved before reload", listId: ItemList.inboxId)
+        try await store.add(original)
 
         async let reload: Void = store.reloadFromDisk()
         await gate.waitUntilSnapshotCaptured()
@@ -621,7 +624,8 @@ struct StoreConcurrencyTests {
             )
         )
         try await store.bootstrap()
-        let original = try #require(store.items.first { $0.listId == ItemList.inboxId })
+        let original = Item(type: .task, title: "Saved before reload", listId: ItemList.inboxId)
+        try await store.add(original)
 
         async let reload: Void = store.reloadFromDisk()
         await gate.waitUntilSnapshotCaptured()
@@ -973,14 +977,13 @@ struct StoreConcurrencyTests {
             position: 10_000
         )
         try await store.addList(safeList)
+        let originalBlocked = Item(type: .task, title: "Saved before failure", listId: ItemList.inboxId)
+        try await store.add(originalBlocked)
 
         let inboxDirectory = try await fileStore.listDirectory(for: ItemList.inboxId)
         try FileManager.default.removeItem(at: inboxDirectory)
         try Data("not a directory".utf8).write(to: inboxDirectory)
 
-        let originalBlocked = try #require(store.items.first {
-            $0.listId == ItemList.inboxId
-        })
         var blocked = originalBlocked
         blocked.title = "This write must fail"
         store.applyUpdateSync(blocked)

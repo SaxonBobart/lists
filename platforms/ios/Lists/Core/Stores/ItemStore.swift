@@ -1816,9 +1816,13 @@ public final class ItemStore {
         return restoreCanRepair && deletionsCanRepair
     }
 
-    /// First-time bootstrap: ensure the Lists root exists, load whatever is
-    /// already on disk, and (if empty) seed sample data.
+    /// A new library starts with one empty Inbox, including on first
+    /// launch from Shortcuts. Never replace an existing library.
     public func bootstrap() async throws {
+        try await bootstrap(seedingExamplesIfEmpty: false)
+    }
+
+    func bootstrap(seedingExamplesIfEmpty: Bool) async throws {
         // A second bootstrap on the same store must not run; otherwise both
         // could observe an empty disk and seed.
         guard !isLoaded && !isBootstrapping else { return }
@@ -1846,18 +1850,20 @@ public final class ItemStore {
            pendingRestore == nil,
            !hasPendingRestoreRecovery {
             let inbox = ItemList.makeInbox()
-            let extraLists = SampleData.seedLists()
+            let extraLists = seedingExamplesIfEmpty ? SampleData.seedLists() : []
             let allLists = [inbox] + extraLists
             for list in allLists {
                 try await writeListOrdered(list)
             }
-            let samples = SampleData.seedItems(inboxId: inbox.id)
+            let samples = seedingExamplesIfEmpty ? SampleData.seedItems(inboxId: inbox.id) : []
             for sample in samples {
                 try await writeItemOrdered(sample)
             }
             self.lists = allLists
             self.items = samples
-            SampleData.applyPresentationDefaults(to: ListViewPreferences())
+            if seedingExamplesIfEmpty {
+                SampleData.applyPresentationDefaults(to: ListViewPreferences())
+            }
         } else {
             self.lists = loaded.lists.map(\.list)
             self.items = loaded.lists.flatMap(\.items)
@@ -1926,7 +1932,7 @@ public final class ItemStore {
         try outcome.get()
     }
 
-    /// Replace the current library with the app's first-launch sample data.
+    /// Replace the current library with the built-in sample data.
     /// This is an explicit maintenance action used by the on-device testing
     /// control; ordinary bootstrap never overwrites an existing library.
     public func replaceWithSampleData(now: Date = .now) async throws {

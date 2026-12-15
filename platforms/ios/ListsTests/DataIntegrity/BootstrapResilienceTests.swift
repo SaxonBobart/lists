@@ -115,13 +115,58 @@ struct BootstrapResilienceTests {
     }
 
     @Test
-    func emptyRootStillSeeds() async throws {
-        let store = ItemStore(store: FileStore(root: freshRoot()))
-        try await store.bootstrap()
+    func firstLaunchCreatesOnlyAnEmptyInboxAndPersistsTheFirstItem() async throws {
+        let root = freshRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = ItemStore(store: FileStore(root: root))
+        let library = ListsLibrary(store: store)
+        try await library.prepare()
 
         #expect(store.isLoaded)
         #expect(store.loadIssues.isEmpty)
-        #expect(store.lists.isEmpty == false, "a genuinely empty library still seeds sample data")
+        #expect(store.lists.map(\.id) == [ItemList.inboxId])
+        #expect(store.items.isEmpty)
+        #expect(store.standaloneFiles.isEmpty)
+        let saved = try await FileStore(root: root).loadAll()
+        #expect(saved.lists.map(\.list.id) == [ItemList.inboxId])
+        #expect(saved.lists.flatMap(\.items).isEmpty)
+        let first = Item(type: .note, title: "List Demo", body: "This is mine.\n",
+                         listId: ItemList.inboxId)
+        try await store.add(first)
+        let reopened = ItemStore(store: FileStore(root: root))
+        try await reopened.bootstrap(seedingExamplesIfEmpty: true)
+        #expect(reopened.lists.map(\.id) == [ItemList.inboxId])
+        #expect(reopened.items.map(\.id) == [first.id])
+        #expect(reopened.items.first?.body == first.body)
+    }
+
+    #if DEBUG
+    @Test
+    func onlyExplicitSampleArgumentsChooseASeparateFolder() {
+        let flags = ["reminder", "linked-document", "top-reveal-property", "document-first",
+                     "collection-navigation", "note-property", "attachment"]
+        let folders = flags.compactMap { StorageRoot.sampleDirectory(in: ["--\($0)-sample-data"]) }
+        #expect(Set(folders).count == flags.count)
+        #expect(!folders.contains("Lists"))
+        #expect(StorageRoot.sampleDirectory(in: []) == nil)
+        #expect(StorageRoot.sampleDirectory(in: ["--unexpected-sample-data"]) == nil)
+        #expect(StorageRoot.sampleDirectory(in: ["--ui-testing-reset-data"]) == nil)
+    }
+    #endif
+
+    @Test
+    func existingSampleLibraryRemainsIntactOnNormalLaunch() async throws {
+        let root = freshRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let initial = ItemStore(store: FileStore(root: root), scheduler: TestStore.SilentScheduler())
+        try await ListsLibrary(store: initial, seedExamples: true).prepare()
+        #expect(initial.lists.contains { $0.id == SampleData.calendarDemoId })
+        #expect(!initial.items.isEmpty)
+        let originalIDs = Set(initial.items.map(\.id))
+        let reopened = ItemStore(store: FileStore(root: root), scheduler: TestStore.SilentScheduler())
+        try await reopened.bootstrap()
+        #expect(Set(reopened.items.map(\.id)) == originalIDs)
+        #expect(Set(reopened.lists.map(\.id)) == Set(initial.lists.map(\.id)))
     }
 
     @Test

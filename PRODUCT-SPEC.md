@@ -9,6 +9,9 @@ This is the single behavior standard for the app. iOS is the source of truth for
 - One primitive: `Item`.
 - Item types: task, note, event. The types share the same `Item` storage shape but expose different control surfaces: a task is text plus a checkbox, a note is markdown text, and an event is text plus a time span.
 - Items live in lists.
+- The first launch creates just an empty Inbox, including a first capture
+  from Shortcuts. Existing libraries keep every item, including any examples
+  from earlier versions. Development fixtures use their own directories.
 - Lists may have sections.
 - Items may have one parent item for sub-item hierarchy workflows.
 - Lists may nest under other lists (Apple Notes-style hybrid): any list can hold items and child lists.

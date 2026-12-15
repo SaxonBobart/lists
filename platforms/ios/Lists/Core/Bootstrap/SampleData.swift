@@ -1,12 +1,8 @@
 import Foundation
 import UIKit
 
-/// First-launch seed data, created once when no Lists folder exists on disk.
-///
-/// This is a neutral rendering fixture rather than a pretend personal setup.
-/// A fresh app should show the app's current surfaces clearly: list nesting,
-/// sections, item types, completion states, dates, metadata chips, and Markdown
-/// rendering.
+/// Rendering fixtures for tests, isolated debug launches and the explicit
+/// Load Sample Library action. Never inserted into a new personal library.
 public enum SampleData {
     /// Local, previewable files for the explicit sample-library loader and isolated UI checks.
     @MainActor
@@ -97,7 +93,7 @@ public enum SampleData {
 
     #if DEBUG
     /// A separate, persistent test library. It is never seeded into an
-    /// existing library, including an ordinary first-run sample collection.
+    /// existing library, including a previously generated sample collection.
     @MainActor static func prepareLinkedSamples(at root: URL, snoozedAt: Date? = nil) async throws {
         let files = FileStore(root: root)
         try await files.ensureRoot()

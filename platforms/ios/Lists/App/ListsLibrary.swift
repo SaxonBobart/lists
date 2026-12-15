@@ -10,17 +10,20 @@ final class ListsLibrary {
     let store: ItemStore
     let openings: LibraryOpenings
     private var startup: Task<Void, Error>?
+    private let seedExamples: Bool
     private let prepareSamples: (@MainActor () async throws -> Void)?
 
     init(store: ItemStore, openings: LibraryOpenings = LibraryOpenings(),
-         prepareSamples: (@MainActor () async throws -> Void)? = nil) {
+         seedExamples: Bool = false, prepareSamples: (@MainActor () async throws -> Void)? = nil) {
         self.store = store
         self.openings = openings
+        self.seedExamples = seedExamples
         self.prepareSamples = prepareSamples
     }
 
     private static func makeDefault() -> ListsLibrary {
         let root = StorageRoot.defaultListsDirectory()
+        var seedExamples = false
         var samples: (@MainActor () async throws -> Void)?
         #if DEBUG
         let arguments = ProcessInfo.processInfo.arguments
@@ -33,17 +36,20 @@ final class ListsLibrary {
             samples = { try await SampleData.prepareLinkedSamples(at: root) }
         } else if arguments.contains("--attachment-sample-data") {
             samples = { try await SampleData.prepareAttachmentSamples(at: root) }
+        } else {
+            seedExamples = StorageRoot.sampleDirectory(in: arguments) != nil
         }
         #endif
         return ListsLibrary(store: ItemStore(store: FileStore(root: root)),
-                            openings: LibraryOpenings(defaults: .standard), prepareSamples: samples)
+                            openings: LibraryOpenings(defaults: .standard),
+                            seedExamples: seedExamples, prepareSamples: samples)
     }
 
     func prepare() async throws {
         if let startup { return try await startup.value }
-        let load = Task { @MainActor [store, prepareSamples] in
+        let load = Task { @MainActor [store, seedExamples, prepareSamples] in
             try await prepareSamples?()
-            try await store.bootstrap()
+            try await store.bootstrap(seedingExamplesIfEmpty: seedExamples)
         }
         startup = load
         try await load.value
