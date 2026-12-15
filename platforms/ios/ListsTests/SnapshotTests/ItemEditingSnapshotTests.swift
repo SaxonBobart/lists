@@ -88,9 +88,32 @@ import XCTest
         let title = try XCTUnwrap(textView("quickcapture.title", in: host.view))
         let body = try XCTUnwrap(textView("quickcapture.body", in: host.view))
         XCTAssertTrue(title.isFirstResponder)
-        title.insertText("Inspection")
+        var typed = ""
+        for character in "Sample packing list 🧳" {
+            title.insertText(String(character))
+            typed.append(character)
+            await Task.yield()
+            host.view.layoutIfNeeded()
+            XCTAssertEqual(title.text, typed)
+            XCTAssertEqual(title.selectedRange, NSRange(location: typed.utf16.count, length: 0))
+        }
+        try await Task.sleep(for: .milliseconds(120))
+        XCTAssertEqual(title.text, typed)
+        XCTAssertEqual(title.selectedRange, NSRange(location: typed.utf16.count, length: 0))
         title.insertText("\n")
         XCTAssertTrue(body.isFirstResponder)
+        func button(_ id: String, in view: UIView) -> UIButton? {
+            if let button = view as? UIButton, button.accessibilityIdentifier == id { return button }
+            for child in view.subviews {
+                if let match = button(id, in: child) { return match }
+            }
+            return nil
+        }
+        let accessory = try XCTUnwrap(body.inputAccessoryView)
+        let checklist = try XCTUnwrap(button("markdown.toolbar.task", in: accessory))
+        checklist.sendActions(for: .touchUpInside)
+        try await Task.sleep(for: .milliseconds(80))
+        XCTAssertEqual(body.text, "- [ ] ")
         body.insertText("Service history")
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertTrue(title.becomeFirstResponder())
@@ -99,10 +122,10 @@ import XCTest
         try await Task.sleep(for: .milliseconds(150))
         XCTAssertEqual(title.text, "Questions")
         XCTAssertTrue(body.isFirstResponder)
-        XCTAssertEqual(body.text, "- [ ] Book a test drive\n- [ ] Check **brakes**\nService history")
+        XCTAssertEqual(body.text, "- [ ] Book a test drive\n- [ ] Check **brakes**\n- [ ] Service history")
         XCTAssertEqual(body.selectedRange.location, "- [ ] Book a test drive\n- [ ] Check **brakes**".utf16.count)
         body.insertText("!")
-        XCTAssertTrue(body.text.hasSuffix("**brakes**!\nService history"))
+        XCTAssertTrue(body.text.hasSuffix("**brakes**!\n- [ ] Service history"))
     }
 
     func testPasteDraft() async throws {

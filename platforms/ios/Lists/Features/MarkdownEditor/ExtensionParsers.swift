@@ -150,11 +150,17 @@ enum MarkdownSyntax {
     }
 
     static func lineRanges(in source: NSString, selection: NSRange) -> [NSRange] {
-        guard source.length > 0 else { return [] }
         let selection = clamped(selection, length: source.length)
         if selection.length == 0 {
-            let probe = min(selection.location, max(0, source.length - 1))
-            return [source.lineRange(for: NSRange(location: probe, length: 0))]
+            // An empty document and the position after a final newline both
+            // have an editable paragraph. Looking one character back would
+            // style the previous paragraph instead.
+            if source.length == 0 { return [selection] }
+            if selection.location == source.length,
+               [0x0A, 0x0D, 0x2028, 0x2029].contains(source.character(at: source.length - 1)) {
+                return [selection]
+            }
+            return [source.lineRange(for: selection)]
         }
 
         let lastTouched = min(source.length - 1, max(selection.location, NSMaxRange(selection) - 1))
@@ -172,7 +178,7 @@ enum MarkdownSyntax {
 
     static func lineContent(in source: NSString, range: NSRange) -> String {
         var line = source.substring(with: range)
-        while line.last == "\n" || line.last == "\r" {
+        while line.last?.isNewline == true {
             line.removeLast()
         }
         return line

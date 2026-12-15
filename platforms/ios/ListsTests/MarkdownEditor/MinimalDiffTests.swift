@@ -645,6 +645,30 @@ struct MinimalDiffTests {
         #expect(result.selection == NSRange(location: 5, length: 4))
     }
 
+    @Test func lineActionsStartEmptyParagraphsAndPlaceTheCaretAfterTheMarker() {
+        for source in ["", "Other\n", "Other\r\n", "👋\n\n", "- [x] Prior\n"] {
+            for (action, prefix) in [(ToolbarAction.task, "- [ ] "), (.bullet, "- "), (.numbered, "1. "),
+                                     (.heading(2), "## "), (.blockquote, "> ")] {
+                let caret = NSRange(location: source.utf16.count, length: 0)
+                let inserted = action.apply(to: source, selection: caret)
+                #expect(inserted.source == source + prefix)
+                #expect(inserted.selection == NSRange(location: inserted.source.utf16.count, length: 0))
+                let removed = action.apply(to: inserted.source, selection: inserted.selection)
+                #expect(removed.source == source && removed.selection == caret)
+            }
+        }
+    }
+
+    @Test func mixedChecklistFormattingRetainsNestedChecksAndDoesNotTouchTheNextLine() {
+        let text = "Groceries\n    - [x] Pears 🍐\n    - Apples\nOther"
+        let selection = NSRange(location: 0, length: (text as NSString).range(of: "Other").location)
+        let added = ToolbarAction.task.apply(to: text, selection: selection)
+        #expect(added.source == "- [ ] Groceries\n    - [x] Pears 🍐\n    - [ ] Apples\nOther")
+        #expect(NSMaxRange(added.selection) == (added.source as NSString).range(of: "Other").location)
+        let removed = ToolbarAction.task.apply(to: added.source, selection: added.selection)
+        #expect(removed.source == "Groceries\n    Pears 🍐\n    Apples\nOther")
+    }
+
     @Test func formatMenuLineActionsApplyExpectedPrefixes() {
         #expect(ToolbarAction.bullet.apply(
             to: "Thing",

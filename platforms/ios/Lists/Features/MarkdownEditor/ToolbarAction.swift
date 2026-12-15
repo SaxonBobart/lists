@@ -316,26 +316,33 @@ private func toggleLinePrefix(_ target: LineMarkerKind,
     let lineRanges = MarkdownSyntax.lineRanges(in: ns, selection: selection)
     guard !lineRanges.isEmpty else { return (source, selection) }
 
-    let lineKinds = lineRanges.map { range -> LineMarkerKind? in
-        let raw = ns.substring(with: range)
-        let lineContent = raw.hasSuffix("\n") ? String(raw.dropLast()) : raw
-        return detectLineMarkerKind(in: lineContent)
+    let lines = lineRanges.map { range in
+        let content = MarkdownSyntax.lineContent(in: ns, range: range)
+        let indent = content.prefix { $0 == " " || $0 == "\t" }
+        let text = String(content.dropFirst(indent.count))
+        return (start: range.location + indent.utf16.count, kind: detectLineMarkerKind(in: text),
+                prefixLength: detectLinePrefixLength(in: text))
     }
+    let lineKinds = lines.map(\.kind)
     let removingTarget = target != .paragraph && lineKinds.allSatisfy { $0 == target }
     var result = ns
     var newStart = selection.location
     var newEnd = NSMaxRange(selection)
 
-    for lineRange in lineRanges.reversed() {
-        let raw = ns.substring(with: lineRange)
-        let lineContent = raw.hasSuffix("\n") ? String(raw.dropLast()) : raw
-        let existingLen = detectLinePrefixLength(in: lineContent)
-        let lineStart = lineRange.location
-        let stripRange = NSRange(location: lineStart, length: existingLen)
+    for line in lines.reversed() {
+        // Applying Checklist to mixed text must keep existing checks and
+        // indentation. A uniformly formatted selection still toggles off.
+        if !removingTarget && line.kind == target { continue }
+        let stripRange = NSRange(location: line.start, length: line.prefixLength)
         let newPrefix = removingTarget ? "" : renderPrefix(target)
         result = result.replacingCharacters(in: stripRange, with: newPrefix) as NSString
 
         let newPrefixLen = (newPrefix as NSString).length
+        if selection.length == 0 && newStart <= line.start {
+            newStart = line.start + newPrefixLen
+            newEnd = newStart
+            continue
+        }
         newStart = adjustedPosition(newStart,
                                     replacing: stripRange,
                                     replacementLength: newPrefixLen)
@@ -370,12 +377,6 @@ private func detectLinePrefixLength(in line: String) -> Int {
         return hashes + 1
     }
     if let marker = ListMarker.detect(in: line) {
-        // For prefix-toggle purposes we strip the entire marker
-        // including the trailing space. Leading indent is preserved
-        // by NOT being part of the strip (we strip from line start +
-        // indent ... line start + contentStart).
-        // To keep the algorithm simple here we strip the WHOLE prefix
-        // including indent — toolbar toggle resets indent too.
         return marker.contentStart
     }
     return 0
