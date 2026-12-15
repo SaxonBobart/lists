@@ -29,6 +29,7 @@ struct SidebarListsCollectionView: UIViewRepresentable {
     /// list taps and expand/collapse stay available, while list management
     /// gestures and Recently Deleted are hidden.
     var isMoveMode: Bool = false
+    var selectedDestination: SidebarSelection? = nil
     /// Bridge for the FAB-drag-to-list create path (see `SidebarListsBridge`).
     let bridge: SidebarListsBridge
     /// The collection view's measured content height, reported back to the host
@@ -187,13 +188,10 @@ extension SidebarListsCollectionView {
         /// padding.
         private static let disclosureTapWidth: CGFloat = 56
 
-        private struct RowState: Equatable {
-            let name: String
-            let color: String
-            let icon: String
-            let count: Int
-            let hasChildren: Bool
-            let isCollapsed: Bool
+        private enum RowState: Equatable {
+            case list(name: String, color: String, icon: String, count: Int,
+                      hasChildren: Bool, isCollapsed: Bool, selected: Bool)
+            case recentlyDeleted(count: Int, selected: Bool)
         }
 
         // MARK: Tree
@@ -213,13 +211,14 @@ extension SidebarListsCollectionView {
         }
 
         private func rowState(for list: ItemList, hasChildren: Bool) -> RowState {
-            RowState(
+            .list(
                 name: list.name,
                 color: list.color.rawValue,
                 icon: list.icon,
                 count: openItemCount(for: list.id),
                 hasChildren: hasChildren,
-                isCollapsed: parent?.collapsed.contains(list.id) ?? false
+                isCollapsed: parent?.collapsed.contains(list.id) ?? false,
+                selected: parent?.selectedDestination == .list(list.id)
             )
         }
 
@@ -269,6 +268,14 @@ extension SidebarListsCollectionView {
                     changed.append(row)
                 }
             }
+            if let parent, !parent.isMoveMode {
+                let state = RowState.recentlyDeleted(count: parent.deletedCount,
+                                                      selected: parent.selectedDestination == .recentlyDeleted)
+                nextState[.recentlyDeleted] = state
+                if previous.contains(.recentlyDeleted), renderedState[.recentlyDeleted] != state {
+                    changed.append(.recentlyDeleted)
+                }
+            }
             renderedState = nextState
             if !changed.isEmpty {
                 snapshot.reconfigureItems(changed)
@@ -300,13 +307,18 @@ extension SidebarListsCollectionView {
                 .margins(.vertical, 7)
                 .margins(.horizontal, 16)
                 var background = UIBackgroundConfiguration.listCell()
+                let selected = parent.selectedDestination == .list(id)
                 if coordinator.highlightedNestId == id {
                     background.backgroundColor = UIColor(ListsTokens.listColor(list.color)).withAlphaComponent(0.30)
+                } else if selected {
+                    background.backgroundColor = UIColor(ListsTokens.listColor(list.color)).withAlphaComponent(0.18)
                 }
                 cell.backgroundConfiguration = background
                 cell.accessibilityIdentifier = "sidebar.list.\(id)"
                 cell.accessibilityLabel = count > 0 ? "\(list.name), \(count)" : list.name
                 cell.accessibilityTraits.insert(.button)
+                if selected { cell.accessibilityTraits.insert(.selected) }
+                else { cell.accessibilityTraits.remove(.selected) }
                 cell.onAccessibilityActivate = { onTap(list) }
                 if hasChildren {
                     let actionName = isCollapsed ? "Expand" : "Collapse"
@@ -343,9 +355,15 @@ extension SidebarListsCollectionView {
                 }
                 .margins(.vertical, 7)
                 .margins(.horizontal, 16)
+                let selected = parent.selectedDestination == .recentlyDeleted
+                var background = UIBackgroundConfiguration.listCell()
+                if selected { background.backgroundColor = .systemGray4 }
+                cell.backgroundConfiguration = background
                 cell.accessibilityIdentifier = "sidebar.recentlyDeleted"
                 cell.accessibilityLabel = count > 0 ? "Recently Deleted, \(count)" : "Recently Deleted"
                 cell.accessibilityTraits.insert(.button)
+                if selected { cell.accessibilityTraits.insert(.selected) }
+                else { cell.accessibilityTraits.remove(.selected) }
                 cell.onAccessibilityActivate = onTap
                 cell.accessibilityCustomActions = nil
             }

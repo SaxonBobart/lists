@@ -176,6 +176,16 @@ import XCTest
         }
         host.view.layoutIfNeeded()
         try await Task.sleep(for: .milliseconds(1500))
+        func focusedField(_ view: UIView) -> String? {
+            if view.isFirstResponder, view is UITextView || view is UITextField {
+                return view.accessibilityIdentifier ?? String(describing: type(of: view))
+            }
+            for child in view.subviews {
+                if let field = focusedField(child) { return field }
+            }
+            return nil
+        }
+        XCTAssertNil(focusedField(window), "A reading page must not take focus on presentation.", file: file, line: line)
         let format = UIGraphicsImageRendererFormat(for: UITraitCollection(userInterfaceStyle: style))
         host.view.layoutIfNeeded()
         let image = UIGraphicsImageRenderer(bounds: host.view.bounds, format: format).image { _ in

@@ -26,6 +26,23 @@ struct DatabaseItemsView: View {
     }
 }
 
+enum DatabaseBoardLayout {
+    /// Fit a whole board when readable columns will fit. A dense board
+    /// keeps its scroll and the next column peeks in at the trailing edge.
+    static func columnWidth(available width: CGFloat, columns: Int, size: DynamicTypeSize) -> CGFloat {
+        let standard: CGFloat = size.isAccessibilitySize ? 408 : 300
+        let single = min(standard, max(180, width - 32))
+        guard columns > 1, !size.isAccessibilitySize else { return single }
+        let minimum: CGFloat = size > .large ? 294 : 248
+        let capacity = floor((width - 32 + 12) / (minimum + 12))
+        guard capacity >= 2 else { return single }
+        let visible = min(CGFloat(columns), capacity)
+        let peek: CGFloat = CGFloat(columns) > visible ? 20 : 0
+        let fit = floor((width - 32 - (visible - 1) * 12 - peek) / visible)
+        return min(352, max(minimum, fit))
+    }
+}
+
 private struct DatabaseItemsContent: View {
     let store: ItemStore
     let list: ItemList
@@ -266,7 +283,8 @@ private struct DatabaseItemsContent: View {
     }
     private func board(_ groups: [DatabaseQuery.Group]) -> some View {
         GeometryReader { geometry in
-            let columnWidth = min(max(180, geometry.size.width - 32), dynamicTypeSize.isAccessibilitySize ? 408 : 300)
+            let columnWidth = DatabaseBoardLayout.columnWidth(available: geometry.size.width, columns: groups.count,
+                                                             size: dynamicTypeSize)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(groups) { group in

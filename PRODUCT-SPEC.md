@@ -12,6 +12,12 @@ This is the single behavior standard for the app. iOS is the source of truth for
 - Lists may have sections.
 - Items may have one parent item for sub-item hierarchy workflows.
 - Lists may nest under other lists (Apple Notes-style hybrid): any list can hold items and child lists.
+- Home stays the starting point on iPhone. On iPad the same list tree and
+  pinned destinations can stay beside the selected list. The detail starts
+  with the default capture list. Renaming or moving the list keeps it selected.
+  A narrow window collapses the sidebar into the navigation stack. Quick Add
+  uses the default list or the list you drag it onto. The detail's Add
+  control keeps its local placement and list-specific defaults.
 - Markdown body text is part of the item, not a separate note system.
 - The single link button offers Internal Link or External Link from every
   Markdown editing surface, including table cells. Internal Link uses the item
@@ -562,6 +568,11 @@ Behavior worth preserving:
   jumping to a heading places the caret at the end of its first line.
   Following another document and going Back restores the previous reading
   position or editing selection. Code samples do not create backlinks.
+  On a wide iPad, Contents can stay open beside the document as you write.
+  Heading changes update the outline after a short pause. Folds follow
+  heading anchors through edits. Option-Command-O toggles Contents.
+  Compact windows use the same sheet as iPhone. Find shows each match in
+  context and selects the corresponding text in the original.
 - Return in the title hops into the body; property controls stay on the page.
 - During inline row editing, the trailing affordance for these types is a
   **document glyph** ("open as a page"); the open-the-page actions are labeled

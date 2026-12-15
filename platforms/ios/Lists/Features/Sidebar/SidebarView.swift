@@ -10,7 +10,7 @@ private struct SidebarContentHeightKey: PreferenceKey {
     }
 }
 
-/// Sidebar / Home — the NavigationStack root.
+/// Home is the phone's navigation root and the iPad's persistent sidebar.
 ///
 /// Layout:
 /// 1. **Auto-Lists** — full-width colored tiles: Today / Scheduled / Flagged /
@@ -75,196 +75,33 @@ struct SidebarView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
+    // Keep the split container alive at compact widths so resizing an
+    // iPad window never replaces the active editor with a different stack.
+    @State private var splitSelection: SidebarSelection?
+    @State private var compactColumn: NavigationSplitViewColumn = .sidebar
+    @State private var splitVisibility: NavigationSplitViewVisibility = .all
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    private var usesSplitView: Bool {
+        #if targetEnvironment(macCatalyst) || os(visionOS)
+        true
+        #else
+        UIDevice.current.userInterfaceIdiom == .pad
+        #endif
+    }
+
+    private var splitDestination: SidebarSelection {
+        SidebarSelection.resolved(splitSelection, in: store.lists, defaultList: defaultCaptureList,
+                                  visible: autoListPrefs.visible, choosingDestination: isDestinationModeActive)
+    }
+
+    private var highlightedRow: SidebarSelection? {
+        usesSplitView && sizeClass == .regular ? splitDestination : nil
+    }
+
     var body: some View {
         ListHierarchyRevealHost(session: hierarchyReveal, store: store) {
-        NavigationStack(path: $path) {
-            VStack(spacing: 0) {
-                    ZStack(alignment: .bottom) {
-                        Color(.systemGroupedBackground).ignoresSafeArea()
-
-                        sidebarList
-                            .allowsHitTesting(!isSearchActive)
-                            .accessibilityHidden(isSearchActive)
-
-                        if isSearchActive && !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                SearchResultsView(
-                                    store: store,
-                                    query: searchText,
-                                    scope: searchScope,
-                                    calendarPreferences: calendarPreferences,
-                                    moveSession: moveSession,
-                                    documentLinkSession: documentLinkSession,
-                                    onMoveStarted: {
-                                        cancelSearch()
-                                    },
-                                    onDocumentLinkStarted: {
-                                        cancelSearch()
-                                    },
-                                    onOpenItem: { searchFieldFocused = false }
-                                )
-                                    .background(Color(.systemBackground))
-                        }
-                    }
-            }
-            .sheet(isPresented: $showingCalendarConnections) { CalendarConnectionSheet(store: store) }
-            .task { await CalendarConnections.shared.refresh(store: store) }
-            .task {
-                for await _ in NotificationCenter.default.notifications(named: .EKEventStoreChanged) {
-                    try? await Task.sleep(for: .seconds(1))
-                    await CalendarConnections.shared.refresh(store: store)
-                }
-            }
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .active { Task { await CalendarConnections.shared.refresh(store: store) } }
-            }
-            .modifier(LibrarySearchPresentation(text: searchTextBinding, isPresented: $isSearchActive, focused: $searchFieldFocused))
-            .onChange(of: isSearchActive) { _, active in
-                if !active { cancelSearch() }
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !isDestinationModeActive && !isSearchActive {
-                    BottomControlRow(aboveKeyboard: searchFieldFocused) { bottomSearchControls }
-                }
-            }
-            .navigationTitle(!isSearchActive && dynamicTypeSize.isAccessibilitySize ? "Lists" : "")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if !isSearchActive && !dynamicTypeSize.isAccessibilitySize {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Text("Lists")
-                            .font(.title2.bold())
-                            .fixedSize()
-                    }
-                    .sharedBackgroundVisibility(.hidden)
-                }
-                if !isSearchActive && !documentLinkSession.isActive {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Menu {
-                            Button("Import Markdown", systemImage: "square.and.arrow.down") { choosingMarkdownFile = true }
-                                .disabled(moveSession.isActive)
-                                .accessibilityIdentifier("sidebar.import.markdown")
-                            Button("Connect Calendar", systemImage: "calendar.badge.plus") { showingCalendarConnections = true }
-                                .disabled(moveSession.isActive)
-                                .accessibilityIdentifier("sidebar.calendarconnection")
-                            ClipboardUndoButton()
-                            Button {
-                                showingEditLists = true
-                            } label: {
-                                Label("Edit Pinned Lists", systemImage: "pin.fill")
-                            }
-                            .accessibilityIdentifier("sidebar.menu.editPinned")
-                            .disabled(moveSession.isActive)
-                            Button {
-                                showingSettings = true
-                            } label: {
-                                Label("Settings", systemImage: "gear")
-                            }
-                            .accessibilityIdentifier("sidebar.menu.settings")
-                        } label: {
-                            Image(systemName: "ellipsis")
-                                .accessibilityLabel("More")
-                        }
-                        .accessibilityIdentifier("sidebar.menu")
-                    }
-                }
-            }
-            .navigationDestination(for: SmartList.self) { smartList in
-                switch smartList {
-                case .today:
-                    TodayView(
-                        store: store,
-                        defaultNewItemType: effectiveDefaultNewItemType,
-                        calendarPreferences: calendarPreferences,
-                        moveSession: moveSession,
-                        documentLinkSession: documentLinkSession
-                    )
-                case .tags:
-                    TagsOverviewView(
-                        store: store,
-                        calendarPreferences: calendarPreferences,
-                        moveSession: moveSession,
-                        documentLinkSession: documentLinkSession
-                    )
-                default:
-                    SmartListScreen(
-                        store: store,
-                        smartList: smartList,
-                        defaultNewItemType: effectiveDefaultNewItemType,
-                        calendarPreferences: calendarPreferences,
-                        moveSession: moveSession,
-                        documentLinkSession: documentLinkSession
-                    )
-                }
-            }
-            .navigationDestination(for: ItemList.self) { list in
-                ListDetailView(
-                    store: store,
-                    list: list,
-                    autoListPrefs: autoListPrefs,
-                    calendarPreferences: calendarPreferences,
-                    moveSession: moveSession,
-                    documentLinkSession: documentLinkSession
-                )
-            }
-            .navigationDestination(for: SystemDestination.self) { dest in
-                switch dest {
-                case .tags:
-                    TagsOverviewView(
-                        store: store,
-                        calendarPreferences: calendarPreferences,
-                        moveSession: moveSession,
-                        documentLinkSession: documentLinkSession
-                    )
-                case .recentlyDeleted: RecentlyDeletedView(store: store)
-                }
-            }
-            .sheet(isPresented: $showingNewList) { ListEditSheet(store: store) }
-            .sheet(item: $editingList) { list in
-                ListEditSheet(existing: list, store: store)
-            }
-            .sheet(item: $newSubListParent) { parent in
-                ListEditSheet(store: store, initialParentId: parent.id)
-            }
-            // Full-screen because moving a list can involve navigating the
-            // nested list tree.
-            .fullScreenCover(item: $movingList) { list in
-                ParentPickerSheet(
-                    store: store,
-                    movingListId: list.id,
-                    initialSelection: list.parentId
-                ) { newParent in
-                    Task { do { try await store.moveList(list.id, toParent: newParent) } catch { operationError = error.localizedDescription } }
-                }
-            }
-            .sheet(isPresented: $showingSettings) {
-                SettingsView(
-                    store: store,
-                    autoListPrefs: autoListPrefs,
-                    listViewPrefs: listViewPrefs,
-                    calendarPreferences: calendarPreferences
-                )
-                    .presentationDetents([.large])
-            }
-            .sheet(isPresented: $showingEditLists) {
-                EditListsSheet(store: store, autoListPrefs: autoListPrefs)
-            }
-            .modifier(MarkdownFileImporter(selecting: $choosingMarkdownFile, store: store) { detailItem = $0 })
-            .sheet(item: $captureTarget) { target in
-                QuickCaptureSheet(
-                    store: store,
-                    defaultListId: target.listId,
-                    defaultSection: target.section,
-                    defaultNewItemType: effectiveDefaultNewItemType,
-                    onOpenCreatedItem: { detailItem = $0 }
-                )
-            }
-            .itemDetailCover(
-                item: $detailItem,
-                store: store,
-                onBeginMove: beginMove,
-                onBeginDocumentLink: beginDocumentLink
-            )
-        }
+            navigation
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if moveSession.isActive {
@@ -297,7 +134,230 @@ struct SidebarView: View {
         .itemMutationErrorAlert($operationError, title: "Couldn’t Update List")
     }
 
+    @ViewBuilder
+    private var navigation: some View {
+        if usesSplitView {
+            let destination = splitDestination
+            NavigationSplitView(columnVisibility: $splitVisibility, preferredCompactColumn: $compactColumn) {
+                home
+                    .navigationSplitViewColumnWidth(min: 306, ideal: 348, max: 432)
+            } detail: {
+                NavigationStack {
+                    switch destination {
+                    case .smart(let smartList):
+                        smartPage(smartList)
+                    case .list(let id):
+                        if let list = store.lists.first(where: { $0.id == id && $0.deletedAt == nil }) {
+                            listPage(list)
+                        }
+                    case .recentlyDeleted:
+                        RecentlyDeletedView(store: store)
+                    }
+                }
+                .id(destination)
+            }
+            .navigationSplitViewStyle(.balanced)
+            .onChange(of: destination, initial: true) { _, current in
+                if splitSelection != current { splitSelection = current }
+            }
+        } else {
+            NavigationStack(path: $path) {
+                home
+                    .navigationDestination(for: SmartList.self, destination: smartPage)
+                    .navigationDestination(for: ItemList.self, destination: listPage)
+                    .navigationDestination(for: SystemDestination.self) { destination in
+                        switch destination {
+                        case .tags: smartPage(.tags)
+                        case .recentlyDeleted: RecentlyDeletedView(store: store)
+                        }
+                    }
+            }
+        }
+    }
+
+    private func select(_ destination: SidebarSelection) {
+        if usesSplitView {
+            searchFieldFocused = false
+            splitSelection = destination
+            compactColumn = .detail
+        } else {
+            switch destination {
+            case .smart(let smartList): path.append(smartList)
+            case .list(let id):
+                if let list = store.lists.first(where: { $0.id == id && $0.deletedAt == nil }) {
+                    path.append(list)
+                }
+            case .recentlyDeleted: path.append(SystemDestination.recentlyDeleted)
+            }
+        }
+    }
+
+    @ViewBuilder private func smartPage(_ smartList: SmartList) -> some View {
+        switch smartList {
+        case .today:
+            TodayView(store: store, defaultNewItemType: effectiveDefaultNewItemType,
+                      calendarPreferences: calendarPreferences, moveSession: moveSession,
+                      documentLinkSession: documentLinkSession)
+        case .tags:
+            TagsOverviewView(store: store, calendarPreferences: calendarPreferences,
+                             moveSession: moveSession, documentLinkSession: documentLinkSession)
+        default:
+            SmartListScreen(store: store, smartList: smartList, defaultNewItemType: effectiveDefaultNewItemType,
+                            calendarPreferences: calendarPreferences, moveSession: moveSession,
+                            documentLinkSession: documentLinkSession)
+        }
+    }
+
+    private func listPage(_ list: ItemList) -> some View {
+        ListDetailView(store: store, list: list, autoListPrefs: autoListPrefs,
+                       calendarPreferences: calendarPreferences, moveSession: moveSession,
+                       documentLinkSession: documentLinkSession)
+    }
+
+    private var home: some View {
+        VStack(spacing: 0) {
+            ZStack(alignment: .bottom) {
+                Color(.systemGroupedBackground).ignoresSafeArea()
+
+                sidebarList
+                    .allowsHitTesting(!isSearchActive)
+                    .accessibilityHidden(isSearchActive)
+
+                if isSearchActive && !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    SearchResultsView(
+                        store: store,
+                        query: searchText,
+                        scope: searchScope,
+                        calendarPreferences: calendarPreferences,
+                        moveSession: moveSession,
+                        documentLinkSession: documentLinkSession,
+                        onMoveStarted: {
+                            cancelSearch()
+                        },
+                        onDocumentLinkStarted: {
+                            cancelSearch()
+                        },
+                        onOpenItem: { searchFieldFocused = false },
+                        onOpenList: usesSplitView ? { select(.list($0.id)) } : nil
+                    )
+                        .background(Color(.systemBackground))
+                }
+            }
+        }
+        .sheet(isPresented: $showingCalendarConnections) { CalendarConnectionSheet(store: store) }
+        .task { await CalendarConnections.shared.refresh(store: store) }
+        .task {
+            for await _ in NotificationCenter.default.notifications(named: .EKEventStoreChanged) {
+                try? await Task.sleep(for: .seconds(1))
+                await CalendarConnections.shared.refresh(store: store)
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await CalendarConnections.shared.refresh(store: store) } }
+        }
+        .modifier(LibrarySearchPresentation(text: searchTextBinding, isPresented: $isSearchActive, focused: $searchFieldFocused))
+        .onChange(of: isSearchActive) { _, active in
+            if !active { cancelSearch() }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !isDestinationModeActive && !isSearchActive {
+                BottomControlRow(aboveKeyboard: searchFieldFocused) { bottomSearchControls }
+            }
+        }
+        .navigationTitle(!isSearchActive && dynamicTypeSize.isAccessibilitySize ? "Lists" : "")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !isSearchActive && !dynamicTypeSize.isAccessibilitySize {
+                ToolbarItem(placement: .topBarLeading) {
+                    Text("Lists")
+                        .font(.title2.bold())
+                        .fixedSize()
+                }
+                .sharedBackgroundVisibility(.hidden)
+            }
+            if !isSearchActive && !documentLinkSession.isActive {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button("Import Markdown", systemImage: "square.and.arrow.down") { choosingMarkdownFile = true }
+                            .disabled(moveSession.isActive)
+                            .accessibilityIdentifier("sidebar.import.markdown")
+                        Button("Connect Calendar", systemImage: "calendar.badge.plus") { showingCalendarConnections = true }
+                            .disabled(moveSession.isActive)
+                            .accessibilityIdentifier("sidebar.calendarconnection")
+                        ClipboardUndoButton()
+                        Button {
+                            showingEditLists = true
+                        } label: {
+                            Label("Edit Pinned Lists", systemImage: "pin.fill")
+                        }
+                        .accessibilityIdentifier("sidebar.menu.editPinned")
+                        .disabled(moveSession.isActive)
+                        Button {
+                            showingSettings = true
+                        } label: {
+                            Label("Settings", systemImage: "gear")
+                        }
+                        .accessibilityIdentifier("sidebar.menu.settings")
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .accessibilityLabel("More")
+                    }
+                    .accessibilityIdentifier("sidebar.menu")
+                }
+            }
+        }
+        .sheet(isPresented: $showingNewList) { ListEditSheet(store: store) }
+        .sheet(item: $editingList) { list in
+            ListEditSheet(existing: list, store: store)
+        }
+        .sheet(item: $newSubListParent) { parent in
+            ListEditSheet(store: store, initialParentId: parent.id)
+        }
+        // Full-screen because moving a list can involve navigating the
+        // nested list tree.
+        .fullScreenCover(item: $movingList) { list in
+            ParentPickerSheet(
+                store: store,
+                movingListId: list.id,
+                initialSelection: list.parentId
+            ) { newParent in
+                Task { do { try await store.moveList(list.id, toParent: newParent) } catch { operationError = error.localizedDescription } }
+            }
+        }
+        .sheet(isPresented: $showingSettings) {
+            SettingsView(
+                store: store,
+                autoListPrefs: autoListPrefs,
+                listViewPrefs: listViewPrefs,
+                calendarPreferences: calendarPreferences
+            )
+                .presentationDetents([.large])
+        }
+        .sheet(isPresented: $showingEditLists) {
+            EditListsSheet(store: store, autoListPrefs: autoListPrefs)
+        }
+        .modifier(MarkdownFileImporter(selecting: $choosingMarkdownFile, store: store) { detailItem = $0 })
+        .sheet(item: $captureTarget) { target in
+            QuickCaptureSheet(
+                store: store,
+                defaultListId: target.listId,
+                defaultSection: target.section,
+                defaultNewItemType: effectiveDefaultNewItemType,
+                onOpenCreatedItem: { detailItem = $0 }
+            )
+        }
+        .itemDetailCover(
+            item: $detailItem,
+            store: store,
+            onBeginMove: beginMove,
+            onBeginDocumentLink: beginDocumentLink
+        )
+    }
+
     // MARK: - Bottom search controls
+
+    private var showsSidebarControls: Bool { usesSplitView && sizeClass == .regular }
+    private var sidebarControlSize: CGFloat { showsSidebarControls ? 52 : 64 }
 
     private var bottomSearchControls: some View {
         HStack(spacing: 12) {
@@ -305,7 +365,7 @@ struct SidebarView: View {
                 Button("Search", systemImage: "magnifyingglass", action: activateSearch)
                     .labelStyle(.iconOnly)
                     .font(.title2)
-                    .frame(width: 64, height: 64)
+                    .frame(width: sidebarControlSize, height: sidebarControlSize)
                     .glassEffect(.regular.interactive(), in: Circle())
                     .accessibilityIdentifier("sidebar.search.open")
                 Spacer(minLength: 0)
@@ -329,7 +389,9 @@ struct SidebarView: View {
         } else {
             FloatingAddButton(
                 tint: hoveredListTint ?? defaultCaptureListColor,
-                size: 64,
+                accessibilityLabel: showsSidebarControls ? "Quick Add to \(defaultCaptureList?.name ?? "Inbox")" : "New Item",
+                size: sidebarControlSize,
+                isSidebarShortcut: showsSidebarControls,
                 action: startDefaultCapture,
                 onDragChanged: { location in
                     let id = listsBridge.highlightListUnderFAB(globalPoint: location)
@@ -419,11 +481,12 @@ struct SidebarView: View {
                         collapsed: collapsed,
                         deletedCount: deletedCount,
                         isMoveMode: isDestinationModeActive,
+                        selectedDestination: highlightedRow,
                         bridge: listsBridge,
                         measuredHeight: $sidebarListsHeight,
-                        onTapList: { path.append($0) },
+                        onTapList: { select(.list($0.id)) },
                         onToggleCollapse: { toggleCollapsed($0) },
-                        onTapRecentlyDeleted: { path.append(SystemDestination.recentlyDeleted) },
+                        onTapRecentlyDeleted: { select(.recentlyDeleted) },
                         onNewSubList: { newSubListParent = $0 },
                         onMoveTo: { movingList = $0 },
                         onEditList: { editingList = $0 },
@@ -520,17 +583,20 @@ struct SidebarView: View {
 
     @ViewBuilder
     private func pinnedTileButton(_ smartList: SmartList) -> some View {
+        let selected = highlightedRow == .smart(smartList)
         let button = Button {
-            path.append(smartList)
+            select(.smart(smartList))
         } label: {
             SmartListTile(
                 smartList: smartList,
                 count: tileCount(for: smartList),
                 hideCount: !autoListPrefs.showTileCounts
-                    || smartList == .completed
+                    || smartList == .completed,
+                isSelected: selected
             )
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("sidebar.smartlist.\(smartList.rawValue)")
 
         if isDestinationModeActive {

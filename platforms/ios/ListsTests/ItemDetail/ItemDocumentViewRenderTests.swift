@@ -123,11 +123,41 @@ struct ItemDocumentViewRenderTests {
         #expect(visible.map(\.hasChildren) == [false, true, true, false, false, true, false])
         let travel = try #require(entries.first { $0.anchor == "travel" })
         let nested = try #require(entries.first { $0.anchor == "hotels" })
-        let folded = DocumentOutlineRow.visible(entries, folded: [travel.id, nested.id])
+        let folded = DocumentOutlineRow.visible(entries, folded: [travel.navigationKey, nested.navigationKey])
         #expect(folded.map(\.entry.title) == ["Trip", "Travel", "Receipts", "Scans"])
-        let reopened = DocumentOutlineRow.visible(entries, folded: [nested.id])
+        let longer = DocumentMarkdownIndex.outline(title: "Trip", body: "An earlier paragraph.\n" + body)
+        let afterEdit = DocumentOutlineRow.visible(longer, folded: [travel.navigationKey, nested.navigationKey])
+        #expect(afterEdit.map(\.entry.title) == folded.map(\.entry.title))
+        #expect(afterEdit.map(\.entry.id) != folded.map(\.entry.id))
+        let reopened = DocumentOutlineRow.visible(entries, folded: [nested.navigationKey])
         #expect(reopened.map(\.entry.anchor) == ["", "travel", "hotels", "hotels-1", "receipts", "scans"])
         #expect(reopened.map(\.id) == entries.filter { $0.title != "Brisbane" }.map(\.id))
+    }
+
+    @Test func documentFindLimitsExcerptsPreservesUTF16AndCountsLiteralMatches() throws {
+        let text = String(repeating: "👨‍👩‍👧‍👦 hello ", count: 400)
+        let source = "## Heading\n- [ ] Check the service history\n" + text + "service 🇦🇺 Service"
+        let results = DocumentMarkdownIndex.find(" service ", title: "Service log", body: source, limit: 3)
+        #expect(results.count == 3)
+        #expect(results[0].target == .title(NSRange(location: 0, length: 7)))
+        #expect(results[1].excerpt == "Check the service history")
+        for hit in results {
+            let range = try #require(hit.highlight)
+            #expect((hit.excerpt as NSString).substring(with: range).lowercased() == "service")
+            #expect(!hit.excerpt.contains("�"))
+            #expect(hit.excerpt.utf16.count < 150)
+        }
+        let all = DocumentMarkdownIndex.find("service", title: "Service log", body: source)
+        #expect(all.count == 4)
+        guard case .body(let range) = all[3].target else {
+            Issue.record("Expected the second service match in the body")
+            return
+        }
+        #expect((source as NSString).substring(with: range) == "Service")
+        let many = DocumentMarkdownIndex.find("o", title: "", body: text, limit: 81)
+        #expect(many.count == 81 && many.allSatisfy { $0.excerpt.utf16.count < 120 })
+        #expect(DocumentMarkdownIndex.find("[ ]", title: "", body: source).count == 1)
+        #expect(DocumentMarkdownIndex.find(" ", title: "Title", body: source).isEmpty)
     }
 
     @Test func navigatorIndexesUnsavedEditsAndSkipsCodeAndDeletedSources() async throws {
@@ -145,6 +175,48 @@ struct ItemDocumentViewRenderTests {
         #expect(result.links.map(\.destination) == [.internalItem(note.id, heading: "packing")])
         #expect(result.backlinks.map(\.sourceItemId) == [source.id])
         #expect(note.title == "Old")
+        let revised = await DocumentConnections.load(
+            itemID: note.id, title: "Travel", body: "[New](#flights)\n# Flights",
+            items: [note], lists: [], fileNames: [:], existingBacklinks: result.backlinks)
+        #expect(revised.links.map(\.destination) == [.internalItem(note.id, heading: "flights")])
+        #expect(revised.backlinks == result.backlinks)
+    }
+
+    @Test func documentFocusTracksItsOwnFieldsAndExcludesAdjacentSearch() throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.windows.first { $0.isKeyWindow }
+        let window = UIWindow(windowScene: scene)
+        let controller = UIViewController()
+        window.rootViewController = controller
+        let scroll = UIScrollView(frame: controller.view.bounds)
+        controller.view.addSubview(scroll)
+        let bridge = DocumentFocusBridge()
+        let title = UITextView()
+        let body = UITextView()
+        let cell = UITextView()
+        let tags = UITextField()
+        let inspector = UITextField()
+        bridge.titleView = title
+        bridge.bodyView = body
+        scroll.addSubview(title)
+        scroll.addSubview(body)
+        body.addSubview(cell)
+        scroll.addSubview(tags)
+        controller.view.addSubview(inspector)
+        window.makeKeyAndVisible()
+        defer {
+            window.endEditing(true)
+            window.isHidden = true
+            previous?.makeKeyAndVisible()
+        }
+        for input in [title, body, cell, tags] as [UIView] {
+            #expect(bridge.owns(input))
+            #expect(input.becomeFirstResponder())
+            #expect(bridge.isEditingDocument)
+        }
+        #expect(inspector.becomeFirstResponder())
+        #expect(!bridge.owns(inspector))
+        #expect(!bridge.isEditingDocument)
     }
 
     @Test func readingJumpLeavesKeyboardHiddenAndEditingJumpPreservesHeading() async throws {

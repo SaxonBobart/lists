@@ -12,6 +12,7 @@ struct SearchResultsView: View {
     var onMoveStarted: () -> Void = {}
     var onDocumentLinkStarted: () -> Void = {}
     var onOpenItem: () -> Void = {}
+    var onOpenList: ((ItemList) -> Void)?
 
     @State private var detailItem: Item?
     @State private var lingeringIds: Set<UUID> = []
@@ -71,15 +72,23 @@ struct SearchResultsView: View {
             .disabled(documentLinkSession.isActive && !documentLinkSession.canPick(item))
             .accessibilityIdentifier("search.result.\(item.id.uuidString.lowercased())")
         case .list(let list):
-            NavigationLink(value: list) {
-                Label {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(list.name).foregroundStyle(.primary)
-                        Text("List · " + location(list.parentId)).font(.caption).foregroundStyle(.secondary)
-                    }
-                } icon: { Image(systemName: list.icon).foregroundStyle(ListsTokens.listColor(list.color)) }
-                .frame(minHeight: 56)
-            }.accessibilityIdentifier("search.list.\(list.id)")
+            let label = Label {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(list.name).foregroundStyle(.primary)
+                    Text("List · " + location(list.parentId)).font(.caption).foregroundStyle(.secondary)
+                }
+            } icon: { Image(systemName: list.icon).foregroundStyle(ListsTokens.listColor(list.color)) }
+            .frame(minHeight: 56)
+            if let onOpenList {
+                Button { onOpenList(list) } label: {
+                    label.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("search.list.\(list.id)")
+            } else {
+                NavigationLink(value: list) { label }
+                    .accessibilityIdentifier("search.list.\(list.id)")
+            }
         case .file(let file):
             Button {
                 onOpenItem()

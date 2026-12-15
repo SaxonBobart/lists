@@ -145,6 +145,100 @@ struct DatabaseRenderTests {
         #expect(preferences.savedViewID(for: list.id) == nil)
     }
 
+    @Test func viewNamesFitBesideTheSidebarAndScrollAtNarrowWidths() async throws {
+        let views = [("Shortlist", "table"), ("Progress", "columns"), ("Registration", "calendar")].map { name, layout in
+            var view = DatabaseView()
+            view.name = name
+            view.layout = layout
+            return view
+        }
+        for (width, size, scrolls) in [(CGFloat(486), DynamicTypeSize.large, false), (393, .large, true),
+                                      (486, .accessibility1, true), (800, .large, false)] {
+            let tabs = SavedViewTabs(views: views, selectedID: views[1].id, tint: .blue, allLayout: .list,
+                                     availableLayouts: [.list, .columns, .table], onSelect: { _ in },
+                                     onSetAllLayout: { _ in }, onNew: {}, onEdit: { _ in }, onEditProperties: {},
+                                     onDelete: { _ in })
+            try await render(tabs.frame(width: width), name: "tab-space-\(Int(width))-\(size.isAccessibilitySize)",
+                             width: width, size: size, scheme: .light) { host in
+                @MainActor func overflowing(_ view: UIView) -> Bool {
+                    if let scroll = view as? UIScrollView, scroll.contentSize.width > scroll.bounds.width + 1 { return true }
+                    return view.subviews.contains { overflowing($0) }
+                }
+                #expect(overflowing(host.view) == scrolls, "width \(width), size \(size)")
+            }
+        }
+    }
+
+    @Test func boardFitsThreeReadableColumnsWhenTheSidebarCloses() {
+        let full = DatabaseBoardLayout.columnWidth(available: 834, columns: 3, size: .large)
+        #expect(full >= 248 && 32 + 24 + 3 * full <= 834)
+        // A select field also has a fourth "No Status" drop target.
+        let withEmptyGroup = DatabaseBoardLayout.columnWidth(available: 834, columns: 4, size: .large)
+        let nextColumnX = 16 + 3 * (withEmptyGroup + 12)
+        #expect(withEmptyGroup >= 248 && nextColumnX < 834 && nextColumnX + withEmptyGroup > 834)
+        #expect(DatabaseBoardLayout.columnWidth(available: 486, columns: 3, size: .large) == 300)
+        #expect(DatabaseBoardLayout.columnWidth(available: 393, columns: 3, size: .large) == 300)
+        #expect(DatabaseBoardLayout.columnWidth(available: 834, columns: 3, size: .accessibility1) == 408)
+        #expect(DatabaseBoardLayout.columnWidth(available: 834, columns: 0, size: .large) == 300)
+        #expect(DatabaseBoardLayout.columnWidth(available: 320, columns: 1, size: .large) == 288)
+    }
+
+    @Test func openingALivePreviewReachesItsSavedTableInsideTheDocumentStack() async throws {
+        let (store, _, _, root) = try await fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        var list = ItemList(id: UUID().uuidString, name: "Models", icon: "folder", color: .blue,
+                            createdAt: .now, modifiedAt: .now, position: 1)
+        var view = DatabaseView()
+        view.name = "Shortlist"
+        list.databaseViews = [view]
+        try await store.addList(list)
+        try await store.add(Item(type: .note, title: "2019 hatchback", listId: list.id))
+        var note = Item(type: .note, title: "Research", listId: ItemList.inboxId)
+        let target = DocumentPreviewTarget.list(.init(id: list.id, viewID: view.id))
+        note.body = try #require(target.markdown(from: note, items: store.items, lists: store.lists))
+        try await store.add(note)
+
+        try await render(ItemDetailSheet(item: note, store: store), name: "linked-table-route", scheme: .light) { host in
+            @MainActor func preview(in view: UIView) -> MarkdownDocumentPreview? {
+                if view.accessibilityIdentifier?.hasPrefix("markdown.preview.overlay.") == true {
+                    var responder = view.next
+                    while let current = responder {
+                        if let card = current as? UIHostingController<MarkdownDocumentPreview> { return card.rootView }
+                        responder = current.next
+                    }
+                }
+                for child in view.subviews {
+                    if let found = preview(in: child) { return found }
+                }
+                return nil
+            }
+            @MainActor func visibleTable(in view: UIView) -> UIView? {
+                guard !view.isHidden else { return nil }
+                if view.accessibilityIdentifier == "database.table.scroll" { return view }
+                for child in view.subviews {
+                    if let table = visibleTable(in: child) { return table }
+                }
+                return nil
+            }
+            let card = try #require(preview(in: host.view))
+            #expect(card.block.target == target)
+            #expect(visibleTable(in: host.view) == nil)
+            card.perform(.open(card.block.target))
+            for _ in 0..<40 {
+                try await Task.sleep(for: .milliseconds(50))
+                if visibleTable(in: host.view) != nil { break }
+            }
+            // Wait for the push to finish. The arriving view is already in
+            // the hierarchy when most of it is still beyond the right edge.
+            try await Task.sleep(for: .milliseconds(600))
+            let table = try #require(visibleTable(in: host.view))
+            let point = table.convert(CGPoint(x: table.bounds.midX, y: table.bounds.midY), to: host.view)
+            let hit = try #require(host.view.hitTest(point, with: nil))
+            #expect(hit === table || hit.isDescendant(of: table))
+        }
+        #expect(ListViewPreferences().savedViewID(for: list.id) == nil)
+    }
+
     @Test func tableBoardAndDocumentRenderAndTitleHasNoDuplicateAccessory() async throws {
         let (store, list, note, root) = try await fixture()
         defer { try? FileManager.default.removeItem(at: root) }

@@ -474,40 +474,26 @@ enum DocumentMarkdownIndex {
             .nilIfEmpty ?? "Linked document"
     }
 
-    static func find(_ query: String, title: String, body: String) -> [DocumentFindResult] {
+    /// Build only the requested rows. A single pasted paragraph can hold
+    /// thousands of matches, so never copy that paragraph for every hit.
+    static func find(_ query: String, title: String, body: String, limit: Int = .max) -> [DocumentFindResult] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.isEmpty == false else { return [] }
+        guard !trimmed.isEmpty, limit > 0 else { return [] }
         let pattern = NSRegularExpression.escapedPattern(for: trimmed)
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
-            return []
-        }
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return [] }
         var results: [DocumentFindResult] = []
-
-        let titleNS = title as NSString
-        let titleRange = NSRange(location: 0, length: titleNS.length)
-        regex.enumerateMatches(in: title, range: titleRange) { match, _, _ in
-            guard let match else { return }
-            results.append(DocumentFindResult(
-                id: "title-\(match.range.location)",
-                excerpt: title.isEmpty ? "Untitled" : title,
-                target: .title(match.range)
-            ))
+        for (part, text) in [("title", title), ("body", body)] {
+            guard !Task.isCancelled, results.count < limit else { break }
+            let ns = text as NSString
+            regex.enumerateMatches(in: text, range: NSRange(location: 0, length: ns.length)) { match, _, stop in
+                guard !Task.isCancelled, let match else { stop.pointee = true; return }
+                let range = match.range
+                let target: DocumentFindTarget = part == "title" ? .title(range) : .body(range)
+                results.append(DocumentFindResult.matching(target, id: "\(part)-\(range.location)",
+                                                           in: ns, range: range))
+                if results.count == limit { stop.pointee = true }
+            }
         }
-
-        let bodyNS = body as NSString
-        let bodyRange = NSRange(location: 0, length: bodyNS.length)
-        regex.enumerateMatches(in: body, range: bodyRange) { match, _, _ in
-            guard let match else { return }
-            let line = bodyNS.lineRange(for: match.range)
-            let excerpt = bodyNS.substring(with: line)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            results.append(DocumentFindResult(
-                id: "body-\(match.range.location)",
-                excerpt: excerpt.isEmpty ? "Match" : excerpt,
-                target: .body(match.range)
-            ))
-        }
-
         return results
     }
 }
@@ -518,6 +504,9 @@ struct DocumentOutlineEntry: Identifiable, Hashable {
     let level: Int
     let target: DocumentOutlineTarget
     var anchor: String = ""
+
+    /// Edits before this section move offsets but keep its Markdown anchor.
+    var navigationKey: String { target == .title ? "title" : "body." + anchor }
 }
 
 enum DocumentOutlineTarget: Hashable {
@@ -553,6 +542,31 @@ struct DocumentFindResult: Identifiable, Hashable {
     let id: String
     let excerpt: String
     let target: DocumentFindTarget
+    var highlight: NSRange?
+
+    static func matching(_ target: DocumentFindTarget, id: String, in text: NSString,
+                         range: NSRange) -> DocumentFindResult {
+        let start = max(0, range.location - 30)
+        let end = min(text.length, min(NSMaxRange(range), range.location + 80) + 54)
+        let slice = text.rangeOfComposedCharacterSequences(for: NSRange(location: start, length: end - start))
+        let leading = text.substring(with: NSRange(location: slice.location, length: range.location - slice.location))
+        let visibleEnd = min(NSMaxRange(slice), NSMaxRange(range))
+        let hit = text.substring(with: NSRange(location: range.location, length: visibleEnd - range.location))
+        let trailing = text.substring(with: NSRange(location: visibleEnd, length: NSMaxRange(slice) - visibleEnd))
+        var before = leading.components(separatedBy: .newlines).last ?? ""
+        var after = trailing.components(separatedBy: .newlines).first ?? ""
+        if slice.location > 0 && before == leading {
+            before = "…" + before
+        } else {
+            // Remove a line's display markers only outside the matched text.
+            before = before.replacingOccurrences(
+                of: #"^\s*(?:#{1,6}\s+|>\s*|(?:[-+*]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)"#,
+                with: "", options: .regularExpression)
+        }
+        if NSMaxRange(slice) < text.length && after == trailing { after += "…" }
+        return DocumentFindResult(id: id, excerpt: before + hit + after, target: target,
+                                  highlight: NSRange(location: before.utf16.count, length: hit.utf16.count))
+    }
 }
 
 enum DocumentFindTarget: Hashable {
@@ -575,7 +589,7 @@ struct DocumentOutlineRow: Identifiable, Equatable {
             while let parent = parents.last, parent.level >= entry.level { parents.removeLast() }
             let hasChildren = entry.target != .title && index + 1 < entries.count
                 && entries[index + 1].level > entry.level
-            if !parents.contains(where: { folded.contains($0.id) }) {
+            if !parents.contains(where: { folded.contains($0.navigationKey) }) {
                 rows.append(Self(entry: entry, depth: parents.count, hasChildren: hasChildren))
             }
             if hasChildren { parents.append(entry) }
@@ -588,11 +602,11 @@ struct DocumentConnections: Sendable {
     let links: [DocumentLinkEntry]
     let backlinks: [DocumentBacklinkEntry]
 
-    /// Snapshot the library once per navigator presentation. Neither folding
-    /// a heading nor typing in Find should re-scan every other document.
+    /// Backlinks exclude the current document. While the inspector stays
+    /// open, body-only edits need to refresh just this page's outgoing links.
     @concurrent
     static func load(itemID: UUID, title: String, body: String, items: [Item], lists: [ItemList],
-                     fileNames: [UUID: String]) async -> Self {
+                     fileNames: [UUID: String], existingBacklinks: [DocumentBacklinkEntry]? = nil) async -> Self {
         var library = items
         guard let index = library.firstIndex(where: { $0.id == itemID && $0.deletedAt == nil }) else {
             return Self(links: [], backlinks: [])
@@ -601,8 +615,8 @@ struct DocumentConnections: Sendable {
         library[index].body = body
         let links = DocumentMarkdownIndex.links(in: library[index], items: library, lists: lists,
                                                 documentFileNames: fileNames)
-        let backlinks = DocumentMarkdownIndex.backlinks(to: itemID, items: library, lists: lists,
-                                                        documentFileNames: fileNames)
+        let backlinks = existingBacklinks ?? DocumentMarkdownIndex.backlinks(
+            to: itemID, items: library, lists: lists, documentFileNames: fileNames)
         return Self(links: links, backlinks: backlinks)
     }
 }

@@ -11,15 +11,18 @@ struct SmartListTile: View {
     let count: Int?           // nil = hide count
     var glyphSize: CGFloat = 16
     var isHovered: Bool = false
+    var isSelected: Bool = false
 
     /// Convenience init for built-in smart lists.
-    init(smartList: SmartList, count: Int, hideCount: Bool = false, isHovered: Bool = false) {
+    init(smartList: SmartList, count: Int, hideCount: Bool = false, isHovered: Bool = false,
+         isSelected: Bool = false) {
         self.icon = smartList.iconName
         self.label = smartList.displayName
         self.tint = ListsTokens.smartColor(smartList)
         self.count = hideCount ? nil : count
         self.glyphSize = smartList == .alarms ? 14 : 16
         self.isHovered = isHovered
+        self.isSelected = isSelected
     }
 
     /// Direct init for non-smart-list tiles (Tags, etc.).
@@ -63,7 +66,7 @@ struct SmartListTile: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: ListsRadius.xl, style: .continuous)
-                .strokeBorder(tint.opacity(isHovered ? 0.7 : 0), lineWidth: 2)
+                .strokeBorder(tint.opacity(isHovered || isSelected ? 0.7 : 0), lineWidth: 2)
         )
         .scaleEffect(isHovered ? 1.02 : 1.0)
         .animation(.easeOut(duration: 0.15), value: isHovered)

@@ -30,6 +30,8 @@ struct ItemDocumentView: View {
     @State private var activeSheet: ActiveSheet?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showsOutlineShortcut = false
+    @State private var showsContentsInspector = false
+    @Environment(\.horizontalSizeClass) private var documentSizeClass
     @State private var expandedNoteTools: Bool?
     @State private var navigatorOrigin: DocumentFocusBridge.ReadingPosition?
     @State private var returnPosition: DocumentFocusBridge.ReadingPosition?
@@ -77,8 +79,6 @@ struct ItemDocumentView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// True while a field on this page holds the keyboard — the hide-keyboard
     /// tick only shows then (like the inline editor's Done on the list screens).
-    /// Driven by keyboard show/hide notifications (observation only; no inset
-    /// handling, so it doesn't touch UIKit's keyboard avoidance).
     @State private var isEditing = false
     @State private var isTableSelectionActive = false
     @State private var hasCopySelection = false
@@ -149,6 +149,22 @@ struct ItemDocumentView: View {
         _propertyVisibility = State(initialValue: DocumentPropertyVisibility.load(for: item.id))
     }
 
+    private func editingBegan(_ event: Notification) {
+        guard let editor = event.object as? UIView, focusBridge.owns(editor) else { return }
+        withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.7)) {
+            isEditing = true
+        }
+    }
+
+    private func editingEnded(_ event: Notification) {
+        guard let editor = event.object as? UIView, focusBridge.owns(editor) else { return }
+        // Wait for a focus transfer between title, body, cells, tags or
+        // properties to settle before hiding the editing controls.
+        DispatchQueue.main.async {
+            if !focusBridge.isEditingDocument { isEditing = false }
+        }
+    }
+
     private var documentContent: some View {
         ScrollViewReader { _ in
             ScrollView {
@@ -183,6 +199,7 @@ struct ItemDocumentView: View {
                     onEditTags: revealTagField,
                     onEndEditingTags: { showTagField = false }
                 )
+                .frame(maxWidth: UIDevice.current.userInterfaceIdiom == .phone ? .infinity : 784)
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { documentWidth = $0 }
             .onScrollGeometryChange(for: Bool.self) { geometry in
@@ -216,24 +233,16 @@ struct ItemDocumentView: View {
         .navigationBarBackButtonHidden(true)
         .toolbar { toolbarContent }
         .toolbarBackground(.visible, for: .navigationBar)
-        // Animate the toggle so the tick rides iOS 26's liquid-glass toolbar
-        // morph (separating in/out) instead of snapping — same spring as the
-        // inline editor's Done on the list screens.
-        // An external keyboard may focus a text view without showing the
-        // software keyboard. Keep the same exit affordance in both cases.
-        .onReceive(NotificationCenter.default.publisher(for: UITextView.textDidBeginEditingNotification)) { event in
-            guard let editor = event.object as? UITextView, focusBridge.owns(editor) else { return }
-            withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.7)) { isEditing = true }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UITextView.textDidEndEditingNotification)) { event in
-            guard let editor = event.object as? UITextView, focusBridge.owns(editor) else { return }
-            DispatchQueue.main.async {
-                if !focusBridge.isEditingDocument { isEditing = false }
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { isEditing = true }
-        }
+        // A keyboard can belong to another page, the inspector's search
+        // field, or a sheet. Only this page's inputs own its Done button.
+        .onReceive(NotificationCenter.default.publisher(for: UITextView.textDidBeginEditingNotification),
+                   perform: editingBegan)
+        .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification),
+                   perform: editingBegan)
+        .onReceive(NotificationCenter.default.publisher(for: UITextView.textDidEndEditingNotification),
+                   perform: editingEnded)
+        .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidEndEditingNotification),
+                   perform: editingEnded)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
             refreshRestoredKeyboardIfNeeded()
             // Restoring focus can precede keyboard avoidance's final layout.
@@ -245,12 +254,6 @@ struct ItemDocumentView: View {
             // already-visible keyboard instead of posting another did-show.
             refreshRestoredKeyboardIfNeeded()
             DispatchQueue.main.async { focusBridge.revealFocusedSelection() }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { isEditing = false }
-            // Hiding the keyboard can be a title/body → tags focus transfer.
-            // Keep an explicitly revealed field mounted for this document's
-            // lifetime so its pending focus and uncommitted text survive.
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
             // Promote the local debounced draft before the app's inactive
@@ -407,8 +410,26 @@ struct ItemDocumentView: View {
         }
     }
 
+    // The inspector installs its own presentation and navigation scope.
+    // Keep the phone stack untouched, even while an inspector is collapsed.
+    @ViewBuilder private var adaptiveDocument: some View {
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            documentContent
+        } else {
+            documentContent
+                .inspector(isPresented: $showsContentsInspector) {
+                    if showsContentsInspector {
+                        navigatorSheet.inspectorColumnWidth(min: 296, ideal: 324, max: 420)
+                    }
+                }
+                .onChange(of: documentSizeClass) { _, size in
+                    if size == .compact { showsContentsInspector = false }
+                }
+        }
+    }
+
     private var attachmentContent: some View {
-        documentContent
+        adaptiveDocument
         .disabled(isImportingAttachment)
         .confirmationDialog(
             "Add Attachment",
@@ -584,13 +605,19 @@ struct ItemDocumentView: View {
         }
     }
 
+    private var hasRoomForContents: Bool {
+        UIDevice.current.userInterfaceIdiom != .phone && documentSizeClass == .regular && documentWidth >= 720
+    }
+
     @ToolbarContentBuilder
     private var documentToolbarActions: some ToolbarContent {
-        if showsOutlineShortcut && (!showsKeyboardAction || !showsCollapsedTitle && documentWidth >= 390) {
+        if hasRoomForContents || showsContentsInspector || (showsOutlineShortcut && (!showsKeyboardAction || !showsCollapsedTitle && documentWidth >= 390)) {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Contents", systemImage: "list.bullet", action: openNavigator)
                     .labelStyle(.iconOnly)
-                    .tint(Color.primary)
+                    .tint(showsContentsInspector ? ListsTokens.accent : Color.primary)
+                    .accessibilityAddTraits(showsContentsInspector ? .isSelected : [])
+                    .keyboardShortcut("o", modifiers: [.command, .option])
                     .accessibilityIdentifier("document.outline")
             }
         }
@@ -1702,11 +1729,43 @@ struct ItemDocumentView: View {
         activeSheet = sheet
     }
 
-    private func openNavigator() { presentNavigator(.navigator) }
+    private func openNavigator() {
+        if showsContentsInspector || hasRoomForContents {
+            withAnimation(reduceMotion ? nil : .smooth) {
+                showsContentsInspector.toggle()
+            }
+        } else {
+            presentNavigator(.navigator)
+        }
+    }
+
+    private func closeNavigator() {
+        if showsContentsInspector {
+            showsContentsInspector = false
+        } else {
+            activeSheet = nil
+        }
+    }
 
     private func completeNavigation(_ action: NavigatorAction) {
-        pendingNavigation = action
-        activeSheet = nil
+        guard showsContentsInspector else {
+            pendingNavigation = action
+            activeSheet = nil
+            return
+        }
+        let origin = focusBridge.position()
+        switch action {
+        case .jump, .find:
+            // The adjacent outline stays available while the writer works
+            // through headings and results in the same document.
+            break
+        case .document, .link:
+            closeFormatPanel(refocusesBody: false)
+            focusBridge.endEditing()
+            finalizeAndFlush()
+            showsContentsInspector = false
+        }
+        navigate(action, from: origin)
     }
 
     /// Sheet dismissal finishes before scrolling, changing first responder or
@@ -1716,33 +1775,37 @@ struct ItemDocumentView: View {
             let action = pendingNavigation
             navigatorOrigin = nil
             pendingNavigation = nil
-            switch action {
-            case nil: restorePosition(origin)
-            case .jump(let target):
-                focusBridge.jump(to: target, editing: origin.editing != nil)
-            case .document(let destination):
-                followDocument(destination, from: origin)
-            case .link(let link):
-                switch link.destination {
-                case .internalItem(let id, let heading):
-                    followDocument(BreadcrumbDestination(id: id, heading: heading), from: origin)
-                case .list(let destination):
-                    followList(destination, from: origin)
-                case .external(let url):
-                    restorePosition(origin)
-                    UIApplication.shared.open(url)
-                case .unresolved:
-                    focusBridge.focusBody(range: link.range)
-                    unavailableLinkMessage = "This link could not be found. Check the destination in the selected text."
-                }
-            case .find(let target):
-                switch target {
-                case .title(let range): focusBridge.focusTitle(range: range)
-                case .body(let range): focusBridge.focusBody(range: range)
-                }
-            }
+            if let action { navigate(action, from: origin) }
+            else { restorePosition(origin) }
         }
         restoreLinkSelectionAfterDismiss()
+    }
+
+    private func navigate(_ action: NavigatorAction, from origin: DocumentFocusBridge.ReadingPosition) {
+        switch action {
+        case .jump(let target):
+            focusBridge.jump(to: target, editing: origin.editing != nil)
+        case .document(let destination):
+            followDocument(destination, from: origin)
+        case .link(let link):
+            switch link.destination {
+            case .internalItem(let id, let heading):
+                followDocument(BreadcrumbDestination(id: id, heading: heading), from: origin)
+            case .list(let destination):
+                followList(destination, from: origin)
+            case .external(let url):
+                restorePosition(origin)
+                UIApplication.shared.open(url)
+            case .unresolved:
+                focusBridge.focusBody(range: link.range)
+                unavailableLinkMessage = "This link could not be found. Check the destination in the selected text."
+            }
+        case .find(let target):
+            switch target {
+            case .title(let range): focusBridge.focusTitle(range: range)
+            case .body(let range): focusBridge.focusBody(range: range)
+            }
+        }
     }
 
     private func restorePosition(_ position: DocumentFocusBridge.ReadingPosition) {
@@ -1794,11 +1857,12 @@ struct ItemDocumentView: View {
             items: store.items,
             lists: store.lists,
             documentFileNames: store.documentFileNamesById,
-            onClose: { activeSheet = nil },
+            onClose: closeNavigator,
             onSelectOutline: { completeNavigation(.jump($0.target)) },
             onOpenLink: { completeNavigation(.link($0)) },
             onOpenBacklink: { completeNavigation(.document(BreadcrumbDestination(id: $0.sourceItemId))) },
-            onSelectFindResult: { completeNavigation(.find($0.target)) }
+            onSelectFindResult: { completeNavigation(.find($0.target)) },
+            isInspector: showsContentsInspector
         )
     }
 

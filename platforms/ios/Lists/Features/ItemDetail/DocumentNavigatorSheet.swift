@@ -12,6 +12,7 @@ struct DocumentNavigatorSheet: View {
     let onOpenLink: (DocumentLinkEntry) -> Void
     let onOpenBacklink: (DocumentBacklinkEntry) -> Void
     let onSelectFindResult: (DocumentFindResult) -> Void
+    var isInspector = false
 
     @State private var selectedTab: DocumentNavigatorTab = .outline
     @State private var findText = ""
@@ -22,57 +23,144 @@ struct DocumentNavigatorSheet: View {
     @State private var connections: DocumentConnections?
     @State private var outline: [DocumentOutlineEntry] = []
 
+    private struct Revision: Equatable, Sendable {
+        let title: String
+        let body: String
+
+        @concurrent func headings() async -> [DocumentOutlineEntry] {
+            DocumentMarkdownIndex.outline(title: title, body: body)
+        }
+    }
+
+    private var revision: Revision { Revision(title: title, body: bodyText) }
+    @State private var indexedRevision: Revision?
+
     private var links: [DocumentLinkEntry] { connections?.links ?? [] }
     private var backlinks: [DocumentBacklinkEntry] { connections?.backlinks ?? [] }
 
-    private var findResults: [DocumentFindResult] {
-        DocumentMarkdownIndex.find(findText, title: title, body: bodyText)
+    private struct FindRequest: Equatable, Sendable {
+        let query: String
+        let source: Revision
+        let limit: Int
+
+        @concurrent func matches() async -> [DocumentFindResult] {
+            DocumentMarkdownIndex.find(query, title: source.title, body: source.body, limit: limit + 1)
+        }
+    }
+
+    @FocusState private var searching: Bool
+    @State private var found: [DocumentFindResult] = []
+    @State private var searched: FindRequest?
+    @State private var submitWhenReady: FindRequest?
+    @State private var rowLimit = 80
+    @State private var selectedHeading: String?
+
+    private var search: FindRequest {
+        FindRequest(query: findText.trimmingCharacters(in: .whitespacesAndNewlines), source: revision, limit: rowLimit)
+    }
+
+    private func excerpt(_ match: DocumentFindResult) -> Text {
+        guard let highlight = match.highlight, let range = Range(highlight, in: match.excerpt) else {
+            return Text(match.excerpt)
+        }
+        let prefix = String(match.excerpt[..<range.lowerBound])
+        let hit = Text(String(match.excerpt[range])).bold()
+        let suffix = String(match.excerpt[range.upperBound...])
+        return Text("\(prefix)\(hit)\(suffix)")
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                tabBar
-                    .padding(.horizontal, ListsSpacing.s5)
-                    .padding(.top, ListsSpacing.s4)
-                    .padding(.bottom, ListsSpacing.s5)
-
-                Group {
-                    switch selectedTab {
-                    case .outline:
-                        outlineView
-                    case .links:
-                        linksView
-                    case .find:
-                        findView
-                    case .attachments:
-                        attachmentsView
-                    }
+        presentation
+            .task(id: revision) {
+                let current = revision
+                // A side inspector can stay open while the user writes. Wait
+                // for a pause before parsing. A newer draft cancels this task.
+                if indexedRevision != nil {
+                    do { try await Task.sleep(for: .milliseconds(200)) }
+                    catch { return }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                let headings = await current.headings()
+                guard !Task.isCancelled else { return }
+                outline = headings
+                folded.formIntersection(headings.map(\.navigationKey))
+                if let selectedHeading, !headings.contains(where: { $0.navigationKey == selectedHeading }) {
+                    self.selectedHeading = nil
+                }
+                let retained = indexedRevision?.title == current.title ? connections?.backlinks : nil
+                let result = await DocumentConnections.load(itemID: currentItemId, title: current.title, body: current.body,
+                                                           items: items, lists: lists, fileNames: documentFileNames,
+                                                           existingBacklinks: retained)
+                guard !Task.isCancelled else { return }
+                connections = result
+                indexedRevision = current
             }
-            .background(ListsTokens.Background.base)
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done", systemImage: "checkmark", action: onClose)
+    }
+
+    @ViewBuilder private var presentation: some View {
+        if isInspector {
+            VStack(spacing: 0) {
+                HStack {
+                    Text("Contents").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Button("Hide Contents", systemImage: "xmark", action: onClose)
                         .labelStyle(.iconOnly)
-                        .tint(ListsTokens.accent)
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                        .controlSize(.large)
                         .accessibilityIdentifier("document.navigator.close")
                 }
+                .padding(.horizontal, ListsSpacing.s5)
+                .padding(.top, ListsSpacing.s5)
+                navigatorContent
             }
+            // Only the backdrop extends under the document's transparent
+            // keyboard accessory. Search and its results stay above it.
+            .background { ListsTokens.Background.base.ignoresSafeArea() }
+            .overlay {
+                HStack(spacing: 0) { Divider(); Spacer(minLength: 0) }
+                    .allowsHitTesting(false)
+            }
+        } else {
+            NavigationStack {
+                navigatorContent
+                    .navigationTitle(title)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done", systemImage: "checkmark", action: onClose)
+                                .labelStyle(.iconOnly)
+                                .tint(ListsTokens.accent)
+                                .accessibilityIdentifier("document.navigator.close")
+                        }
+                    }
+            }
+            .presentationDetents([.large])
+            .presentationDragIndicator(.hidden)
         }
-        .onAppear {
-            outline = DocumentMarkdownIndex.outline(title: title, body: bodyText)
+    }
+
+    private var navigatorContent: some View {
+        VStack(spacing: 0) {
+            tabBar
+                .padding(.horizontal, ListsSpacing.s5)
+                .padding(.top, ListsSpacing.s4)
+                .padding(.bottom, ListsSpacing.s5)
+
+            Group {
+                switch selectedTab {
+                case .outline:
+                    outlineView
+                case .links:
+                    linksView
+                case .find:
+                    findView
+                case .attachments:
+                    attachmentsView
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .task {
-            let result = await DocumentConnections.load(itemID: currentItemId, title: title, body: bodyText,
-                                                        items: items, lists: lists, fileNames: documentFileNames)
-            if !Task.isCancelled { connections = result }
-        }
-        .presentationDetents([.large])
-        .presentationDragIndicator(.hidden)
+        .background(ListsTokens.Background.base)
     }
 
     private var tabBar: some View {
@@ -109,16 +197,31 @@ struct DocumentNavigatorSheet: View {
         .background(.regularMaterial, in: Capsule())
     }
 
+    /// The source can change during the short indexing delay. A heading
+    /// tap must resolve against the current file, never a stale UTF-16 range.
+    private func openHeading(_ entry: DocumentOutlineEntry) {
+        if indexedRevision == revision || entry.target == .title {
+            if isInspector { selectedHeading = entry.navigationKey }
+            onSelectOutline(entry)
+        } else if let latest = DocumentMarkdownIndex.outline(title: title, body: bodyText)
+                    .first(where: { $0.anchor == entry.anchor && $0.title == entry.title }) {
+            if isInspector { selectedHeading = latest.navigationKey }
+            onSelectOutline(latest)
+        }
+    }
+
     private var outlineView: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(DocumentOutlineRow.visible(outline, folded: folded)) { row in
                     let title = row.entry.title.isEmpty ? "Untitled Heading" : row.entry.title
                     let isTitle = row.entry.target == .title
-                    let isFolded = folded.contains(row.id)
+                    let key = row.entry.navigationKey
+                    let isFolded = folded.contains(key)
+                    let selected = selectedHeading == key
                     HStack(spacing: 0) {
                         Button {
-                            onSelectOutline(row.entry)
+                            openHeading(row.entry)
                         } label: {
                             HStack(alignment: .firstTextBaseline, spacing: ListsSpacing.s3) {
                                 if isTitle {
@@ -138,12 +241,13 @@ struct DocumentNavigatorSheet: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                         .accessibilityHint(isTitle ? "Go to the top of the page" : "Go to heading")
                         .accessibilityIdentifier("document.navigator.heading.\(row.id)")
                         if row.hasChildren {
                             Button {
                                 withAnimation(reduceMotion ? nil : .snappy) {
-                                    if isFolded { folded.remove(row.id) } else { folded.insert(row.id) }
+                                    if isFolded { folded.remove(key) } else { folded.insert(key) }
                                 }
                             } label: {
                                 Image(systemName: isFolded ? "chevron.forward" : "chevron.down")
@@ -158,6 +262,13 @@ struct DocumentNavigatorSheet: View {
                         }
                     }
                     .padding(.leading, CGFloat(row.depth) * (dynamicTypeSize.isAccessibilitySize ? 8 : 16))
+                    .background {
+                        if selected {
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(ListsTokens.accent.opacity(0.14))
+                                .padding(.horizontal, -8)
+                        }
+                    }
                     if isTitle { Divider().padding(.vertical, ListsSpacing.s2) }
                 }
             }
@@ -190,6 +301,7 @@ struct DocumentNavigatorSheet: View {
                     Section("From this document") {
                         ForEach(links) { link in
                             Button { onOpenLink(link) } label: { linkRow(link) }
+                                .disabled(indexedRevision != revision)
                                 .buttonStyle(.plain)
                                 .accessibilityIdentifier("document.navigator.link.\(link.id)")
                         }
@@ -260,7 +372,9 @@ struct DocumentNavigatorSheet: View {
     }
 
     private var findView: some View {
-        VStack(spacing: 0) {
+        let request = search
+        let current = searched?.source == request.source && searched?.query == request.query
+        return VStack(spacing: 0) {
             HStack(spacing: ListsSpacing.s2) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(ListsTokens.Foreground.secondary)
@@ -268,33 +382,80 @@ struct DocumentNavigatorSheet: View {
                     .accessibilityIdentifier("document.navigator.search")
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
+                    .focused($searching)
+                    .submitLabel(.search)
+                    .onSubmit {
+                        if current {
+                            if let first = found.first { onSelectFindResult(first) }
+                        } else if !request.query.isEmpty {
+                            submitWhenReady = request
+                        }
+                    }
+                if !findText.isEmpty {
+                    Button("Clear Search", systemImage: "xmark.circle.fill") {
+                        findText = ""
+                        searching = true
+                    }
+                    .labelStyle(.iconOnly)
+                    .frame(width: 44, height: 44)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("document.navigator.clear")
+                }
             }
-            .padding(.horizontal, ListsSpacing.s4)
-            .frame(height: 44)
+            .padding(.leading, ListsSpacing.s4)
+            .padding(.trailing, findText.isEmpty ? ListsSpacing.s4 : 0)
+            .frame(minHeight: 44)
             .background(Color(.secondarySystemFill), in: Capsule())
             .padding(.horizontal, ListsSpacing.s5)
             .padding(.bottom, ListsSpacing.s4)
 
-            if findText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if request.query.isEmpty {
                 ContentUnavailableView("Find in document", systemImage: "magnifyingglass")
-            } else if findResults.isEmpty {
+            } else if !current {
+                ProgressView("Searching…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if found.isEmpty {
                 ContentUnavailableView.search(text: findText)
             } else {
-                List(findResults) { result in
-                    Button {
-                        onSelectFindResult(result)
-                    } label: {
-                        Text(result.excerpt)
-                            .font(ListsTypography.body)
-                            .foregroundStyle(ListsTokens.Foreground.primary)
-                            .lineLimit(2)
+                List {
+                    ForEach(found.prefix(searched?.limit ?? 0)) { result in
+                        Button {
+                            onSelectFindResult(result)
+                        } label: {
+                            excerpt(result)
+                                .font(ListsTypography.body)
+                                .foregroundStyle(ListsTokens.Foreground.primary)
+                                .lineLimit(3)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("document.navigator.result.\(result.id)")
+                        .listRowBackground(Color.clear)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("document.navigator.result.\(result.id)")
-                    .listRowBackground(Color.clear)
+                    if found.count > (searched?.limit ?? 0) {
+                        Button("Show More Matches") { rowLimit += 80 }
+                            .disabled(request != searched)
+                            .accessibilityIdentifier("document.navigator.more")
+                    }
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
+            }
+        }
+        .onAppear { searching = true }
+        .onChange(of: findText) { rowLimit = 80 }
+        .task(id: request) {
+            if submitWhenReady != request { submitWhenReady = nil }
+            guard !request.query.isEmpty else { found = []; searched = nil; return }
+            if request.source.body.utf8.count > 4096 {
+                do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+            }
+            let matches = await request.matches()
+            guard !Task.isCancelled else { return }
+            found = matches
+            searched = request
+            if submitWhenReady == request {
+                submitWhenReady = nil
+                if let first = found.first { onSelectFindResult(first) }
             }
         }
     }

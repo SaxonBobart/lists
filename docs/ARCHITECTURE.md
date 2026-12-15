@@ -9,6 +9,10 @@ target. Other clients and a shared cross-platform core are deferred.
 `ListsApp` creates one `ItemStore` rooted at app-private `Documents/Lists/`.
 `ContentView` hosts loading/recovery state and the shared `CalendarPreferences`;
 `SidebarView` owns navigation, search and the persistent `ItemMoveSession`.
+The phone uses a navigation stack. On iPad, `SidebarSelection` resolves an
+identity against live lists and pins inside one adaptive split view. The
+document's own stack handles linked pages and temporary saved views. The
+optional Contents inspector shares its navigator with the phone sheet.
 
 Screens mutate the store. `ItemStore` publishes optimistic state, serializes
 disk writes and retains failed field intents for retry. Its maintenance gate

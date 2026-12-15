@@ -72,12 +72,24 @@ final class DocumentFocusBridge {
         focusedEditor?.reloadInputViews()
     }
 
-    var isEditingDocument: Bool { focusedEditor != nil }
+    private var documentScroll: UIScrollView? {
+        bodyView?.enclosingDocumentScrollView ?? titleView?.enclosingDocumentScrollView
+    }
 
-    func owns(_ editor: UITextView) -> Bool {
+    var isEditingDocument: Bool {
+        func hasInput(in view: UIView) -> Bool {
+            if view.isFirstResponder && (view is UITextField || view is UITextView) { return true }
+            return view.subviews.contains(where: { hasInput(in: $0) })
+        }
+        if let documentScroll { return hasInput(in: documentScroll) }
+        return focusedEditor != nil
+    }
+
+    func owns(_ editor: UIView) -> Bool {
         if editor === titleView || editor === bodyView { return true }
-        guard let bodyView else { return false }
-        return editor.isDescendant(of: bodyView)
+        if let bodyView, editor.isDescendant(of: bodyView) { return true }
+        guard let documentScroll else { return false }
+        return editor.isDescendant(of: documentScroll)
     }
 
     private var focusedEditor: UITextView? {

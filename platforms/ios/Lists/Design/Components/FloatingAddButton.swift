@@ -21,6 +21,7 @@ struct FloatingAddButton: View {
     var glyphColor: Color?
     var accessibilityLabel: String = "New Item"
     var size: CGFloat = 64
+    var isSidebarShortcut: Bool
     /// Movement threshold (in points) before a touch is treated as a drag
     /// rather than a tap.
     var dragThreshold: CGFloat = 5
@@ -61,6 +62,7 @@ struct FloatingAddButton: View {
         glyphColor: Color? = nil,
         accessibilityLabel: String = "New Item",
         size: CGFloat = 64,
+        isSidebarShortcut: Bool = false,
         dragThreshold: CGFloat = 5,
         longPressDuration: Double = 0.45,
         action: @escaping () -> Void,
@@ -74,6 +76,7 @@ struct FloatingAddButton: View {
         self.glyphColor = glyphColor
         self.accessibilityLabel = accessibilityLabel
         self.size = size
+        self.isSidebarShortcut = isSidebarShortcut
         self.dragThreshold = dragThreshold
         self.longPressDuration = longPressDuration
         self.action = action
@@ -84,18 +87,51 @@ struct FloatingAddButton: View {
         self._isInteracting = isInteracting
     }
 
-    var body: some View {
+    private var roundButton: some View {
         Image(systemName: "plus")
             .font(.system(size: 25, weight: .semibold))
             .foregroundStyle(glyphColor ?? (tint == nil ? Color.primary : Color.white))
             .frame(width: size, height: size)
             .glassEffect(glassStyle, in: Circle())
+    }
+
+    @ViewBuilder
+    private var appearance: some View {
+        if isSidebarShortcut {
+            // Keep the drag's coordinate space and starting centre stable
+            // when the wider command gives way to a round, tinted control.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 7) {
+                    Image(systemName: "plus.circle.fill").font(.title3)
+                        .foregroundStyle(tint ?? .accentColor)
+                    Text("Quick Add").font(.body.weight(.medium))
+                }
+                .lineLimit(1)
+                .padding(.horizontal, 17)
+                .fixedSize(horizontal: true, vertical: false)
+                Image(systemName: "plus.circle.fill").font(.title2)
+                    .foregroundStyle(tint ?? .accentColor)
+                    .frame(width: size)
+            }
+            .frame(minHeight: size)
+            .glassEffect(.regular.interactive(), in: Capsule())
+            .opacity(isDragging ? 0 : 1)
+            .overlay { if isDragging { roundButton } }
+            .accessibilityElement(children: .ignore)
+            .accessibilityHint("Drag onto a list to add there.")
+        } else {
+            roundButton
+        }
+    }
+
+    var body: some View {
+        appearance
             .scaleEffect(isDragging ? 1.12 : 1.0)
             .shadow(color: .black.opacity(isDragging ? 0.30 : 0), radius: 14, x: 0, y: 8)
             .offset(dragOffset)
-            .contentShape(Circle())
+            .contentShape(Capsule())
             .accessibilityLabel(accessibilityLabel)
-            .accessibilityIdentifier("floating.add")
+            .accessibilityIdentifier(isSidebarShortcut ? "sidebar.quickadd" : "floating.add")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { action() }
             .animation(.easeOut(duration: 0.18), value: tint)

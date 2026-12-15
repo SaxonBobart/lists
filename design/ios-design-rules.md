@@ -122,7 +122,22 @@ Attachments/More actions. Related Items opens hierarchy navigation through the
 document menu. The old centered move-pill detail header is retired; item moves
 use the existing shelf.
 
+Keep writing to a readable column on wide screens. On iPad, use a trailing
+Contents inspector when the document has room. Keep the close action inside
+the inspector. Only a focused document input gets the keyboard checkmark.
+
 ## Sidebar list tree
+
+On iPad use the system split view and collapse it at compact widths. Mark
+the selected destination in the sidebar and expose its selected state to
+assistive technology. Distinguish the sidebar's draggable Quick Add from
+the current list's round Add control.
+
+Keep each list's accent on the navigation title. If a pale accent gets
+lost over the bar, blend the title toward the system label colour until
+it is legible. Use narrower gaps when the full row of saved views can
+fit that way. Preserve 44-point targets and allow scrolling for longer
+names and larger text.
 
 Sidebar `My Lists` renders user lists as a collapsible tree. Each row carries a leading 18×30pt chevron column; `SidebarRow`'s `indent` parameter adds 20pt of leading padding per depth level. Leaf rows reserve the same chevron column with an empty spacer so they align with sibling parents.
 
