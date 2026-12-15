@@ -341,6 +341,27 @@ final class CalendarMonthViewSnapshotTests: XCTestCase {
         .frame(width: 393, height: 80)
     }
 
+    func testCurrentTimeLeavesCardTextAndCheckboxVisible() {
+        let start = date(17, 5)
+        let task = entry(title: "Book the ferry", listId: "personal",
+                         start: start, end: start, allDay: false, type: .task)
+        let origin = CalendarTimelineGeometry.y(minute: 300)
+        let face = CGRect(x: 58, y: origin, width: 208, height: 44)
+        let view = ZStack(alignment: .topLeading) {
+            Color(.systemBackground)
+            CalendarTimelineEventFace(entry: task, color: .green, start: start, end: start, selected: false)
+                .frame(width: face.width, height: face.height)
+                .offset(x: face.minX, y: 16)
+            CalendarTimelineCurrentTime(date: date(17, 5, 9), calendar: calendar,
+                width: 393, column: 0, columnCount: 1, occupied: [face])
+                .offset(y: 16 + CalendarTimelineGeometry.y(minute: 309) - origin)
+        }
+        .environment(\.locale, Locale(identifier: "en_AU"))
+        .frame(width: 393, height: 76)
+        assertSnapshot(of: view, as: .image(layout: .fixed(width: 393, height: 76),
+                                             traits: SnapshotEnvironment.fixedLightTraits))
+    }
+
     func testCurrentTime_Light() {
         assertSnapshot(of: currentTimeView(), as: .image(layout: .fixed(width: 393, height: 80), traits: SnapshotEnvironment.fixedLightTraits))
     }

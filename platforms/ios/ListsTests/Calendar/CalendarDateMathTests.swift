@@ -352,6 +352,22 @@ struct CalendarDateMathTests {
         #expect(!CalendarTimelinePolicy.canResize(projected))
     }
 
+    @Test func currentTimeGuideSkipsBothOverlappingAndSideBySideTitles() {
+        let minute = CalendarTimelineGeometry.y(minute: 307)
+        let first = CGRect(x: 58, y: minute - 7, width: 108, height: 44)
+        let second = CGRect(x: 155, y: minute - 1, width: 63, height: 40)
+        let third = CGRect(x: 222, y: minute - 5, width: 160, height: 31)
+        let otherHour = CGRect(x: 56, y: minute + 48, width: 337, height: 50)
+        let result = CalendarTimelineGeometry.guideSegments(
+            y: minute, width: 393, excluding: [third, otherHour, second, first])
+        #expect(result == [56..<58, 218..<222, 382..<393])
+        #expect(CalendarTimelineGeometry.guideSegments(
+            y: minute, width: 393, excluding: [otherHour]) == [56..<393])
+        #expect(CalendarTimelineGeometry.guideSegments(
+            y: minute, width: 393, excluding: [CGRect(x: 50, y: minute, width: 400, height: 60)]).isEmpty)
+        #expect(CalendarTimelineGeometry.guideSegments(y: minute, width: 20, excluding: []).isEmpty)
+    }
+
     @Test func timelineGestureMathSnapsAndEnforcesMinimumDuration() {
         #expect(CalendarTimelinePolicy.snappedMinuteDelta(for: 17, hourHeight: 64) == 15)
         #expect(CalendarTimelinePolicy.snappedMinuteDelta(for: -17, hourHeight: 64) == -15)

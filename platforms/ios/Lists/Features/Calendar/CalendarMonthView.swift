@@ -125,7 +125,7 @@ struct CalendarMonthView: View {
         .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityHidden(!inMonth)
+        .accessibilityHidden(!inMonth || !calendar.isDate(month, equalTo: anchor, toGranularity: .month))
         .accessibilityLabel(day.formatted(date: .complete, time: .omitted))
         .accessibilityValue(accessibilityValue(for: entries.count))
         .dropDestination(for: String.self, isEnabled: inMonth) { payloads, _ in
@@ -180,12 +180,18 @@ struct CalendarMonthView: View {
             ForEach(pageMonths, id: \.self) { month in
                 let offset = month < (calendar.dateInterval(of: .month, for: anchor)?.start ?? anchor) ? -1
                     : (calendar.isDate(month, equalTo: anchor, toGranularity: .month) ? 0 : 1)
-                monthGrid(month)
-                    .frame(width: layout == .list ? nil : overviewWidth)
-                    .offset(y: (offset == -1 ? -previousHeight : CGFloat(offset) * pageHeight) + dragOffset)
-                    .allowsHitTesting(offset == 0 && !settling && abs(dragOffset) < 3)
-                    .accessibilityElement(children: offset == 0 ? .contain : .ignore)
-                    .accessibilityHidden(offset != 0)
+                // Hidden drop destinations can remain in the system's focus
+                // order even when their parent is clipped. Neighbouring grids
+                // exist only while the finger or settling animation needs them.
+                if offset == 0 || dragOffset != 0 || settling {
+                    monthGrid(month)
+                        .frame(width: layout == .list ? nil : overviewWidth)
+                        .offset(y: (offset == -1 ? -previousHeight : CGFloat(offset) * pageHeight) + dragOffset)
+                        .allowsHitTesting(offset == 0 && !settling && abs(dragOffset) < 3)
+                        .accessibilityElement(children: offset == 0 ? .contain : .ignore)
+                        .accessibilityHidden(offset != 0)
+                        .transition(.identity)
+                }
             }
         }
     }
@@ -253,6 +259,7 @@ struct CalendarMonthView: View {
                     if showWeekNumbers {
                         Text("\(calendar.component(.weekOfYear, from: week.id))")
                             .font(.caption2).foregroundStyle(.tertiary).frame(width: 24)
+                            .accessibilityHidden(!calendar.isDate(month, equalTo: anchor, toGranularity: .month))
                     }
                     ForEach(visibleDates(in: week.days), id: \.self) { day in
                         if calendar.isDate(day, equalTo: month, toGranularity: .month) {
@@ -306,6 +313,10 @@ struct CalendarMonthView: View {
                 case .second: selectedDate = day
                 }
             })
+        // The date and the numeric badge describe the same button. The
+        // previous and next months are present only for interactive paging.
+        .accessibilityElement(children: .ignore)
+        .accessibilityHidden(!calendar.isDate(month, equalTo: anchor, toGranularity: .month))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { selectedDate = day }
         .accessibilityAction(named: "Open day") { onOpenDay(day) }
@@ -447,6 +458,7 @@ private struct CalendarMonthDayLabel: View {
 
             entryIndicator
                 .frame(height: indicatorHeight)
+                .accessibilityHidden(true)
         }
         .padding(.top, 3)
         .frame(maxWidth: .infinity, minHeight: cellHeight, alignment: .top)

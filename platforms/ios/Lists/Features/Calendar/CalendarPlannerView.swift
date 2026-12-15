@@ -344,10 +344,11 @@ struct CalendarPlannerView: View {
     }
 
     private var rangeBar: some View {
+        // The grid already animates its paging. Change the title as soon as
+        // the incoming month dominates, together with the year in Back.
         Text(monthDisplayDate ?? anchor, format: ListsDensity.usesCalendarHeader ? .dateTime.month(.wide).year() : .dateTime.month(.wide))
             .font(.largeTitle.bold())
-            .contentTransition(.opacity)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: monthDisplayDate)
+            .contentTransition(.identity)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16)
             .padding(.vertical, 8)

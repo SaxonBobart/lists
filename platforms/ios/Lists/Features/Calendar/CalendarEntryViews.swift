@@ -28,6 +28,7 @@ struct CalendarAgendaEntryRow: View {
                 .disabled(!canToggle)
                 .opacity(canToggle ? 1 : 0.45)
                 .accessibilityLabel(entry.status == .completed ? "Mark incomplete" : "Mark complete")
+                .accessibilityValue(entry.title.isEmpty ? "Untitled" : entry.title)
                 .accessibilityIdentifier(
                     "\(resolvedIdentifier).toggle"
                 )
@@ -44,17 +45,17 @@ struct CalendarAgendaEntryRow: View {
                         Label(timeLabel, systemImage: entry.type.calendarSystemImage)
                         if entry.hasRecurrence {
                             Image(systemName: "repeat")
-                                .accessibilityHidden(true)
+                                .accessibilityLabel("Repeats")
                         }
                         if entry.reminderEnabled { Image(systemName: "bell").accessibilityLabel("Reminder") }
                         if entry.alarmEnabled { Image(systemName: "alarm").accessibilityLabel("Alarm") }
                         if entry.priority != .none {
                             Text(entry.priority == .high ? "!!!" : entry.priority == .medium ? "!!" : "!")
-                                .accessibilityLabel("\(entry.priority.rawValue) priority")
+                                .accessibilityLabel("Priority, \(entry.priority.displayName)")
                         }
                         if entry.flagged {
                             Image(systemName: "flag.fill")
-                                .accessibilityHidden(true)
+                                .accessibilityLabel("Flagged")
                         }
                         if entry.status == .missed {
                             Text("Missed")

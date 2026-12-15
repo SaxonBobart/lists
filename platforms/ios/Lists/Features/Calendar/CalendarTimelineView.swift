@@ -215,21 +215,11 @@ struct CalendarTimelineView: View {
             let preview = gesture.flatMap {
                 CalendarTimelineGeometry.preview($0, days: pageDays, width: geometry.size.width, calendar: calendar)
             }
-            let pageRadius = days.count / max(1, pageDays.count) + 1
-            let canvases = Dictionary(uniqueKeysWithValues: (-pageRadius...pageRadius).map { page in
-                let visible = neighboringDays(page)
-                return (page, CalendarTimelineCanvas(days: visible,
-                    targets: page == 0 ? targets : CalendarTimelineGeometry.targets(days: visible, index: index, width: geometry.size.width, calendar: calendar, markerHeight: markerHeight),
-                    preview: page == 0 ? preview : nil, selection: page == 0 ? selection : nil,
-                    width: geometry.size.width, calendar: calendar, tint: tint,
-                    color: colorForEntry, onOpen: onOpen, onDuplicate: onDuplicate,
-                    onAccessibleMove: accessibleMove, onAccessibleResize: accessibleResize, actionsForEntry: actionsForEntry))
-            })
             VStack(spacing: 0) {
                 CalendarTimelinePageStrip(width: geometry.size.width, paging: pageState, columns: pageDays.count) { page in
                     VStack(spacing: 0) {
-                        CalendarTimelineDayHeader(days: neighboringDays(page), calendar: calendar)
-                        CalendarTimelineAllDayBand(days: neighboringDays(page), index: index, calendar: calendar,
+                        CalendarTimelineDayHeader(days: page.map(neighboringDays) ?? [], calendar: calendar)
+                        CalendarTimelineAllDayBand(days: page.map(neighboringDays) ?? [], index: index, calendar: calendar,
                             height: editingAllDayHeight ?? pagingAllDayHeight,
                             color: colorForEntry, onOpen: onOpen, onDuplicate: onDuplicate, onDelete: onDelete, actionsForEntry: actionsForEntry)
                     }
@@ -259,7 +249,7 @@ struct CalendarTimelineView: View {
                             columns: visibleColumnCount, count: days.count, editing: false) == start + direction
                     },
                     pagingContent: AnyView(CalendarTimelinePageStrip(width: geometry.size.width, paging: pageState, columns: pageDays.count) { page in
-                        canvases[page]
+                        timelinePage(page, current: targets, preview: preview, width: geometry.size.width)
                     }),
                     onDuplicate: onDuplicate,
                     onDelete: onDelete, actionsForEntry: actionsForEntry
@@ -279,6 +269,27 @@ struct CalendarTimelineView: View {
         .onChange(of: scrollRequestID) { pageState.progress = 0; onPageProgress(0); selection = nil; gesture = nil; edgeAnchor = nil; editingAllDayHeight = nil }
         .onChange(of: selectedDate) { if gesture == nil { pageState.progress = 0; onPageProgress(0); edgeAnchor = nil; selection = nil } }
         .onChange(of: visibleColumnCount) { pageState.progress = 0; onPageProgress(0); selection = nil; gesture = nil; edgeAnchor = nil; editingAllDayHeight = nil }
+    }
+
+    /// The pinned hour gutter needs today's clock but no event controls.
+    /// Build targets for the requested pages only, including mid-swipe.
+    private func timelinePage(
+        _ page: Int?, current: [CalendarTimelineTarget], preview: CalendarTimelinePreview?, width: CGFloat
+    ) -> CalendarTimelineCanvas {
+        let visible = neighboringDays(page ?? 0)
+        let targets: [CalendarTimelineTarget]
+        switch page {
+        case nil: targets = []
+        case 0: targets = current
+        default:
+            targets = CalendarTimelineGeometry.targets(days: visible, index: index, width: width,
+                                                       calendar: calendar, markerHeight: markerHeight)
+        }
+        return CalendarTimelineCanvas(days: visible, targets: targets,
+            preview: page == 0 ? preview : nil, selection: page == 0 ? selection : nil,
+            width: width, calendar: calendar, tint: tint,
+            color: colorForEntry, onOpen: onOpen, onDuplicate: onDuplicate,
+            onAccessibleMove: accessibleMove, onAccessibleResize: accessibleResize, actionsForEntry: actionsForEntry)
     }
 
     private func neighboringDays(_ page: Int) -> [Date] {
@@ -365,7 +376,7 @@ private struct CalendarTimelinePageStrip<Content: View>: View {
     let width: CGFloat
     let paging: CalendarPagingState
     let columns: Int
-    @ViewBuilder let content: (Int) -> Content
+    @ViewBuilder let content: (Int?) -> Content
 
     var body: some View {
         let gutter = CalendarTimelineGeometry.gutter
@@ -387,8 +398,8 @@ private struct CalendarTimelinePageStrip<Content: View>: View {
             .frame(width: pageWidth, alignment: .leading)
             .clipped()
             .offset(x: gutter)
-            content(0)
-                .frame(width: width)
+            content(nil)
+                .frame(width: width, alignment: .leading)
                 .frame(width: gutter, alignment: .leading)
                 .clipped()
                 .allowsHitTesting(false)
@@ -501,6 +512,12 @@ struct CalendarTimelineCanvas: View {
     let onAccessibleResize: (CalendarEntry, CalendarTimelineGestureMode, Int) -> Void
     var actionsForEntry: ((CalendarEntry) -> ItemActions?)? = nil
 
+    private var occupiedFrames: [CGRect] {
+        var frames = targets.compactMap { preview?.entry?.id == $0.entry.id ? nil : $0.frame }
+        if let preview { frames.append(preview.frame) }
+        return frames
+    }
+
     var body: some View {
         let columnWidth = (width - CalendarTimelineGeometry.gutter) / CGFloat(max(1, days.count))
         ZStack(alignment: .topLeading) {
@@ -563,7 +580,7 @@ struct CalendarTimelineCanvas: View {
                 if let column = days.firstIndex(where: { calendar.isDate($0, inSameDayAs: context.date) }) {
                     let minute = CalendarTimelinePolicy.wallMinute(context.date, on: context.date, calendar: calendar)
                     CalendarTimelineCurrentTime(date: context.date, calendar: calendar,
-                        width: width, column: column, columnCount: days.count)
+                        width: width, column: column, columnCount: days.count, occupied: occupiedFrames)
                         .offset(y: CalendarTimelineGeometry.y(minute: CGFloat(minute)))
                 }
             }
@@ -581,6 +598,7 @@ struct CalendarTimelineCurrentTime: View {
     let width: CGFloat
     let column: Int
     let columnCount: Int
+    var occupied: [CGRect] = []
 
     var body: some View {
         let gutter = CalendarTimelineGeometry.gutter
@@ -593,12 +611,22 @@ struct CalendarTimelineCurrentTime: View {
                     .frame(width: gutter, height: 18)
                     .offset(y: nearestHourDelta)
             }
-            Rectangle().fill(Color.red.opacity(0.12))
-                .frame(width: width - gutter, height: 1)
-                .offset(x: gutter)
-            Rectangle().fill(Color.red)
-                .frame(width: columnWidth, height: 1.5)
-                .offset(x: gutter + CGFloat(column) * columnWidth)
+            let y = CalendarTimelineGeometry.y(minute: CGFloat(
+                CalendarTimelinePolicy.wallMinute(date, on: date, calendar: calendar)))
+            let today = gutter + CGFloat(column) * columnWidth
+            let segments = CalendarTimelineGeometry.guideSegments(y: y, width: width, excluding: occupied)
+            ForEach(segments, id: \.lowerBound) { segment in
+                Rectangle().fill(Color.red.opacity(0.12))
+                    .frame(width: segment.upperBound - segment.lowerBound, height: 1)
+                    .offset(x: segment.lowerBound)
+                let left = max(today, segment.lowerBound)
+                let right = min(today + columnWidth, segment.upperBound)
+                if right > left {
+                    Rectangle().fill(Color.red)
+                        .frame(width: right - left, height: 1.5)
+                        .offset(x: left)
+                }
+            }
             Text(date, format: Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
                 .hour(.defaultDigits(amPM: .omitted)).minute(.twoDigits))
                 .font(.caption2.weight(.semibold))

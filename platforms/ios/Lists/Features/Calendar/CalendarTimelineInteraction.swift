@@ -42,6 +42,22 @@ enum CalendarTimelineGeometry {
         return min(max(0, Int(floor((x - gutter) / size))), max(0, count - 1))
     }
 
+    /// A guide at this minute may cross several columns. Subtract the
+    /// union of the visible event faces so it never crosses their text.
+    static func guideSegments(y: CGFloat, width: CGFloat, excluding frames: [CGRect]) -> [Range<CGFloat>] {
+        guard width > gutter else { return [] }
+        let occupied = frames.filter { $0.minY - 1 <= y && y <= $0.maxY + 1 }
+            .sorted { $0.minX < $1.minX }
+        var start = gutter
+        var gaps: [Range<CGFloat>] = []
+        for frame in occupied where frame.maxX > start && frame.minX < width {
+            if frame.minX > start { gaps.append(start..<frame.minX) }
+            start = max(start, frame.maxX)
+        }
+        if start < width { gaps.append(start..<width) }
+        return gaps
+    }
+
     static func edgeDirection(x: CGFloat, width: CGFloat) -> Int {
         if x < gutter + 18 { return -1 }
         if x > width - 18 { return 1 }
