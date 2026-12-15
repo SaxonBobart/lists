@@ -7,6 +7,30 @@ import SnapshotTesting
 
 @MainActor
 final class SettingsViewSnapshotTests: XCTestCase {
+    // The native glass close button can vary by one RGB level between
+    // identical renders. Compare every pixel with a half-unit Lab tolerance.
+    private var settingsImage: Snapshotting<UIImage, UIImage> {
+        .image(precision: 1, perceptualPrecision: 0.995)
+    }
+
+    func testGlassRoundingDoesNotHideAMovedControl() {
+        func sample(level: CGFloat, offset: CGFloat = 0) -> UIImage {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let bounds = CGRect(x: 0, y: 0, width: 32, height: 32)
+            return UIGraphicsImageRenderer(bounds: bounds, format: format).image { renderer in
+                UIColor.white.setFill()
+                renderer.fill(bounds)
+                UIColor(white: level / 255, alpha: 1).setFill()
+                renderer.fill(CGRect(x: 5 + offset, y: 5, width: 22, height: 22))
+            }
+        }
+        let compare = settingsImage.diffing.diffV2
+        let reference = sample(level: 233)
+        XCTAssertNil(compare(reference, sample(level: 234)))
+        XCTAssertNotNil(compare(reference, sample(level: 233, offset: 1)))
+    }
+
     private func assertSettingsSnapshot(
         on config: ViewImageConfig,
         style: UIUserInterfaceStyle = .light,
@@ -76,7 +100,7 @@ final class SettingsViewSnapshotTests: XCTestCase {
         let image = UIGraphicsImageRenderer(bounds: host.view.bounds, format: format).image { _ in
             host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
         }
-        assertSnapshot(of: image, as: .image, file: file, testName: testName, line: line)
+        assertSnapshot(of: image, as: settingsImage, file: file, testName: testName, line: line)
     }
 
     func testSettings_iPhone16_Light() async throws {
