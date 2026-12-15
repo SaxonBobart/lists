@@ -2454,6 +2454,16 @@ public final class ItemStore {
         }
     }
 
+    /// Watch snapshots have no notification requirement. A completion always
+    /// refers to one specific document version, including its open occurrence.
+    func completeFromWatch(_ id: UUID, revision: String) async throws {
+        try await withMutationScope { [self] in
+            guard try await toggleDoneUngated(id, recordChange: true, watchRevision: revision) != nil else {
+                throw ItemCompletionChange.Unavailable()
+            }
+        }
+    }
+
     /// Recheck the delivered revision inside the writer. Overlapping alert
     /// actions must not snooze an item that has just been completed or moved.
     func snooze(_ receipt: ReminderReceipt, by delay: ReminderDelay, now: Date = .now) async throws -> Bool {
@@ -2511,7 +2521,8 @@ public final class ItemStore {
 
     private func toggleDoneUngated(_ id: UUID, recordChange: Bool = false,
                                     undo: ItemCompletionChange? = nil,
-                                    reminder: ReminderReceipt? = nil) async throws -> ItemCompletionChange? {
+                                    reminder: ReminderReceipt? = nil,
+                                    watchRevision: String? = nil) async throws -> ItemCompletionChange? {
         _ = try requireMutableItem(id)
         return try await enqueueWrite(
             "toggle item \(id)",
@@ -2525,6 +2536,13 @@ public final class ItemStore {
             // completion has settled, including the next occurrence.
             if let reminder, ReminderReceipt(original) != reminder {
                 throw ItemCompletionChange.Unavailable()
+            }
+            if let watchRevision {
+                guard !original.done,
+                      let document = try? FrontmatterCodec.encode(original),
+                      FrontmatterCodec.revision(document) == watchRevision else {
+                    throw ItemCompletionChange.Unavailable()
+                }
             }
             // A non-completable event has no done state to toggle — when it
             // passes, it's simply past.

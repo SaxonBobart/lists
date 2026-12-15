@@ -13,6 +13,9 @@ struct ListsApp: App {
     private let library = ListsLibrary.shared
 
     init() {
+        #if os(iOS) && !targetEnvironment(macCatalyst)
+        PhoneWatchSession.shared.start()
+        #endif
         let shortcuts = ShortcutLibrary(library: library)
         AppDependencyManager.shared.add(dependency: shortcuts)
         let routes = ListsRouteHandler { [library] route in library.openings.open(route.url) }
@@ -35,6 +38,9 @@ struct ListsApp: App {
                     }
                 }
                 .onChange(of: scenePhase) { _, phase in
+                    #if os(iOS) && !targetEnvironment(macCatalyst)
+                    if phase == .active { PhoneWatchSession.shared.publishSoon() }
+                    #endif
                     guard phase == .inactive else { return }
                     pendingWriteFlusher.flush(store: library.store)
                 }

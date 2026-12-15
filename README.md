@@ -3,8 +3,9 @@
 Lists keeps tasks, notes and events as local Markdown documents with YAML
 frontmatter. Write a note, give it a deadline or turn it into an event.
 The text, links and attachments stay with it. The project builds for iPhone,
-iPad, Mac and Apple Vision Pro. It is unpublished and still in development. No account or Lists
-cloud service is required. A dated
+iPad, Mac and Apple Vision Pro, with a companion for Apple Watch. It is
+unpublished and still in development. No account or Lists cloud service is
+required. A dated
 [Home reference](design/screens/home-2026-10-27.jpg) uses an isolated sample library.
 
 ## Current app
@@ -44,15 +45,18 @@ cloud service is required. A dated
 - Shortcuts can create a task, reminder, note or event and open Today or
   Calendar. The calendar widget shows the date and offers shortcuts without
   displaying any personal entries. Settings explains the available actions.
+- The watch shows a summary of the paired iPhone’s day. Capture a task,
+  reminder, note or timed event, or mark a task complete. Changes wait on
+  the watch for confirmation from iPhone. The phone schedules reminders.
 
 Alarms currently use ordinary local notifications. The app has no AlarmKit
 alarms, invitation responses, two-way calendar updates, cloud sync or
-collaboration. Each installation has its own library. See
+collaboration. Each main app installation has its own library. See
 [the roadmap](docs/ROADMAP.md) for verification still needed before release.
 
 ## Storage
 
-Each installation stores a private library under `Documents/Lists/`.
+The main app stores a private library under `Documents/Lists/`.
 
 ```text
 Lists/
@@ -87,7 +91,7 @@ Display preferences and incoming-calendar connection mappings stay device-local.
 ## Build and test
 
 The active project is `platforms/ios/`. Development uses Xcode 27 and
-Swift 6.4 in Swift 6 language mode. The minimum iOS and visionOS versions are 26. XcodeGen
+Swift 6.4 in Swift 6 language mode. The minimum iOS, visionOS and watchOS versions are 26. XcodeGen
 owns project generation and Xcode resolves the Swift packages.
 
 ```sh
@@ -101,6 +105,10 @@ Choose an installed iPhone, iPad or visionOS simulator, a supported device or My
 team. To work with examples in Debug, add `--linked-document-sample-data`
 as a launch argument. This selects an isolated sample library. Remove the
 argument to return to the ordinary library.
+
+Use the `ListsWatch` scheme for the companion. The Debug argument
+`--watch-sample-data` keeps a separate schedule and local queue with all
+phone transfers disabled. Use paired devices to test real delivery.
 
 `ListsTests` uses Swift Testing for logic/integration coverage and XCTest with
 SnapshotTesting for iOS visual contracts. The logic and integration tests

@@ -18,6 +18,16 @@ Mac. On visionOS, `SpatialEditingTools` observes focus within one document,
 including table cells, and presents that bar in a bottom ornament.
 An inline row keeps its own controls beside the edit.
 
+The iOS destination embeds the `ListsWatch` companion. It shares only
+`Core/Companion` data types and assets. A versioned WatchConnectivity
+message contains a bounded agenda, a single intent to capture or complete,
+or a receipt. The watch persists its last snapshot and pending edits in
+Application Support. Background delivery can duplicate foreground requests.
+`WatchCommandHandler` coalesces requests and durably reserves each ID before
+mutating the main library. It retains receipts for 30 days and refuses
+older replays. A capture uses its command ID as document ID. A completion
+checks the full revision inside the ordered write.
+
 ## Runtime and storage
 
 `ListsLibrary` shares one bootstrap task and one `ItemStore` rooted at

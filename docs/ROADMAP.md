@@ -29,6 +29,9 @@ and specified in [PRODUCT-SPEC](../PRODUCT-SPEC.md).
 - Check visionOS on Apple Vision Pro. Try gaze and pinch selection in nested
   lists, keyboard and ornament focus across table cells, resizing with
   Contents open, and calendar widget readability at different distances.
+- On a paired Apple Watch and iPhone, test a cold phone launch, offline
+  captures, delayed receipts, voice input, wrist-down privacy and switching
+  watches. Confirm a duplicate completion leaves the next occurrence open.
 - Review Markdown round trips with external editors. Change both copies
   between export and import and verify that recovery preserves each one.
 

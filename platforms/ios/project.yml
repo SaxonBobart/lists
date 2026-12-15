@@ -4,6 +4,7 @@ options:
   deploymentTarget:
     iOS: "26.0"
     visionOS: "26.0"
+    watchOS: "26.0"
   developmentLanguage: en
   createIntermediateGroups: true
   groupSortPosition: top
@@ -70,6 +71,10 @@ targets:
     dependencies:
       - target: ListsWidgets
         embed: true
+      - target: ListsWatch
+        link: false
+        embed: true
+        destinationFilters: [iOS]
       - package: Yams
       - package: MarkdownUI
       - package: CMark
@@ -90,6 +95,33 @@ targets:
       configs:
         Debug:
           ENABLE_TESTABILITY: YES
+
+  ListsWatch:
+    type: application
+    platform: watchOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: ListsWatch
+      - path: Lists/Core/Companion
+    info:
+      path: ListsWatch/Info.plist
+      properties:
+        CFBundleDisplayName: Lists
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: "$(LISTS_BUNDLE_ID)"
+        WKRunsIndependentlyOfCompanionApp: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(LISTS_BUNDLE_ID).watchkitapp"
+        TARGETED_DEVICE_FAMILY: "4"
+        SKIP_INSTALL: YES
+        SWIFT_EMIT_LOC_STRINGS: YES
+        GENERATE_INFOPLIST_FILE: NO
 
   ListsWidgets:
     type: app-extension
@@ -153,6 +185,18 @@ targets:
         DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
 
 schemes:
+  ListsWatch:
+    build:
+      targets:
+        ListsWatch: all
+    run:
+      config: Debug
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release
   Lists:
     build:
       targets:

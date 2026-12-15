@@ -69,7 +69,7 @@ final class ShortcutLibrary {
         return library.store.lists.filter { $0.deletedAt == nil }
     }
 
-    func save(_ capture: Capture, now: Date = .now) async throws -> Saved {
+    func save(_ capture: Capture, now: Date = .now, itemID: UUID? = nil) async throws -> Saved {
         let lists = try await availableLists()
         let selected: ItemList?
         if let id = capture.listID {
@@ -113,7 +113,8 @@ final class ShortcutLibrary {
         let title = capture.title.trimmingCharacters(in: .whitespacesAndNewlines)
         if draft.insertMultilineTitle(title, in: NSRange(location: 0, length: 0)) == nil { draft.title = title }
         guard !draft.saveTitle.isEmpty else { throw Failure.invalidTitle }
-        let item = draft.makeItem()
+        var item = draft.makeItem()
+        if let itemID { item.id = itemID }
         try Task.checkCancellation()
         do { try await library.store.add(item) } catch { throw Failure.cannotSave }
         if delivery != .none {

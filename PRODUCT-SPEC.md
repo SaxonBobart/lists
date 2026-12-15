@@ -511,6 +511,23 @@ open Today (⌘1), Calendar (⌘2) or a new task (⌘N), note (⇧⌘N) or event
 Opening from a document keeps its place on Back. A request waits for a sheet
 or move to finish. A link can open a blank draft and cannot save it.
 
+### Apple Watch
+
+Open Lists on Apple Watch to request a day summary from the paired iPhone.
+Today, Overdue, upcoming dates and recent undated tasks in the default list
+show bounded results and indicate any additional items on iPhone. The watch
+keeps the last update time. It receives no document bodies or attachments.
+
+Add a task, note, timed event or reminder to the iPhone’s current default
+list. Swipe to complete a task or open it and choose Mark Complete. A
+stale action cannot check off a newer version or the next occurrence.
+
+Changes wait on the watch for confirmation from iPhone. The iPhone
+schedules alerts. An expired reminder or disabled notifications leave
+the text on the watch for review. Choose a new time for an expired
+reminder or explicitly save it as a task. Quiet, summarized and
+unconfirmed alerts stay visible in Changes.
+
 ### Widgets and controls
 
 The small widget shows the current month and opens Calendar. When the
