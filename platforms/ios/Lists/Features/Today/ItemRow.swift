@@ -47,6 +47,15 @@ struct ItemRow: View {
     /// this so pick targets stay compact; rich metadata would crowd and, at
     /// deep indent, collapse into a one-character-per-line sliver.
     var showMetadata: Bool = true
+    /// A saved list or board can choose the values underneath a title.
+    /// Ordinary rows continue to show the system metadata and body preview.
+    struct PropertyLine: Identifiable {
+        let id: String
+        let label: String
+        let value: String
+        var overdue = false
+    }
+    var propertyLines: [PropertyLine]? = nil
     /// When the parent view is in multi-select mode, the row swaps
     /// its tap gesture from "open detail" to "toggle selection" and shows
     /// a trailing selection circle. Drag handles are supplied by SwiftUI
@@ -308,16 +317,30 @@ struct ItemRow: View {
         return HStack(alignment: .itemTitleCenter, spacing: ListsSpacing.s3) {
             HStack(alignment: .itemTitleCenter, spacing: ListsSpacing.s3) {
                 VStack(alignment: .leading, spacing: 4) {
-                    let bodyPreview = rowBodyPreview
+                    let bodyPreview = propertyLines?.isEmpty == false ? "" : rowBodyPreview
                     decoratedTitle
                         .font(ListsTypography.body)
                         .lineLimit(showMetadata ? 2 : 1)
                         .alignmentGuide(.itemTitleCenter) { d in d[VerticalAlignment.center] }
 
                     if showMetadata {
-                        ItemMetaLine(item: item, isOverdue: isOverdue)
-
-                        if !bodyPreview.isEmpty {
+                        if let propertyLines {
+                            ForEach(propertyLines) { property in
+                                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                    Text(property.label).foregroundStyle(.secondary)
+                                    Spacer(minLength: 0)
+                                    Text(property.value)
+                                        .multilineTextAlignment(.trailing)
+                                        .foregroundStyle(property.overdue ? Color.red : .primary)
+                                }
+                                .font(.subheadline)
+                                .lineLimit(2)
+                                .accessibilityElement(children: .combine)
+                            }
+                        } else {
+                            ItemMetaLine(item: item, isOverdue: isOverdue)
+                        }
+                        if propertyLines?.isEmpty != false && !bodyPreview.isEmpty {
                             Text(bodyPreview)
                                 .font(ListsTypography.subheadline)
                                 .foregroundStyle(ListsTokens.Foreground.secondary)

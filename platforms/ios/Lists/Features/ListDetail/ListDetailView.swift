@@ -408,7 +408,7 @@ struct ListDetailView: View {
             DatabaseViewManager(store: store, listID: list.id, showsViews: false) { selectSavedView($0) }
         }
         .sheet(item: $editingSavedView) { view in
-            DatabaseViewEditor(view: view, fields: store.databaseFields(in: list),
+            DatabaseViewEditor(view: view, fields: store.databaseFields(in: list), list: list, items: store.items,
                                isNew: !list.databaseViews.contains { $0.id == view.id }) { updated in
                 guard var latest = store.lists.first(where: { $0.id == list.id }) else { throw CocoaError(.fileNoSuchFile) }
                 if let index = latest.databaseViews.firstIndex(where: { $0.id == updated.id }) { latest.databaseViews[index] = updated }
@@ -568,7 +568,7 @@ struct ListDetailView: View {
 
     private func newSavedView() {
         var view = DatabaseView()
-        view.name = "New View"
+        view.name = ""
         view.columns += store.databaseFields(in: list).map(\.key)
         editingSavedView = view
     }

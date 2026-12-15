@@ -273,12 +273,21 @@ unknown YAML survive binding and renaming. Cross-list moves carry type/options
 so a destination can reconstruct fields without changing values.
 
 Named views retain visible columns, All/Any filters, ordered sorts and grouping.
+The editor summarizes these settings and shows how many items match. In
+Properties people order or hide fields. Title stays first. Saved List and
+Columns rows show the chosen values beneath the title in that order, omitting
+blank values and the grouping property. Filter and Sort have
+separate controls. A saved select filter displays its option whether the file
+contains a name or a stable identifier. Calendar shows the date source and
+filters. Switching layouts preserves the other settings. A blank name on a
+new view uses the layout name with a number when needed.
 The selected view is device-local. A list without saved views begins with its
 contents. More → View As offers the layout, Edit Properties and New View.
 Once a list has a saved view, tabs under the title show All, the saved views
 and a plus. Tap the current tab or hold any tab for options. All controls the
-base layout and properties. Saved tabs offer Edit View, Edit Properties and
-Delete View. Switching tabs never changes the base layout. On the ordinary
+base layout and properties. Saved tabs offer Edit View, Duplicate View, Edit
+Properties and Delete View. A duplicate is a draft until saved and shares
+the original items. Switching tabs never changes the base layout. On the ordinary
 List surface the tabs scroll with the list beneath the large title. A saved
 List view keeps its tabs above the filtered rows.
 
@@ -286,8 +295,9 @@ Select in List temporarily opens the standard selection controls from a
 saved view, Table or Calendar. Done returns to the chosen view. Connect
 Calendar lives in the sidebar menu. Item rows use the same date wording as
 Table cells.
-Each Table group ends with an inline New Item line. Return adds the item to
-that group and keeps the line ready for the next. A required category such
+Each Table group ends with an inline New Item line. Return or the checkmark
+adds the item to that group and keeps the line ready for the next. An unsaved
+title survives scrolling away and back in the same view. A required category such
 as Status is Shortlist carries over to new rows when the value is unambiguous.
 An explicit column takes precedence. Filters never supply prices, dates,
 reminders or completion. A row excluded by the current view still saves,

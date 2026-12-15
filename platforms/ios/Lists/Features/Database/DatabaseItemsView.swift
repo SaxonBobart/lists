@@ -50,6 +50,7 @@ private struct DatabaseItemsContent: View {
     @State private var collapsed = Set<UUID>()
     @State private var lingering: [UUID: UUID] = [:]
     @State private var columnFocus: DatabaseColumnFocus?
+    @State private var entryDrafts = DatabaseEntryDrafts()
     @State private var valueDrafts = DatabaseValueDraftCache()
     @State private var editing: Cell?
     @State private var failure: String?
@@ -66,11 +67,7 @@ private struct DatabaseItemsContent: View {
         }
     }
     private var rows: [DatabaseQuery.Row] { DatabaseQuery.rows(items: candidateItems, view: view, list: list, fields: fields, collapsed: collapsed, retaining: Set(lingering.keys), fallbackOrder: fallbackOrder) }
-    private var keys: [String] {
-        var seen: Set<String> = ["title"]
-        let visible = Set(DatabaseSchema.builtins).union(fields.map(\.key))
-        return ["title"] + view.columns.filter { visible.contains($0) && seen.insert($0).inserted }
-    }
+    private var keys: [String] { view.visibleColumns(fields: fields) }
     var body: some View {
         let displayed = rows
         let groups = DatabaseQuery.groups(rows: displayed, view: view, list: list, fields: fields)
@@ -178,7 +175,9 @@ private struct DatabaseItemsContent: View {
                     .modifier(ItemActionsModifier(item: row.item, store: store, onOpen: { onOpen(row.item) },
                         onMove: { onMove(row.item) }, onToggle: { toggleCompletion(row) }))
                 } else if let group = line.addGroup {
-                    DatabaseInlineAddRow(groupID: group) { title in try await addInline(title, group: group) }
+                    DatabaseInlineAddRow(groupID: group, draft: entryDrafts.draft(field: view.groupBy, group: group)) { title in
+                        try await addInline(title, group: group)
+                    }
                         .padding(.horizontal, 12)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                         .background(Color(.systemBackground))
@@ -238,43 +237,114 @@ private struct DatabaseItemsContent: View {
             ForEach(groups) { group in
                 Section {
                     ForEach(group.rows) { row in
-                        itemRow(row).padding(.leading, CGFloat(row.depth) * 20)
+                        itemRow(row)
                     }
                 } header: { if !group.title.isEmpty { Text(group.title) } }
             }
         }.listStyle(.plain)
     }
     private func board(_ groups: [DatabaseQuery.Group]) -> some View {
-        ScrollView(.horizontal) {
-            HStack(alignment: .top, spacing: 12) {
-                ForEach(groups) { group in
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(group.title.isEmpty ? list.name : group.title).font(.headline).padding(12)
-                        Divider()
-                        ScrollView {
-                            LazyVStack(spacing: 0) {
-                                ForEach(group.rows) { row in itemRow(row).padding(.horizontal, 10).draggable(row.item.id.uuidString) }
-                                // Typed cards join this column's value.
-                                DatabaseInlineAddRow(groupID: group.id) { title in try await addInline(title, group: group.id) }
+        GeometryReader { geometry in
+            let columnWidth = min(max(180, geometry.size.width - 32), dynamicTypeSize.isAccessibilitySize ? 408 : 300)
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 12) {
+                    ForEach(groups) { group in
+                        VStack(alignment: .leading, spacing: 0) {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(group.title.isEmpty ? list.name : group.title)
+                                    .font(.headline).accessibilityAddTraits(.isHeader)
+                                Spacer(minLength: 6)
+                                Text("\(group.rows.lazy.filter { !$0.isContext }.count)")
+                                    .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                            }
+                            .padding(12)
+                            Divider()
+                            ScrollView {
+                                LazyVStack(spacing: 0) {
+                                    ForEach(group.rows) { row in
+                                        boardRow(row, in: group.id, groups: groups)
+                                        Divider().padding(.leading, 46)
+                                    }
+                                    DatabaseInlineAddRow(groupID: group.id, draft: entryDrafts.draft(field: view.groupBy, group: group.id)) { title in
+                                        try await addInline(title, group: group.id)
+                                    }
                                     .padding(.horizontal, 10)
-                            }.frame(maxWidth: .infinity, minHeight: 120, alignment: .top)
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 120, alignment: .top)
+                            }
+                            .scrollDismissesKeyboard(.interactively)
                         }
+                        .frame(width: columnWidth).frame(maxHeight: .infinity)
+                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+                        .dropDestination(for: String.self, isEnabled: view.groupBy != nil) { values, _ in
+                            _ = move(values.first, to: group.id)
+                        }
+                        .accessibilityIdentifier("database.group.\(group.id.isEmpty ? "none" : group.id.lowercased())")
                     }
-                    .frame(width: 280).frame(maxHeight: .infinity)
-                    .background(Color(.secondarySystemBackground).opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
-                    .dropDestination(for: String.self, isEnabled: view.groupBy != nil) { values, _ in _ = move(values.first, to: group.id) }
-                    .accessibilityIdentifier("database.group.\(group.id.isEmpty ? "none" : group.id.lowercased())")
                 }
-            }.padding(12)
+                .scrollTargetLayout()
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+            }
+            .scrollTargetBehavior(.viewAligned)
         }
     }
+
+    @ViewBuilder
+    private func boardRow(_ row: DatabaseQuery.Row, in current: String, groups: [DatabaseQuery.Group]) -> some View {
+        if row.item.parentId == nil, view.groupBy != nil {
+            itemRow(row)
+                .draggable(row.item.id.uuidString)
+                .accessibilityActions {
+                    ForEach(groups.filter { $0.id != current }) { group in
+                        Button("Move to \(group.title)") {
+                            _ = move(row.item.id.uuidString, to: group.id)
+                        }
+                        .accessibilityIdentifier("database.move.\(row.id.uuidString.lowercased()).\(group.id.isEmpty ? "none" : group.id.lowercased())")
+                    }
+                }
+        } else {
+            itemRow(row)
+        }
+    }
+
     private func itemRow(_ row: DatabaseQuery.Row) -> some View {
-        ItemRow(item: row.item, isOverdue: row.item.isOverdue(), store: store,
+        let board = view.layout == "columns"
+        return ItemRow(item: row.item, isOverdue: row.item.isOverdue(), store: store,
             onToggle: { toggleCompletion(row) },
-            onMutationFailure: { failure = $0 }, onShowDetail: onOpen, onMoveItem: { onMove(row.item) })
+            onMutationFailure: { failure = $0 },
+            indent: min(row.depth, board ? 2 : 4),
+            showSubItemIndicator: false,
+            propertyLines: propertyLines(for: row.item),
+            showCollapseControl: view.filters.isEmpty,
+            isExpanded: !collapsed.contains(row.id),
+            onToggleCollapse: { toggleChildren(row.id) },
+            leadingPadding: board ? 10 : 0, trailingPadding: board ? 12 : 0,
+            verticalPadding: board ? 12 : 5,
+            onShowDetail: onOpen, onMoveItem: { onMove(row.item) },
+            enablesHierarchySwipeActions: false)
             .opacity(row.isContext ? 0.65 : 1)
             .accessibilityIdentifier("database.item.\(row.id.uuidString.lowercased())")
     }
+
+    private func toggleChildren(_ id: UUID) {
+        if !collapsed.insert(id).inserted { collapsed.remove(id) }
+    }
+
+    private func propertyLines(for item: Item) -> [ItemRow.PropertyLine] {
+        keys.compactMap { key in
+            guard key != "title", key != view.groupBy else { return nil }
+            let raw = DatabaseSchema.raw(key, item: item, list: list, fields: fields)
+            guard !raw.isEmpty else { return nil }
+            var value = display(key, item: item)
+            if fields.first(where: { $0.key == key })?.kind == .number {
+                value = DatabaseNumberText.grouped(raw) ?? raw
+            }
+            return .init(id: key, label: DatabaseSchema.label(key, fields: fields),
+                         value: value, overdue: key == "date" && item.isOverdue())
+        }
+    }
+
     @ViewBuilder private func cell(_ row: DatabaseQuery.Row, key: String) -> some View {
         if key == "title" {
             HStack(spacing: 8) {
@@ -286,7 +356,7 @@ private struct DatabaseItemsContent: View {
                 }.buttonStyle(.plain).accessibilityIdentifier("database.open.\(row.id.uuidString.lowercased())")
                 if parents.contains(row.id) && view.filters.isEmpty {
                     Button {
-                        if collapsed.contains(row.id) { collapsed.remove(row.id) } else { collapsed.insert(row.id) }
+                        toggleChildren(row.id)
                     } label: { Image(systemName: collapsed.contains(row.id) ? "chevron.right" : "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.secondary).frame(width: 28, height: 44).contentShape(Rectangle()) }
                     .buttonStyle(.plain)
                     .accessibilityLabel(collapsed.contains(row.id) ? "Expand subitems" : "Collapse subitems")
@@ -354,6 +424,7 @@ private struct DatabaseItemsContent: View {
         if let field = fields.first(where: { $0.key == key }) { return DatabaseSchema.display(raw, field: field) }
         if key == "date", let due = item.due { return DatabaseDateText.friendly(item: item, due: due) }
         if key == "done" || key == "flag" { return raw == "true" ? "Yes" : "No" }
+        if key == "section" || key == "tags" { return raw }
         return raw.capitalized
     }
     @ViewBuilder private func cellEditor(_ cell: Cell) -> some View {
@@ -467,59 +538,6 @@ private struct DatabaseBuiltinEditor: View {
         transform(&latest)
         let updated = latest
         Task { do { try await store.update(updated); dismiss() } catch { self.error = error.localizedDescription } }
-    }
-}
-
-/// The always-present empty line at the foot of each table group. Typing a
-/// title and pressing Return adds the item and keeps the line focused so the
-/// next one can be typed straight away, like Reminders.
-struct DatabaseInlineAddRow: View {
-    let groupID: String
-    let onAdd: (String) async throws -> Void
-    @State private var title = ""
-    @State private var error: String?
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "plus.circle.fill")
-                .font(.title3)
-                .foregroundStyle(focused ? Color.accentColor : Color(.tertiaryLabel))
-                .frame(width: 28, height: 44)
-                .accessibilityHidden(true)
-            // A vertical field keeps the keyboard up on Return (a plain
-            // field resigns first, losing the next keystrokes); the typed
-            // newline is the signal to add the item.
-            TextField("New Item", text: $title, axis: .vertical)
-                .lineLimit(1...3)
-                .focused($focused)
-                .submitLabel(.return)
-                .onChange(of: title) { _, newValue in
-                    guard newValue.contains("\n") else { return }
-                    submit(newValue.replacingOccurrences(of: "\n", with: " "))
-                }
-                // A hardware Return can submit instead of typing a newline.
-                .onSubmit { submit(title) }
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .accessibilityIdentifier("database.item.inline.\(groupID.isEmpty ? "none" : groupID.lowercased())")
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { focused = true }
-        .itemMutationErrorAlert($error)
-    }
-
-    private func submit(_ typed: String) {
-        let trimmed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        title = ""
-        guard !trimmed.isEmpty else { focused = false; return }
-        Task {
-            do {
-                try await onAdd(trimmed)
-                // Stay in the field for the next item, Reminders-style, even
-                // if the keyboard resigned or the column re-laid out.
-                focused = true
-            } catch { title = trimmed; self.error = error.localizedDescription }
-        }
     }
 }
 

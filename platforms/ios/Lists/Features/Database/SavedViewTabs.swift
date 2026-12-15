@@ -44,6 +44,10 @@ struct SavedViewTabs: View {
                             action: { onSelect(view) }) {
                             Button("Edit View", systemImage: "pencil") { onEdit(view) }
                                 .accessibilityIdentifier("list.viewtabs.edit.\(id)")
+                            Button("Duplicate View", systemImage: "plus.square.on.square") {
+                                onEdit(view.duplicate(in: views))
+                            }
+                            .accessibilityIdentifier("list.viewtabs.duplicate.\(id)")
                             propertiesButton
                             Button("Delete View", systemImage: "trash", role: .destructive) { onDelete(view) }
                                 .accessibilityIdentifier("list.viewtabs.delete.\(id)")

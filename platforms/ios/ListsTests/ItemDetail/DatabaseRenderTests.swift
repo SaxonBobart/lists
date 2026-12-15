@@ -22,6 +22,34 @@ struct DatabaseRenderTests {
         #expect(DatabaseSchema.set(status.options[1].id.uuidString, field: status, in: &note)); try await store.add(note)
         return (store, list, note, root)
     }
+    @Test func savedViewSettingsWorkInLightDarkAndLargeText() async throws {
+        let (store, list, _, root) = try await fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let status = list.databaseFields[0], estimate = list.databaseFields[1]
+        var view = DatabaseView()
+        view.name = "Project"
+        view.filters = [.init(field: status.key, operation: "equals", value: "Doing")]
+        view.sorts = [.init(field: estimate.key)]
+        view.columns = ["title", status.key, estimate.key]
+        for layout in ["table", "calendar", "columns"] {
+            view.layout = layout
+            try await render(DatabaseViewEditor(view: view, fields: list.databaseFields, list: list, items: store.items,
+                                                onSave: { _ in }), name: "database-settings-" + layout,
+                             width: layout == "columns" ? 320 : 393,
+                             size: layout == "columns" ? .accessibility1 : .large,
+                             scheme: layout == "table" ? .light : .dark)
+        }
+        try await render(NavigationStack {
+            DatabaseFilterEditor(view: .constant(view), fields: list.databaseFields, list: list, items: store.items)
+        }, name: "database-filters", scheme: .light)
+        try await render(NavigationStack {
+            DatabaseColumnEditor(view: .constant(view), fields: list.databaseFields)
+        }, name: "database-properties", scheme: .light)
+        try await render(NavigationStack {
+            DatabaseSortEditor(sorts: .constant(view.sorts), fields: list.databaseFields)
+        }, name: "database-sorts", scheme: .light)
+    }
+
     @Test func ordinaryListsBeginWithTheirItemsAndSavedListsKeepTheirTabs() async throws {
         let (store, _, _, root) = try await fixture()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -294,6 +322,85 @@ struct DatabaseRenderTests {
         }
     }
 
+    @Test func unfinishedEntriesAreScopedToEachColumnAndGrouping() {
+        let drafts = DatabaseEntryDrafts()
+        drafts.draft(field: "status", group: "pending").title = "Overnight bag"
+        drafts.draft(field: "flag", group: "true").title = "Top up"
+        #expect(drafts.draft(field: "status", group: "pending").title == "Overnight bag")
+        #expect(drafts.draft(field: "status", group: "passed").title.isEmpty)
+        #expect(drafts.draft(field: "done", group: "true").title.isEmpty)
+        #expect(drafts.draft(field: "flag", group: "true").title == "Top up")
+    }
+
+    @Test func inlineReturnCreatesExactlyOneMatchingItemAndKeepsFocus() async throws {
+        let (store, list, _, root) = try await fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let status = list.databaseFields[0]
+        var view = DatabaseView()
+        view.filters = [.init(field: status.key, operation: "equals", value: "Doing")]
+        let title = "Send the brief"
+        try await render(DatabaseItemsView(store: store, list: list, view: view, onOpen: { _ in }, onMove: { _ in }, onAdd: {}),
+                         name: "database-inline-return", scheme: .light) { host in
+            @MainActor func textViews(_ view: UIView) -> [UITextView] {
+                (view as? UITextView).map { [$0] } ?? view.subviews.flatMap(textViews)
+            }
+            let input = try #require(textViews(host.view).first { $0.isEditable && $0.text.isEmpty })
+            #expect(input.becomeFirstResponder())
+            try await Task.sleep(for: .milliseconds(200))
+            input.insertText(title)
+            try await Task.sleep(for: .milliseconds(100))
+            input.insertText("\n")
+            try await Task.sleep(for: .milliseconds(450))
+            let added = store.items.filter { $0.title == title }
+            #expect(added.count == 1)
+            let saved = try #require(added.first)
+            #expect(DatabaseQuery.matches(saved, view: view, list: list, fields: list.databaseFields))
+            let active = try #require(textViews(host.view).first { $0.isFirstResponder })
+            #expect(active.text.isEmpty)
+            active.resignFirstResponder()
+        }
+        try await store.flushPendingWrites()
+        let cold = ItemStore(store: FileStore(root: root))
+        try await cold.bootstrap()
+        #expect(cold.items.filter { $0.title == title }.count == 1)
+    }
+
+    @Test func editsCanCrossSortPositionsWithoutLosingTheRestOfTheNumber() async throws {
+        let (store, list, note, root) = try await fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let estimate = list.databaseFields[1]
+        try await store.updateDatabaseValue("500", field: estimate, itemID: note.id)
+        var view = DatabaseView()
+        view.columns = ["title", estimate.key]
+        view.sorts = [.init(field: estimate.key)]
+        try await render(DatabaseItemsView(store: store, list: list, view: view, onOpen: { _ in }, onMove: { _ in }, onAdd: {}),
+                         name: "database-edited-sort", scheme: .light) { host in
+            @MainActor func textFields(_ view: UIView) -> [UITextField] {
+                (view as? UITextField).map { [$0] } ?? view.subviews.flatMap(textFields)
+            }
+            let input = try #require(textFields(host.view).first { $0.text == "500" })
+            #expect(input.becomeFirstResponder())
+            try await Task.sleep(for: .milliseconds(200))
+            input.selectedTextRange = input.textRange(from: input.beginningOfDocument, to: input.endOfDocument)
+            for digit in ["1", "5", "0", "0"] {
+                input.insertText(digit)
+                try await Task.sleep(for: .milliseconds(120))
+                #expect(input.isFirstResponder)
+            }
+            let edited = try #require(store.item(note.id))
+            #expect(DatabaseSchema.property(estimate, in: edited)?.value == "1500")
+            #expect(input.text == "1500")
+            input.resignFirstResponder()
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        try await store.flushPendingWrites()
+        let cold = ItemStore(store: FileStore(root: root))
+        try await cold.bootstrap()
+        let saved = try #require(cold.item(note.id))
+        #expect(DatabaseSchema.property(estimate, in: saved)?.value == "1500")
+        #expect(saved.body.trimmingCharacters(in: .newlines) == note.body)
+    }
+
     @Test func groupingOnlyChangesHowCanonicalWholeNumbersLook() {
         let locale = Locale(identifier: "en_AU")
         #expect(DatabaseNumberText.grouped("54000", locale: locale) == "54,000")
@@ -327,7 +434,7 @@ struct DatabaseRenderTests {
         #expect(!compact.pinsTitle && compact.titleWidth == 260)
     }
 
-    private func render<V: View>(_ view: V, name: String, width: CGFloat = 393, size: DynamicTypeSize = .large, scheme: ColorScheme = .dark, inspect: ((UIHostingController<AnyView>) throws -> Void)? = nil) async throws {
+    private func render<V: View>(_ view: V, name: String, width: CGFloat = 393, size: DynamicTypeSize = .large, scheme: ColorScheme = .dark, inspect: (@MainActor (UIHostingController<AnyView>) async throws -> Void)? = nil) async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let previous = scene.windows.first(where: \.isKeyWindow)
         let window = UIWindow(windowScene: scene)
@@ -336,7 +443,7 @@ struct DatabaseRenderTests {
         window.rootViewController = host; window.makeKeyAndVisible()
         defer { window.isHidden = true; window.rootViewController = nil; previous?.makeKeyAndVisible() }
         host.view.layoutIfNeeded(); try await Task.sleep(for: .milliseconds(500)); host.view.layoutIfNeeded()
-        try inspect?(host)
+        try await inspect?(host)
         let image = UIGraphicsImageRenderer(bounds: host.view.bounds).image { _ in host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true) }
         try image.pngData()?.write(to: URL(fileURLWithPath: "/tmp/lists-audit-" + name + ".png"))
     }

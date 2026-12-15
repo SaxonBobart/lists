@@ -4,6 +4,67 @@ import Yams
 @testable import Lists
 
 struct DatabaseTests {
+    @Test func editorAcceptsOptionNamesAndIDsWithoutSilentlyChangingTheFile() {
+        let option = DatabaseOption(name: "Shortlist")
+        let status = DatabaseField(name: "Status", kind: .select, options: [option])
+        let fields = [status]
+        let first = DatabaseFilter.starting(field: status.key, fields: fields, sections: [])
+        #expect(first.operation == "equals" && first.value == option.id.uuidString)
+        for input in ["Shortlist", "shortlist", option.id.uuidString, option.id.uuidString.lowercased()] {
+            let rule = DatabaseFilter(field: status.key, operation: "equals", value: input)
+            #expect(rule.selection(fields: fields) == option.id.uuidString)
+            #expect(rule.summary(fields: fields) == "Status is Shortlist")
+            #expect(rule.value == input)
+        }
+        let number = DatabaseField(name: "Odometer", kind: .number)
+        var rule = DatabaseFilter.starting(field: number.key, fields: [number], sections: [])
+        #expect(rule.invalidNumber(fields: [number]))
+        #expect(rule.condition("greater", fields: [number]) == "is greater than")
+        rule.value = "54000"
+        #expect(!rule.invalidNumber(fields: [number]))
+        rule.value = "a lot"
+        rule.operation = "empty"
+        #expect(!rule.invalidNumber(fields: [number]) && rule.summary(fields: [number]) == "Odometer is empty")
+        #expect(DatabaseFilter(field: "date").condition("greater", fields: []) == "is after")
+    }
+
+    @Test func reorderingKeepsTheTitleFirstAndUnrecognisedColumnsIntact() {
+        let field = DatabaseField(name: "Status", kind: .select)
+        var view = DatabaseView()
+        view.columns = ["type", field.key, "title", "date", "future", field.key, "title"]
+        #expect(view.visibleColumns(fields: [field]) == ["title", "type", field.key, "date"])
+        view.setVisibleColumns([field.key, "title", "type", "type"], fields: [field])
+        #expect(view.columns == ["title", field.key, "type", "future"])
+        view.setVisibleColumns([], fields: [field])
+        #expect(view.columns == ["title", "future"])
+        var other = DatabaseView()
+        other.name = "TABLE"
+        var second = DatabaseView()
+        second.name = "Table 2"
+        #expect(view.suggestedName(layoutName: "Table", existing: [other, second]) == "Table 3")
+        #expect(view.suggestedName(layoutName: "Calendar", existing: [other]) == "Calendar")
+        view.name = "Shortlist"
+        view.filters = [.init(field: "flag", operation: "equals", value: "true")]
+        let copy = view.duplicate(in: [view])
+        #expect(copy.id != view.id && copy.name == "Shortlist Copy")
+        #expect(copy.filters == view.filters && copy.columns == view.columns)
+        #expect(view.duplicate(in: [view, copy]).name == "Shortlist Copy 2")
+    }
+
+    @Test func editorMatchCountExcludesParentContextAndDeletedItems() {
+        let list = ItemList.makeInbox()
+        var view = DatabaseView()
+        view.filters = [.init(field: "type", operation: "equals", value: "task")]
+        let note = Item(type: .note, title: "Project", listId: list.id)
+        let child = Item(type: .task, title: "Buy", listId: list.id, parentId: note.id)
+        var deleted = child
+        deleted.id = UUID()
+        deleted.deletedAt = .now
+        let other = Item(type: .task, title: "Another list", listId: "other")
+        let count = view.matchCount(items: [note, child, deleted, other], list: list, fields: [])
+        #expect(count.matching == 1 && count.total == 2)
+    }
+
     @Test func filteredEntryUsesUnequivocalCategoriesInEitherPortableForm() throws {
         let list = ItemList.makeInbox()
         let option = DatabaseOption(name: "Shortlist")
