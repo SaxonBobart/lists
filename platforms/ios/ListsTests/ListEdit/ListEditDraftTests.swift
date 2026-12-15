@@ -41,14 +41,21 @@ struct ListEditDraftTests {
             ListSection(name: "Later", position: 4),
             ListSection(name: "Now", position: 1)
         ]
-        let list = ItemList(id: "sectioned", name: "Sectioned", icon: "folder", color: .blue,
+        var list = ItemList(id: "sectioned", name: "Sectioned", icon: "folder", color: .blue,
                             createdAt: .now, modifiedAt: .now, position: 17, sections: sections)
+        let field = DatabaseField(name: "Stage", kind: .select, options: [.init(name: "In progress")])
+        list.databaseFields = [field]
+        var savedView = DatabaseView()
+        savedView.columns = ["title", field.key]
+        savedView.filters = [.init(field: field.key, operation: "equals", value: "In progress")]
+        list.databaseViews = [savedView]
         let parent = ItemList(id: "parent", name: "Parent", icon: "folder", color: .green,
                               createdAt: .now, modifiedAt: .now, position: 18)
         try await store.addList(list)
         try await store.addList(parent)
-        let item = Item(type: .note, title: "Keep section reference", listId: list.id,
+        var item = Item(type: .note, title: "Keep section reference", listId: list.id,
                         section: sections[0].id.uuidString)
+        #expect(DatabaseSchema.set(field.options[0].id.uuidString, field: field, in: &item))
         try await store.add(item)
         var current = list
         for changed in [false, true] {
@@ -70,10 +77,31 @@ struct ListEditDraftTests {
             let loaded = try #require(cold.lists.first { $0.id == list.id })
             #expect(loaded.sections == sections, "IDs, names and stored order must survive list-only edits")
             #expect(cold.item(item.id)?.section == sections[0].id.uuidString)
+            #expect(loaded.databaseFields == [field])
+            #expect(loaded.databaseViews == [savedView])
+            let reopened = try #require(cold.item(item.id))
+            #expect(DatabaseQuery.matches(reopened, view: savedView, list: loaded, fields: loaded.databaseFields))
             #expect(loaded.name == draft.name)
             #expect(loaded.parentId == draft.parentId)
             current = saved
         }
+    }
+
+    @Test func editsApplyOnlyTheFieldsChangedSinceOpening() {
+        let initial = makeDraft()
+        var edits = initial
+        edits.color = .red
+        var live = initial.makeList(existing: nil, nextPosition: 2)
+        live.name = "Newer name"
+        live.icon = "checkmark"
+        live.parentId = "new-parent"
+        live.databaseViews = [DatabaseView()]
+        let result = edits.makeList(existing: live, since: initial, nextPosition: 4)
+        #expect(result.color == .red)
+        #expect(result.icon == live.icon && result.name == live.name && result.parentId == live.parentId)
+        #expect(result.databaseViews == live.databaseViews)
+        edits.parentId = nil
+        #expect(edits.makeList(existing: live, since: makeDraft(parentId: "previous"), nextPosition: 2).parentId == nil)
     }
 
     @Test func newListUsesTrimmedNameParentAndNextPosition() {

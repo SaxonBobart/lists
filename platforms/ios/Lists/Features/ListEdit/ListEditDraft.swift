@@ -15,20 +15,22 @@ struct ListEditDraft: Equatable {
             || color != initial.color || parentId != initial.parentId
     }
 
-    func makeList(existing: ItemList?, now: Date = .now, nextPosition: Double) -> ItemList {
-        ItemList(
-            id: existing?.id ?? Self.newListId(),
-            name: trimmedName,
-            icon: icon,
-            color: color,
-            createdAt: existing?.createdAt ?? now,
-            modifiedAt: now,
-            position: existing?.position ?? nextPosition,
-            parentId: parentId,
-            deletedAt: existing?.deletedAt,
-            lamport: (existing?.lamport ?? 0) + 1,
-            sections: existing?.sections ?? []
-        )
+    /// A list editor owns four fields. Copy the current list so that edits
+    /// to appearance cannot discard saved views, schema or section identity.
+    func makeList(existing: ItemList?, since initial: Self? = nil,
+                  now: Date = .now, nextPosition: Double) -> ItemList {
+        guard var updated = existing else {
+            return ItemList(id: Self.newListId(), name: trimmedName, icon: icon, color: color,
+                            createdAt: now, modifiedAt: now, position: nextPosition,
+                            parentId: parentId, lamport: 1)
+        }
+        if initial?.trimmedName != trimmedName { updated.name = trimmedName }
+        if initial?.icon != icon { updated.icon = icon }
+        if initial?.color != color { updated.color = color }
+        if initial == nil || initial?.parentId != parentId { updated.parentId = parentId }
+        updated.modifiedAt = now
+        updated.lamport += 1
+        return updated
     }
 
     private static func newListId() -> String {

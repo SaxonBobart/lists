@@ -446,18 +446,21 @@ struct ListEditSheet: View {
 
     private func save() {
         guard activeOperation == nil, !deleteNeedsRetry else { return }
-        let now = Date()
-        let nextPosition = nextSiblingPosition(under: parentId)
-        let updated = draft.makeList(existing: existing, now: now, nextPosition: nextPosition)
+        let edits = draft
         let operation: Operation = existing == nil ? .adding : .saving
         activeOperation = operation
         Task {
             defer { activeOperation = nil }
             do {
-                if existing == nil {
-                    try await store.addList(updated)
+                let next = nextSiblingPosition(under: edits.parentId)
+                if let existing {
+                    guard let latest = store.lists.first(where: { $0.id == existing.id && $0.deletedAt == nil }) else {
+                        operationFailure = OperationFailure(operation: operation, message: "This list is no longer available.")
+                        return
+                    }
+                    try await store.updateList(edits.makeList(existing: latest, since: initialDraft, nextPosition: next))
                 } else {
-                    try await store.updateList(updated)
+                    try await store.addList(edits.makeList(existing: nil, nextPosition: next))
                 }
                 pendingDismiss = true
                 dismiss()
