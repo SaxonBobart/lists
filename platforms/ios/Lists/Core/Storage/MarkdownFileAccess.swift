@@ -4,6 +4,10 @@ extension PortableMarkdown {
     /// Hold the file provider's grant only while copying the selected bytes.
     /// Neither the URL nor a bookmark becomes part of the library.
     @concurrent static func readFile(at url: URL) async throws -> File {
+        try read(coordinatedBytes(at: url), named: url.lastPathComponent)
+    }
+
+    static func coordinatedBytes(at url: URL) throws -> Data {
         guard url.isFileURL else { throw Failure.unreadable }
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
@@ -19,7 +23,7 @@ extension PortableMarkdown {
         }
         guard error == nil, let data else { throw Failure.unreadable }
         try Task.checkCancellation()
-        return try read(data.get(), named: url.lastPathComponent)
+        return try data.get()
     }
 
     /// Call within the coordinated accessor, including for the final save check.
@@ -44,5 +48,17 @@ extension PortableMarkdown {
 
     @concurrent static func exportInBackground(_ item: Item, as format: Format) async throws -> Data {
         try export(item, as: format)
+    }
+}
+
+extension DatabaseTableInput {
+    @concurrent static func readFile(at url: URL) async throws -> Self {
+        let bytes: Data
+        do { bytes = try PortableMarkdown.coordinatedBytes(at: url) }
+        catch PortableMarkdown.Failure.tooLarge { throw tooLarge }
+        catch is CancellationError { throw CancellationError() }
+        catch { throw Failure("Lists couldn’t read this table. Check that it’s downloaded and try again.") }
+        guard let source = String(data: bytes, encoding: .utf8) else { throw invalidFile }
+        return try Self(source: source, format: Format(fileExtension: url.pathExtension))
     }
 }

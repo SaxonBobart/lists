@@ -4468,6 +4468,39 @@ public final class ItemStore {
 
     // MARK: - Lists
 
+    /// New notes share no identities with existing rows. Reserve their IDs
+    /// during the write and publish them together only after the folder lands.
+    func addTable(_ input: DatabaseTableInput, selection: DatabaseTableInput.Selection) async throws -> ItemList {
+        try await withMutationScope { [self] in
+            let next = (lists.lazy.filter { $0.parentId == nil && $0.deletedAt == nil }.map(\.position).max() ?? 0) + 1
+            let batch = try await input.prepare(selection, position: next)
+            let list = batch.list
+            guard !lists.contains(where: { $0.id == list.id }), creatingListIds.insert(list.id).inserted else {
+                throw CreationError.duplicateListID(list.id)
+            }
+            var reserved = Set<UUID>()
+            defer {
+                creatingListIds.remove(list.id)
+                creatingItemIds.subtract(reserved)
+            }
+            for item in batch.items {
+                guard itemsById[item.id] == nil, creatingItemIds.insert(item.id).inserted else {
+                    throw CreationError.duplicateItemID(item.id)
+                }
+                reserved.insert(item.id)
+            }
+            try Task.checkCancellation()
+            let names = try await enqueueWrite("import table", isFileImport: true) { [store] in
+                try await store.installTable(batch)
+            }
+            documentFileNamesById.merge(names, uniquingKeysWith: { _, new in new })
+            for item in batch.items { durableItemListIds[item.id] = list.id }
+            lists.append(list)
+            items.append(contentsOf: batch.items)
+            return list
+        }
+    }
+
     public func addList(_ list: ItemList) async throws {
         try await withMutationScope { [self] in
             try await addListUngated(list)

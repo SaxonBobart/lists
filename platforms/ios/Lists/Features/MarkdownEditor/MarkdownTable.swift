@@ -623,6 +623,17 @@ enum MarkdownTableParser {
         return NSRange(location: lower, length: upper - lower)
     }
 
+    /// A pasted table can omit the outer pipes. Normalize them before
+    /// parsing so the first and last cells cannot disappear on import.
+    static func boundedImportLine(_ line: String, maxColumns: Int) -> String? {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        let pipes = unescapedPipeLocations(in: trimmed)
+        guard let first = pipes.first, let last = pipes.last, pipes.count <= maxColumns + 1 else { return nil }
+        let leading = first == 0 ? "" : "| "
+        let trailing = last == trimmed.utf16.count - 1 ? "" : " |"
+        return leading + trimmed + trailing
+    }
+
     static func isTableRow(_ line: String) -> Bool {
         unescapedPipeLocations(in: line).count >= 2
     }

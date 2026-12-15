@@ -434,6 +434,61 @@ public actor FileStore {
 
     // MARK: - Lists
 
+    /// Prepare only the new folder on this volume. The live library is never
+    /// reconstructed, and an interruption cannot expose a half-imported list.
+    func installTable(_ batch: DatabaseTableInput.Batch) async throws -> [UUID: String] {
+        let fm = FileManager.default
+        let staging = try fm.url(for: .itemReplacementDirectory, in: .userDomainMask,
+                                 appropriateFor: root, create: true)
+        defer { try? fm.removeItem(at: staging) }
+        let folder = staging.appendingPathComponent("Table", isDirectory: true)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: false)
+        let names = try await FileStore(root: folder).writeTableContents(batch)
+        let list = batch.list
+        try Task.checkCancellation()
+        guard pathById[list.id] == nil, names.keys.allSatisfy({ itemPathById[$0] == nil }),
+              root.resolvingSymlinksInPath().path == root.path else {
+            throw DatabaseTableInput.Failure("Lists couldn’t add this table. Reopen the library and try again.")
+        }
+        let destination = try resolveTargetURL(for: list)
+        try fm.moveItem(at: folder, to: destination)
+        // All fallible work precedes publication.
+        pathById[list.id] = destination
+        for (id, name) in names { itemPathById[id] = destination.appendingPathComponent(name).standardizedFileURL }
+        return names
+    }
+
+    private func writeTableContents(_ batch: DatabaseTableInput.Batch) throws -> [UUID: String] {
+        let file = root.appendingPathComponent(".list.yml")
+        let encoder = YAMLEncoder()
+        encoder.options.sortKeys = false
+        try Data(encoder.encode(batch.list).utf8).write(to: file, options: .withoutOverwriting)
+        guard try readList(at: file) == batch.list else {
+            throw DatabaseTableInput.Failure("The list details couldn’t be saved exactly. Check the column names.")
+        }
+        var names = [UUID: String]()
+        var nextSuffix = [String: Int]()
+        for (index, item) in batch.items.enumerated() {
+            try Task.checkCancellation()
+            let base = Self.sanitize(item.title)
+            let key = base.lowercased()
+            var suffix = nextSuffix[key] ?? 1
+            var url: URL
+            repeat {
+                let name = suffix == 1 ? "\(base).md" : "\(base) (\(suffix)).md"
+                url = root.appendingPathComponent(name)
+                suffix += 1
+            } while FileManager.default.fileExists(atPath: url.path)
+            nextSuffix[key] = suffix
+            try Data(FrontmatterCodec.encode(item).utf8).write(to: url, options: .withoutOverwriting)
+            guard try readItem(at: url) == item else {
+                throw DatabaseTableInput.Failure("Item \(index + 1) couldn’t be saved exactly. Check its values.")
+            }
+            names[item.id] = url.lastPathComponent
+        }
+        return names
+    }
+
     public func writeList(_ list: ItemList) throws {
         let targetDir = try resolveTargetURL(for: list)
         let existingDir = pathById[list.id]

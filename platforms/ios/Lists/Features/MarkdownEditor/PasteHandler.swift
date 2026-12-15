@@ -88,7 +88,7 @@ enum PasteHandler {
     /// row becomes the header, matching spreadsheet copy semantics. Ragged or
     /// malformed quoted data returns nil and follows the ordinary text path.
     static func tableSource(from pasted: String) -> String? {
-        guard pasted.contains("\t"), let rows = parseTSV(pasted) else { return nil }
+        guard pasted.contains("\t"), let rows = try? delimitedRows(pasted, separator: "\t") else { return nil }
         guard let first = rows.first,
               first.count >= 2,
               rows.allSatisfy({ $0.count == first.count }),
@@ -102,7 +102,7 @@ enum PasteHandler {
         ).source
     }
 
-    private static func normalizeLineEndings(_ pasted: String) -> String {
+    static func normalizeLineEndings(_ pasted: String) -> String {
         var result = pasted
         if result.hasPrefix("\u{FEFF}") { result.removeFirst() }
         result = result.replacingOccurrences(of: "\r\n", with: "\n")
@@ -153,68 +153,68 @@ enum PasteHandler {
             .replacingOccurrences(of: ")", with: "%29")
     }
 
-    private static func parseTSV(_ source: String) -> [[String]]? {
-        var rows: [[String]] = []
-        var row: [String] = []
+    /// Used by both the editor and the reviewed new-list import. Bound rows
+    /// and columns while scanning, before allocating a large sparse grid.
+    /// The caller normalizes record separators to LF first.
+    static func delimitedRows(_ source: String, separator: Unicode.Scalar,
+                              maxRows: Int = .max, maxColumns: Int = .max) throws -> [[String]] {
+        let scalars = source.unicodeScalars
+        var rows = [[String]]()
+        var row = [String]()
         var field = ""
-        var inQuotes = false
-        var closedQuote = false
-        var endedWithRowBreak = false
-        var index = source.startIndex
+        var quoted = false
+        var closed = false
+        var ended = false
+        var index = scalars.startIndex
 
-        func appendField() {
+        func appendField() throws {
+            guard row.count < maxColumns else { throw DelimitedError.columns }
             row.append(field)
             field = ""
-            closedQuote = false
+            closed = false
+        }
+        func appendRow() throws {
+            guard rows.count < maxRows else { throw DelimitedError.rows }
+            try appendField()
+            rows.append(row)
+            row = []
         }
 
-        while index < source.endIndex {
-            let character = source[index]
-            let next = source.index(after: index)
-
-            if inQuotes {
-                if character == "\"" {
-                    if next < source.endIndex, source[next] == "\"" {
-                        field.append("\"")
-                        index = source.index(after: next)
-                        endedWithRowBreak = false
-                        continue
-                    }
-                    inQuotes = false
-                    closedQuote = true
+        while index < scalars.endIndex {
+            let character = scalars[index]
+            scalars.formIndex(after: &index)
+            ended = false
+            if quoted {
+                if character != "\"" {
+                    field.unicodeScalars.append(character)
+                } else if index < scalars.endIndex, scalars[index] == "\"" {
+                    field.append("\"")
+                    scalars.formIndex(after: &index)
                 } else {
-                    field.append(character)
+                    quoted = false
+                    closed = true
                 }
-                endedWithRowBreak = false
-                index = next
                 continue
             }
 
             switch character {
-            case "\"" where field.isEmpty && !closedQuote:
-                inQuotes = true
-                endedWithRowBreak = false
-            case "\t":
-                appendField()
-                endedWithRowBreak = false
+            case "\"" where field.isEmpty && !closed:
+                quoted = true
+            case separator:
+                try appendField()
             case "\n":
-                appendField()
-                rows.append(row)
-                row = []
-                endedWithRowBreak = true
+                try appendRow()
+                ended = true
             default:
-                guard !closedQuote else { return nil }
-                field.append(character)
-                endedWithRowBreak = false
+                // Spreadsheet TSV also allows bare quotes such as 16".
+                guard !closed, separator != "," || character != "\"" else { throw DelimitedError.quotes }
+                field.unicodeScalars.append(character)
             }
-            index = next
         }
-
-        guard !inQuotes else { return nil }
-        if !endedWithRowBreak {
-            appendField()
-            rows.append(row)
-        }
+        guard !quoted else { throw DelimitedError.quotes }
+        if !ended { try appendRow() }
         return rows
     }
+
+    enum DelimitedError: Error { case quotes, columns, rows }
 }
