@@ -77,6 +77,10 @@ struct ScheduleSummary: Equatable {
     var spokenReminder: String? {
         if let snooze { return snooze }
         guard let reminder else { return nil }
+        if reminder == date && !isEvent {
+            if isPastReminder { return "Reminder passed" }
+            return isAlarm ? "Alarm" : "Reminder"
+        }
         return isPastReminder ? "Reminder passed, \(reminder)" : "Reminder \(reminder)"
     }
 

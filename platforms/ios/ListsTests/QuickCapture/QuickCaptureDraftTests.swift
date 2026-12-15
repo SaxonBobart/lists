@@ -437,6 +437,8 @@ struct QuickCaptureDraftTests {
         #expect(updated == expected)
         #expect(ScheduleSummary(updated, now: now)?.additionalReminder == nil)
         #expect(ScheduleSummary(updated, now: fire)?.additionalReminder == "Reminder passed")
+        #expect(ScheduleSummary(updated, now: now)?.spokenReminder == "Reminder")
+        #expect(ScheduleSummary(updated, now: fire)?.spokenReminder == "Reminder passed")
         #expect(QuickCaptureDraft.addingFirstReminder(to: task, at: now, now: now) == nil)
         #expect(QuickCaptureDraft.addingFirstReminder(to: updated, at: fire, now: now) == nil)
         for variant in ["scheduled", "disabled", "recurring", "deleted", "done", "event", "note", "zone"] {
