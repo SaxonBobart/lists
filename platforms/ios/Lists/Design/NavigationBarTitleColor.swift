@@ -71,14 +71,15 @@ private struct NavBarTitleConfigurator: UIViewControllerRepresentable {
 /// glass bar. Keep the hue and move only too-faint titles towards the
 /// current label colour. The list's actual tint and controls stay unchanged.
 enum NavigationTitleColor {
-    static func adaptive(_ tint: UIColor, large: Bool) -> UIColor {
+    static func adaptive(_ tint: UIColor, large: Bool, on background: UIColor = .systemBackground,
+                         tintOpacity: CGFloat = 0) -> UIColor {
         UIColor { traits in
             let original = tint.resolvedColor(with: traits)
-            let background = UIColor.systemBackground.resolvedColor(with: traits)
+            let resolvedBackground = background.resolvedColor(with: traits)
             let label = UIColor.label.resolvedColor(with: traits)
             let minimum = traits.accessibilityContrast == .high ? 7.0 : (large ? 3.0 : 4.5)
-            guard let source = RGB(original), let base = RGB(background), let ink = RGB(label) else { return label }
-            let luminance = base.luminance
+            guard let source = RGB(original), let base = RGB(resolvedBackground), let ink = RGB(label) else { return label }
+            let luminance = base.mixed(with: source, amount: tintOpacity).luminance
             if source.contrast(with: luminance) >= minimum { return original }
             for step in 1...24 {
                 let candidate = source.mixed(with: ink, amount: CGFloat(step) / 24)

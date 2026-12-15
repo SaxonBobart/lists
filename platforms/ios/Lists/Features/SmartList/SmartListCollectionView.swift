@@ -53,6 +53,7 @@ struct SmartListCollectionView: UIViewControllerRepresentable {
     let documentLinkSession: DocumentLinkSession
     var prefs: ListViewPreferences
     let groups: [SmartListGroup]
+    var showsNoteOrigin = false
     let onToggleItem: (Item) -> Void
     let onSoftDeleteItem: (UUID) -> Void
     let onMutationFailure: (String) -> Void
@@ -190,6 +191,7 @@ extension SmartListCollectionView {
                         indent: indent,
                         showSubItemIndicator: false,
                         showMetadata: !isLinkMode,
+                        showsNoteOrigin: parent.showsNoteOrigin,
                         inSelectMode: false,
                         isSelected: false,
                         onSelectToggle: {},

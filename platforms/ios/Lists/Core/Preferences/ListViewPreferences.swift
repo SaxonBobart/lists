@@ -54,7 +54,7 @@ final class ListViewPreferences {
     }
 
     enum SortMode: String, Codable, Sendable, CaseIterable {
-        case manual, due, alphabetical, created, priority
+        case manual, due, alphabetical, created, modified, priority
 
         var label: String {
             switch self {
@@ -62,6 +62,7 @@ final class ListViewPreferences {
             case .due:          return "Due Date"
             case .alphabetical: return "Title"
             case .created:      return "Date Added"
+            case .modified:     return "Date Edited"
             case .priority:     return "Priority"
             }
         }
@@ -72,6 +73,7 @@ final class ListViewPreferences {
             case .due:          return "calendar"
             case .alphabetical: return "textformat"
             case .created:      return "clock"
+            case .modified:     return "square.and.pencil"
             case .priority:     return "exclamationmark.circle"
             }
         }
@@ -85,7 +87,7 @@ final class ListViewPreferences {
                 return direction == .ascending ? "Ascending" : "Descending"
             case .due:
                 return direction == .ascending ? "Earliest First" : "Latest First"
-            case .created:
+            case .created, .modified:
                 return direction == .ascending ? "Oldest First" : "Latest First"
             case .priority:
                 return direction == .ascending ? "Highest First" : "Lowest First"
@@ -197,7 +199,7 @@ final class ListViewPreferences {
     }
 
     func sort(for listId: String) -> SortMode {
-        sortByList[listId] ?? .manual
+        sortByList[listId] ?? (listId == "smart:notes" ? .modified : .manual)
     }
 
     func setSort(_ mode: SortMode, for listId: String) {
@@ -205,7 +207,9 @@ final class ListViewPreferences {
     }
 
     func sortDirection(for listId: String) -> SortDirection {
-        sortDirByList[listId] ?? .ascending
+        if let direction = sortDirByList[listId] { return direction }
+        let mode = sort(for: listId)
+        return mode == .modified || (listId == "smart:notes" && mode == .created) ? .descending : .ascending
     }
 
     func setSortDirection(_ dir: SortDirection, for listId: String) {

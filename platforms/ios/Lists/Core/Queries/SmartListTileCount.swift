@@ -84,7 +84,7 @@ enum SmartListTileCount {
                 }
             }
 
-        case .flagged, .alarms, .reminders:
+        case .flagged, .alarms, .reminders, .notes:
             return smartListItems(
                 for: smartList,
                 in: items,

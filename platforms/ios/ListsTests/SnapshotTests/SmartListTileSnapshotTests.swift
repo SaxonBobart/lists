@@ -74,4 +74,26 @@ final class SmartListTileSnapshotTests: XCTestCase {
             as: .image(on: SnapshotEnvironment.iPhone16Light, traits: SnapshotEnvironment.a11yLargeTraits)
         )
     }
+
+    @MainActor
+    func testNarrowPinsInDarkMode() {
+        let view = VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                SmartListTile(smartList: .today, count: 0)
+                SmartListTile(smartList: .scheduled, count: 12)
+            }
+            HStack(spacing: 8) {
+                SmartListTile(smartList: .reminders, count: 165)
+                SmartListTile(smartList: .notes, count: 1158, isSelected: true)
+            }
+            HStack(spacing: 8) {
+                SmartListTile(smartList: .flagged, count: 2)
+                SmartListTile(smartList: .all, count: 3426)
+            }
+        }
+        .padding(8)
+        .background(Color(.systemGroupedBackground))
+        assertSnapshot(of: view, as: .image(layout: .fixed(width: 296, height: 212),
+                                            traits: SnapshotEnvironment.fixedDarkTraits))
+    }
 }

@@ -54,7 +54,7 @@ struct EditListsSheet: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(visible ? "Hide \(smartList.displayName)" : "Show \(smartList.displayName)")
+                    .accessibilityLabel(visible ? "Unpin \(smartList.displayName)" : "Pin \(smartList.displayName)")
                     .accessibilityIdentifier("editlists.pinned.\(smartList.rawValue).visibility")
                     IconBadge(
                         systemName: smartList.iconName,
@@ -74,7 +74,7 @@ struct EditListsSheet: View {
         } header: {
             Text("Pinned Lists")
         } footer: {
-            Text("Pinned lists sit at the top of the sidebar. Uncheck to hide, drag to reorder.")
+            Text("Drag to reorder. Unpinned lists are available in the More menu.")
         }
     }
 }

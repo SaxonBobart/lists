@@ -2,8 +2,7 @@ import SwiftUI
 
 /// Grid tile for the Sidebar's "Pinned Lists" section. A faint tinted
 /// background (the list color at low opacity) with the SF Symbol, label, and
-/// count rendered in the full-strength color as foreground — the Apple Fitness
-/// "Summary" pill treatment. Used for auto-lists and the Tags tile.
+/// count keep the same hue. Resolve the label against the tinted surface.
 struct SmartListTile: View {
     let icon: String
     let label: String
@@ -19,7 +18,7 @@ struct SmartListTile: View {
         self.icon = smartList.iconName
         self.label = smartList.displayName
         self.tint = ListsTokens.smartColor(smartList)
-        self.count = hideCount ? nil : count
+        self.count = hideCount || count == 0 ? nil : count
         self.glyphSize = smartList == .alarms ? 14 : 16
         self.isHovered = isHovered
         self.isSelected = isSelected
@@ -35,34 +34,48 @@ struct SmartListTile: View {
         self.isHovered = isHovered
     }
 
-    var body: some View {
-        HStack(spacing: 8) {
+    static let fillOpacity: CGFloat = 0.18
+
+    static func ink(for tint: UIColor, icon: Bool = false) -> UIColor {
+        NavigationTitleColor.adaptive(tint, large: icon, on: .systemGroupedBackground, tintOpacity: fillOpacity)
+    }
+
+    private func contents(compact: Bool) -> some View {
+        let foreground = Color(uiColor: Self.ink(for: UIColor(tint)))
+        return HStack(spacing: compact ? 5 : 8) {
             Image(systemName: icon)
-                .font(.system(size: glyphSize, weight: .semibold))
-                .foregroundStyle(tint)
+                .font(.system(size: compact ? min(14, glyphSize) : glyphSize, weight: .semibold))
+                .foregroundStyle(Color(uiColor: Self.ink(for: UIColor(tint), icon: true)))
                 .accessibilityHidden(true)
             Text(label)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(tint)
+                .foregroundStyle(foreground)
                 .lineLimit(1)
-                .minimumScaleFactor(0.72)
+                .minimumScaleFactor(0.75)
                 .allowsTightening(true)
-                .layoutPriority(1)
-            Spacer(minLength: 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
             if let count {
-                Text("\(count)")
-                    .font(.headline.monospacedDigit().weight(.bold))
-                    .foregroundStyle(tint.opacity(0.7))
+                Text(count, format: compact && count >= 10_000 ? .number.notation(.compactName) : .number)
+                    .font((compact ? Font.subheadline : .headline).monospacedDigit().weight(.bold))
+                    .foregroundStyle(foreground)
                     .fixedSize()
+                    .accessibilityLabel(Text(count, format: .number))
             }
         }
-        .padding(.horizontal, ListsSpacing.s3)
+        .padding(.horizontal, compact ? 9 : ListsSpacing.s3)
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            contents(compact: false)
+            contents(compact: true)
+        }
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity)
         .frame(minHeight: 60)
         .background(
             RoundedRectangle(cornerRadius: ListsRadius.xl, style: .continuous)
-                .fill(tint.opacity(0.18))
+                .fill(tint.opacity(Self.fillOpacity))
         )
         .overlay(
             RoundedRectangle(cornerRadius: ListsRadius.xl, style: .continuous)

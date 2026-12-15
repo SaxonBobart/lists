@@ -17,9 +17,10 @@ No account or Lists cloud service is required. A dated
   Event completion is optional.
 - Lists can nest. Every list offers List and Calendar presentations; lists
   with named sections also offer Kanban-style Columns, including empty columns.
-- Pinned views are Today, Scheduled, Flagged, Reminders, Alarms, Completed,
-  All and Tags. Scheduled opens the global calendar. Today and Search are
-  list-only; other applicable query views can also show Calendar.
+- New libraries start with an empty Inbox. Home pins Today, Scheduled,
+  Reminders, Notes, Flagged and All. The More menu includes unpinned views
+  such as Completed, Tags and Alarms. Existing pin layouts stay in place.
+  Notes brings together recent writing from across your lists.
 - Calendar offers Year, Month, Single Day, an adaptive Multi Day timeline and
   List/agenda views. It projects the same documents used everywhere else.
 - Incoming Apple Calendar connections import events into chosen lists and

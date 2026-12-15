@@ -155,7 +155,7 @@ struct SidebarView: View {
             } detail: {
                 NavigationStack {
                     switch destination {
-                    case .smart(let smartList):
+                    case .smart(let smartList), .unpinned(let smartList):
                         smartPage(smartList)
                     case .page(let page):
                         libraryPage(page).id(pageVisit)
@@ -199,7 +199,7 @@ struct SidebarView: View {
             compactColumn = .detail
         } else {
             switch destination {
-            case .smart(let smartList): path.append(smartList)
+            case .smart(let smartList), .unpinned(let smartList): path.append(smartList)
             case .page(let page): path.append(page)
             case .list(let id):
                 if let list = store.lists.first(where: { $0.id == id && $0.deletedAt == nil }) {
@@ -307,6 +307,16 @@ struct SidebarView: View {
             if !isSearchActive && !documentLinkSession.isActive {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
+                        if !autoListPrefs.unpinned.isEmpty && !isDestinationModeActive {
+                            Section {
+                                if autoListPrefs.unpinned.count <= 3 {
+                                    unpinnedDestinations
+                                } else {
+                                    Menu("More Lists", systemImage: "list.bullet") { unpinnedDestinations }
+                                        .accessibilityIdentifier("sidebar.menu.morelists")
+                                }
+                            }
+                        }
                         Button("Import Markdown", systemImage: "square.and.arrow.down") { choosingMarkdownFile = true }
                             .disabled(moveSession.isActive)
                             .accessibilityIdentifier("sidebar.import.markdown")
@@ -587,6 +597,15 @@ struct SidebarView: View {
     /// insetGrouped section's corner mask creating "black cuts" at the
     /// top/bottom edges of the tile block.
     @ViewBuilder
+    private var unpinnedDestinations: some View {
+        ForEach(autoListPrefs.unpinned) { smartList in
+            Button(smartList.displayName, systemImage: smartList.iconName) {
+                select(.unpinned(smartList))
+            }
+            .accessibilityIdentifier("sidebar.unpinned.\(smartList.rawValue)")
+        }
+    }
+
     private var pinnedTilesStack: some View {
         LazyVGrid(
             columns: pinnedTileColumns,
@@ -618,9 +637,7 @@ struct SidebarView: View {
         } label: {
             SmartListTile(
                 smartList: smartList,
-                count: tileCount(for: smartList),
-                hideCount: !autoListPrefs.showTileCounts
-                    || smartList == .completed,
+                count: autoListPrefs.showTileCounts && smartList != .completed ? tileCount(for: smartList) : 0,
                 isSelected: selected
             )
         }
@@ -635,8 +652,9 @@ struct SidebarView: View {
                 Button {
                     autoListPrefs.setHidden(smartList, true)
                 } label: {
-                    Label("Hide", systemImage: "eye.slash")
+                    Label("Unpin", systemImage: "pin.slash")
                 }
+                .accessibilityIdentifier("sidebar.unpin.\(smartList.rawValue)")
             }
         }
     }

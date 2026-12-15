@@ -2,6 +2,7 @@
 /// selected and edits always use the current store value.
 enum SidebarSelection: Hashable, Sendable {
     case smart(SmartList)
+    case unpinned(SmartList)
     case list(String)
     case recentlyDeleted
     case page(LibraryPage)
@@ -14,6 +15,8 @@ enum SidebarSelection: Hashable, Sendable {
             switch selection {
             case .list(let id) where lists.contains(where: { $0.id == id && $0.deletedAt == nil }):
                 return selection
+            case .unpinned(let list):
+                return visible.contains(list) ? .smart(list) : selection
             case .page:
                 return selection
             case .smart(let list) where visible.contains(list):

@@ -28,6 +28,8 @@ struct SidebarSelectionTests {
 
     @Test func directOpeningsDoNotRequireRepinningASmartList() {
         let lists = [ItemList.makeInbox()]
+        #expect(selection(.unpinned(.notes), lists: lists, pins: []) == .unpinned(.notes))
+        #expect(selection(.unpinned(.notes), lists: lists, pins: [.notes]) == .smart(.notes))
         #expect(selection(.page(.today), lists: lists, pins: []) == .page(.today))
         #expect(selection(.page(.calendar), lists: lists, pins: []) == .page(.calendar))
         #expect(selection(.smart(.scheduled), lists: lists, pins: []) == .list(ItemList.inboxId))
@@ -63,5 +65,29 @@ struct NavigationTitleColorTests {
                 }
             }
         }
+    }
+
+    @Test func tileLabelsAndCountsStayLegibleOnTheirOwnFill() throws {
+        typealias RGB = NavigationTitleColor.RGB
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            for contrast in [UIAccessibilityContrast.normal, .high] {
+                let traits = UITraitCollection { $0.userInterfaceStyle = style; $0.accessibilityContrast = contrast }
+                let base = try #require(RGB(UIColor.systemGroupedBackground.resolvedColor(with: traits)))
+                for list in SmartList.allCases {
+                    let tint = UIColor(ListsTokens.smartColor(list))
+                    let color = try #require(RGB(tint.resolvedColor(with: traits)))
+                    let fill = base.mixed(with: color, amount: SmartListTile.fillOpacity)
+                    for icon in [false, true] {
+                        let ink = SmartListTile.ink(for: tint, icon: icon).resolvedColor(with: traits)
+                        let value = try #require(RGB(ink))
+                        let minimum = contrast == .high ? 7.0 : (icon ? 3.0 : 4.5)
+                        #expect(value.contrast(with: fill.luminance) >= minimum)
+                    }
+                }
+            }
+        }
+        #expect(SmartListTile(smartList: .today, count: 0).count == nil)
+        #expect(SmartListTile(smartList: .notes, count: 2).count == 2)
+        #expect(SmartListTile(smartList: .notes, count: 2, hideCount: true).count == nil)
     }
 }

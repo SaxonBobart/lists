@@ -21,6 +21,8 @@ extension Array where Element == Item {
             }
         case .created:
             ascending = sorted { $0.createdAt < $1.createdAt }
+        case .modified:
+            ascending = sorted { $0.modifiedAt < $1.modifiedAt }
         case .priority:
             ascending = sorted { lhs, rhs in
                 let l = Self.priorityRank(lhs.priority)

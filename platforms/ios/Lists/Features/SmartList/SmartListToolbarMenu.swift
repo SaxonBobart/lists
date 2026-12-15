@@ -10,14 +10,16 @@ struct SmartListToolbarMenu: View {
 
     var body: some View {
         Menu {
-            CalendarOverflowActions()
-            viewMenu
-            Divider()
-            if currentViewMode == .calendar {
+            if smartList != .notes {
+                CalendarOverflowActions()
+                viewMenu
+                Divider()
+            }
+            if smartList == .notes {
+                sortMenu
+            } else if currentViewMode == .calendar {
                 if smartList != .completed {
                     calendarCompletedToggle
-                }
-                if smartList == .scheduled {
                 }
             } else {
                 if smartList != .scheduled {
@@ -64,11 +66,15 @@ struct SmartListToolbarMenu: View {
         }
     }
 
+    private var availableSortModes: [ListViewPreferences.SortMode] {
+        smartList == .notes ? [.modified, .created, .alphabetical] : ListViewPreferences.SortMode.allCases
+    }
+
     private var sortMenu: some View {
         let currentMode = prefs.sort(for: prefsKey)
         return Menu {
             Picker(selection: sortBinding) {
-                ForEach(ListViewPreferences.SortMode.allCases, id: \.self) { mode in
+                ForEach(availableSortModes, id: \.self) { mode in
                     Label(mode.label, systemImage: mode.systemImage)
                         .tag(mode)
                         .accessibilityIdentifier("smartlist.\(smartList.rawValue).menu.sort.\(mode.rawValue)")

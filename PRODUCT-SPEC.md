@@ -647,6 +647,7 @@ Current smart lists:
 
 - Today
 - Scheduled
+- Notes
 - Flagged
 - Reminders
 - Alarms
@@ -655,7 +656,16 @@ Current smart lists:
 
 Reminders shows items with Reminder enabled, using a bell symbol and the shared completion/deletion visibility rules.
 
-The sidebar also pins a **Tags** tile that opens the tags overview.
+Notes shows the original notes across lists, including child notes. A
+task or event with body text stays a task or event. Each result shows the
+list and last edit date. The default is most recently edited first. A
+person can also sort by Date Added or Title. The plus starts a note in
+the default capture list. Changing the item's type updates the query.
+
+New Home layouts pin Today, Scheduled, Reminders, Notes, Flagged and All.
+Completed, Tags and Alarms open from More. Edit Pinned Lists can pin,
+unpin or reorder any of them. Upgrading keeps the existing pins and order,
+with Notes under More. Tags opens the tags overview.
 
 Smart-list behavior should stay consistent across regular list views, search, tags, and other clients.
 

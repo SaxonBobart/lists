@@ -47,6 +47,7 @@ struct ItemRow: View {
     /// this so pick targets stay compact; rich metadata would crowd and, at
     /// deep indent, collapse into a one-character-per-line sliver.
     var showMetadata: Bool = true
+    var showsNoteOrigin = false
     /// A saved list or board can choose the values underneath a title.
     /// Ordinary rows continue to show the system metadata and body preview.
     struct PropertyLine: Identifiable {
@@ -311,6 +312,27 @@ struct ItemRow: View {
         return preview.plainTextBody
     }
 
+    @ViewBuilder private var noteOrigin: some View {
+        if let list = store.lists.first(where: { $0.id == item.listId }) {
+            HStack(spacing: 5) {
+                Image(systemName: "folder")
+                    .accessibilityHidden(true)
+                Text(list.name)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 8)
+                let stamp = item.modifiedAt
+                Text(Calendar.current.isDateInToday(stamp)
+                     ? stamp.formatted(date: .omitted, time: .shortened)
+                     : stamp.formatted(date: .abbreviated, time: .omitted))
+                    .lineLimit(1)
+                    .accessibilityLabel(Text("Edited \(stamp.formatted(date: .abbreviated, time: .shortened))"))
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        }
+    }
+
     private var rowContent: some View {
         let references = MarkdownMediaReference.distinctReferences(in: item.body)
         let showsAttachments = onPick == nil && !isReadOnly && !inSelectMode && !references.isEmpty
@@ -346,6 +368,7 @@ struct ItemRow: View {
                                 .foregroundStyle(ListsTokens.Foreground.secondary)
                                 .lineLimit(2)
                         }
+                        if showsNoteOrigin { noteOrigin }
                     }
                 }
                 // Fill the row's width (up to the trailing glyphs) so the title

@@ -2,8 +2,7 @@ import Foundation
 import Observation
 
 /// Persisted UI preferences for the Sidebar:
-/// - which auto-lists (Today / Scheduled / Flagged / Alarms /
-///   Completed / All / Tags) are visible and their tile order
+/// - which smart lists are visible and their tile order
 /// - whether counts appear on those pinned tiles
 ///
 /// Persisted in UserDefaults so it survives relaunch. Auto-lists and Tags
@@ -19,15 +18,13 @@ final class AutoListPreferences {
     private static let defaultNewItemTypeKey = "lists.newitem.defaultType.v1"
     private static let defaultCaptureListKey = "lists.newitem.defaultList.v1"
 
-    /// Smart lists currently shipped in the sidebar.
-    static let activeSmartLists: [SmartList] = [
-        .today, .scheduled, .flagged, .reminders, .alarms, .completed, .all, .tags
-    ]
-
-    /// Default order if the user has never reordered. Tags is a pinned tile too.
+    /// A fresh Home prioritizes everyday destinations. The remaining
+    /// smart lists open directly from More and can be pinned at any time.
     static let defaultOrder: [SmartList] = [
-        .today, .scheduled, .flagged, .reminders, .alarms, .completed, .all, .tags
+        .today, .scheduled, .reminders, .notes, .flagged, .all, .completed, .tags, .alarms
     ]
+    static let activeSmartLists = defaultOrder
+    private static let initiallyHidden: Set<SmartList> = [.completed, .tags, .alarms]
 
     private let defaults: UserDefaults
 
@@ -67,6 +64,15 @@ final class AutoListPreferences {
                 migratedHidden.insert(.scheduled)
             }
         }
+        let isNewLayout = defaults.object(forKey: Self.hiddenKey) == nil
+            && defaults.object(forKey: Self.orderKey) == nil
+            && !defaults.bool(forKey: Self.mergedCalendarMigrationKey)
+        if isNewLayout {
+            migratedHidden = Self.initiallyHidden
+        } else if !storedOrder.contains(SmartList.notes.rawValue) {
+            // Upgrading must keep every existing pin in its original spot.
+            migratedHidden.insert(.notes)
+        }
         self.hidden = migratedHidden
 
         // De-duplicate while preserving first-seen order so a corrupt payload
@@ -90,7 +96,7 @@ final class AutoListPreferences {
         self.defaultCaptureListId = defaults.string(forKey: Self.defaultCaptureListKey)
             ?? ItemList.inboxId
 
-        if needsCalendarMergeMigration {
+        if needsCalendarMergeMigration || !storedOrder.contains(SmartList.notes.rawValue) {
             defaults.set(hidden.map(\.rawValue), forKey: Self.hiddenKey)
             defaults.set(order.map(\.rawValue), forKey: Self.orderKey)
             defaults.set(true, forKey: Self.mergedCalendarMigrationKey)
@@ -100,6 +106,10 @@ final class AutoListPreferences {
     /// Visible auto-lists, in user-defined order. The Sidebar renders these.
     var visible: [SmartList] {
         order.filter { Self.activeSmartLists.contains($0) && !hidden.contains($0) }
+    }
+
+    var unpinned: [SmartList] {
+        order.filter { hidden.contains($0) }
     }
 
     func setHidden(_ s: SmartList, _ value: Bool) {

@@ -12,6 +12,13 @@ Current time uses white digits in a small red gutter capsule, with a thin red li
 
 Selected events shade their day column and show small white circular handles with colored borders at the top-right and bottom-left. Handles and edges follow raw finger motion; the time label previews quarter-hours and the event snaps only on release. Keep the all-day band's height stable during manipulation so paging cannot shift the timeline beneath the finger.
 
+## Pinned lists
+
+Keep the existing two-column layout and use one column for accessibility
+text sizes. Hide zero counts. Resolve the symbol and label separately
+against the tinted grouped background so lighter accents remain legible.
+In Notes, the source list and last edit sit below the optional body preview.
+
 ## Item rows (`platforms/ios/Lists/Features/Today/ItemRow.swift`)
 
 ### Priority in the meta line

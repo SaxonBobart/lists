@@ -71,6 +71,7 @@ struct SmartListScreen: View {
                         documentLinkSession: documentLinkSession,
                         prefs: prefs,
                         groups: snapshotGroups,
+                        showsNoteOrigin: smartList == .notes,
                         onToggleItem: { toggleAndLinger($0) },
                         onSoftDeleteItem: { id in
                             Task {
@@ -129,7 +130,7 @@ struct SmartListScreen: View {
                 store: store,
                 defaultListId: target.listId,
                 defaultSection: target.section,
-                defaultNewItemType: defaultNewItemType,
+                defaultNewItemType: smartList == .notes ? .note : defaultNewItemType,
                 onOpenCreatedItem: { detailItem = $0 }
             )
         }
@@ -203,6 +204,7 @@ struct SmartListScreen: View {
     }
 
     private var effectiveViewMode: ListViewPreferences.ViewMode {
+        if smartList == .notes { return .list }
         if opensAsCalendar && !didChooseView { return .calendar }
         let requested = prefs.viewMode(for: prefsKey)
         return requested == .columns ? .list : requested
@@ -431,6 +433,7 @@ struct SmartListScreen: View {
         case .today:     return "Nothing today"
         case .scheduled: return "Nothing scheduled"
         case .flagged:   return "No flagged items"
+        case .notes:     return "No notes"
         case .reminders: return "No reminders"
         case .alarms:    return "No alarms"
         case .completed: return "Nothing completed yet"
@@ -444,6 +447,7 @@ struct SmartListScreen: View {
         case .today:     return "Items due today appear here."
         case .scheduled: return "Dated items from your lists appear here."
         case .flagged:   return "Flag an item to keep it nearby."
+        case .notes:     return "Write a note here or in any list."
         case .reminders: return "Items with a reminder appear here."
         case .alarms:    return "Items with Alarm turned on appear here."
         case .completed: return "Items you finish appear here, sorted by completion time."

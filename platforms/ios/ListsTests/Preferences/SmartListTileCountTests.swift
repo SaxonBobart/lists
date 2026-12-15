@@ -186,4 +186,21 @@ struct SmartListTileCountTests {
             calendar: calendar
         ) == 2)
     }
+
+    @Test func notesIncludeChildrenAcrossListsAndFollowTheOriginalWhenConverted() {
+        let task = Item(type: .task, title: "Message", body: "A long description", listId: list.id)
+        var child = Item(type: .note, title: "Draft", listId: list.id, parentId: task.id)
+        var page = Item(type: .note, title: "Reading", listId: ItemList.inboxId)
+        var removed = Item(type: .note, title: "Gone", listId: list.id)
+        let event = Item(type: .event, title: "Meet", listId: list.id, due: now, end: now.addingTimeInterval(900))
+        page.modifiedAt = now
+        child.modifiedAt = now.addingTimeInterval(1)
+        removed.deletedAt = now
+        let source = [task, page, child, removed, event]
+        let visible = source.filter { SmartList.notes.matches($0) }.sortedBy(.modified, direction: .descending)
+        #expect(visible.map(\.id) == [child.id, page.id])
+        #expect(SmartListTileCount.count(for: .notes, lists: [list, .makeInbox()], items: source) == 2)
+        child.type = .task
+        #expect(!SmartList.notes.matches(child, includeCompleted: true))
+    }
 }
