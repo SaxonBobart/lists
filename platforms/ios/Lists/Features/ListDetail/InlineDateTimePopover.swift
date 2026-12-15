@@ -86,10 +86,11 @@ struct InlineDateTimePopover: View {
     }
 
     private func apply() {
-        guard let live = store.item(itemId),
-              !creatingFirstSchedule || QuickCaptureDraft.offersFirstReminder(for: live),
-              let item = draft.applyingSchedule(to: live, from: initial),
-              item == live || store.applyUpdateSync(item) else {
+        let proposal = draft, original = initial, requiresEmpty = creatingFirstSchedule
+        guard store.applyEditorChangeSync(itemId, change: { live in
+            guard !requiresEmpty || QuickCaptureDraft.offersFirstReminder(for: live) else { return nil }
+            return proposal.applyingSchedule(to: live, from: original)
+        }) != nil else {
             rejected = true
             return
         }

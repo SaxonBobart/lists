@@ -72,6 +72,8 @@ final class InlineEditController: NSObject, UITextViewDelegate, InlineEditToolba
     /// Guards against a double commit when both text views report end-editing.
     private var hasEnded = false
     private var didFocus = false
+    private var initialTitle = ""
+    private var initialTags = ""
 
     init(itemId: UUID, store: ItemStore) {
         self.itemId = itemId
@@ -93,6 +95,7 @@ final class InlineEditController: NSObject, UITextViewDelegate, InlineEditToolba
             placeholder: (item?.type ?? .task).titlePlaceholder
         )
         titleView.text = item?.title ?? ""
+        initialTitle = titleView.text
         titleView.delegate = self
         titleView.editingBar = toolbar
         titleView.returnKeyType = .done
@@ -106,6 +109,7 @@ final class InlineEditController: NSObject, UITextViewDelegate, InlineEditToolba
         )
         tagsView.tintColor = caret
         tagsView.text = (item?.tags ?? []).map { "#\($0)" }.joined(separator: " ")
+        initialTags = tagsView.text
         tagsView.delegate = self
         tagsView.editingBar = toolbar
         tagsView.returnKeyType = .done
@@ -154,37 +158,39 @@ final class InlineEditController: NSObject, UITextViewDelegate, InlineEditToolba
 
     // MARK: Commit
 
-    /// Persist current text. When `discardIfEmpty` and the title is blank, the
-    /// item is soft-deleted instead. Returns whether a live item remains.
+    /// Only a blank new row can be cancelled by leaving the title empty.
+    /// Clearing a saved row must never delete its document or its children.
     @discardableResult
-    private func flush(discardIfEmpty: Bool) -> Bool {
-        guard var item = store.item(itemId) else { return false }
-        let trimmedTitle = titleView.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if discardIfEmpty && trimmedTitle.isEmpty {
-            store.applySoftDeleteSync(itemId)
+    private func flush() -> Bool {
+        guard let item = store.item(itemId), item.deletedAt == nil else { return false }
+        let title = titleView.text ?? ""
+        let blank = title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let cancel = blank && initialTitle.isEmpty && tagsView.text == initialTags
+        if store.finishInlineCreation(itemId, cancelIfUnchanged: cancel) {
             return false
         }
-        item.title = titleView.text
-        // The body is never edited inline; full note editing lives on the detail page.
-        item.tags = parsedTags()
-        store.applyUpdateSync(item)
-        return true
+        // Don't parse or normalize tags just because the user touched a
+        // title. A tag may itself contain spaces, and the list may be newer.
+        let changedTitle = !blank && title != initialTitle ? title : nil
+        let tags = tagsView.text == initialTags ? nil : ItemStore.DocumentPropertyEdit.tags(parsedTags())
+        guard changedTitle != nil || tags != nil else { return true }
+        return store.applyDocumentEditSync(itemId, title: changedTitle, changing: tags) != nil
     }
 
     @discardableResult
-    private func finishEditing(discardIfEmpty: Bool) -> Bool {
+    private func finishEditing() -> Bool {
         guard !hasEnded else {
             guard let item = store.item(itemId), item.deletedAt == nil else { return false }
             return item.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
         }
         hasEnded = true
-        let keptItem = flush(discardIfEmpty: discardIfEmpty)
+        let keptItem = flush()
         onEndEditing?(itemId)
         return keptItem
     }
 
     private func endEditing() {
-        _ = finishEditing(discardIfEmpty: true)
+        _ = finishEditing()
     }
 
     func requestShowDetail() {
@@ -192,14 +198,14 @@ final class InlineEditController: NSObject, UITextViewDelegate, InlineEditToolba
         // keyboard dismissal cannot delete the first responder out from under UIKit.
         titleView.resignFirstResponder()
         tagsView.resignFirstResponder()
-        guard finishEditing(discardIfEmpty: true) else { return }
+        guard finishEditing() else { return }
         onShowDetail?()
     }
 
     func requestBeginMove() {
         titleView.resignFirstResponder()
         tagsView.resignFirstResponder()
-        guard finishEditing(discardIfEmpty: true) else { return }
+        guard finishEditing() else { return }
         onBeginMove?()
     }
 
@@ -269,9 +275,8 @@ final class InlineEditController: NSObject, UITextViewDelegate, InlineEditToolba
     func inlineToolbarHasDate() -> Bool { store.item(itemId)?.due != nil }
 
     func inlineToolbarToggleFlag() {
-        guard var item = store.item(itemId) else { return }
-        item.flagged.toggle()
-        store.applyUpdateSync(item)
+        guard let item = store.item(itemId) else { return }
+        store.applyDocumentEditSync(itemId, changing: .flag(!item.flagged))
     }
 
     func inlineToolbarIsFlagged() -> Bool { store.item(itemId)?.flagged ?? false }
@@ -279,9 +284,7 @@ final class InlineEditController: NSObject, UITextViewDelegate, InlineEditToolba
     func inlineToolbarCurrentPriority() -> Item.Priority { store.item(itemId)?.priority ?? .none }
 
     func inlineToolbarSetPriority(_ priority: Item.Priority) {
-        guard var item = store.item(itemId) else { return }
-        item.priority = priority
-        store.applyUpdateSync(item)
+        store.applyDocumentEditSync(itemId, changing: .priority(priority))
     }
 
     func inlineToolbarCanChangeType() -> Bool {
@@ -295,10 +298,9 @@ final class InlineEditController: NSObject, UITextViewDelegate, InlineEditToolba
     /// Same flip rules as the document page: switching to Event makes a plain
     /// non-completable calendar event with a guaranteed start + end.
     func inlineToolbarSetType(_ newType: Item.ItemType) {
-        guard var item = store.item(itemId), newType != item.type else { return }
-        ItemTypeTransition.apply(newType, to: &item)
+        guard store.item(itemId)?.type != newType,
+              store.applyDocumentEditSync(itemId, changing: .type(newType)) != nil else { return }
         titleView.setPlaceholder(newType.titlePlaceholder)
-        store.applyUpdateSync(item)
     }
 
     func inlineToolbarHasParent() -> Bool {

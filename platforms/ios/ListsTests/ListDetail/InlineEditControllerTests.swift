@@ -28,7 +28,7 @@ struct InlineEditControllerTests {
         try await setup.ensureRoot()
         try await setup.writeList(makeList(id: "A", name: "Alpha"))
 
-        let store = ItemStore(store: FileStore(root: root))
+        let store = ItemStore(store: FileStore(root: root), scheduler: TestStore.SilentScheduler())
         try await store.bootstrap()
         return (store, root)
     }
@@ -79,6 +79,89 @@ struct InlineEditControllerTests {
         let reloaded = ItemStore(store: FileStore(root: root))
         try await reloaded.bootstrap()
         #expect(reloaded.item(id)?.deletedAt != nil)
+    }
+
+    @Test func closingInlineTitleLeavesTheCurrentTagsAndAlertIntact() async throws {
+        let (store, root) = try await seededStore()
+        let original = Item(type: .task, title: "Call", listId: "A", tags: ["test drive"])
+        try await store.add(original)
+        let controller = InlineEditController(itemId: original.id, store: store)
+        controller.titleView.text = "Call the seller"
+        let date = Date(timeIntervalSince1970: floor(Date.now.timeIntervalSince1970) + 3600)
+        var live = try #require(QuickCaptureDraft.addingFirstReminder(to: original, at: date))
+        live.tags = ["service history", "car"]
+        live.body = "## Questions\n- [ ] Check the tyres\n"
+        #expect(store.applyUpdateSync(live))
+        controller.inlineToolbarToggleFlag()
+        controller.requestShowDetail()
+        try await store.flushPendingWrites()
+        let disk = try await FileStore(root: root).loadAll()
+        let saved = try #require(disk.lists.flatMap(\.items).first { $0.id == original.id })
+        #expect(saved.title == "Call the seller")
+        #expect(saved.tags == live.tags)
+        #expect(saved.body == live.body)
+        #expect(saved.due == date)
+        #expect(saved.reminder?.enabled == true)
+        #expect(saved.flagged)
+    }
+
+    @Test func changingTagsInlineDoesNotRevertTheTitle() async throws {
+        let (store, _) = try await seededStore()
+        let item = Item(type: .note, title: "Draft", listId: "A")
+        try await store.add(item)
+        let controller = InlineEditController(itemId: item.id, store: store)
+        controller.tagsView.text = "#first #second"
+        #expect(store.applyDocumentTextSync(item.id, title: "Renamed while editing"))
+        controller.requestShowDetail()
+        try await store.flushPendingWrites()
+        #expect(store.item(item.id)?.title == "Renamed while editing")
+        #expect(store.item(item.id)?.tags == ["first", "second"])
+    }
+
+    @Test func emptyingAnExistingTitleDoesNotDeleteItsPageOrChildren() async throws {
+        let (store, root) = try await seededStore()
+        let parent = Item(type: .task, title: "Trip", body: "Packing\n", listId: "A")
+        let child = Item(type: .task, title: "Tickets", listId: "A", parentId: parent.id)
+        try await store.add(parent)
+        try await store.add(child)
+        let controller = InlineEditController(itemId: parent.id, store: store)
+        controller.titleView.text = "  "
+        controller.requestShowDetail()
+        try await store.flushPendingWrites()
+        let disk = try await FileStore(root: root).loadAll()
+        let rows = disk.lists.flatMap(\.items).filter { $0.deletedAt == nil }
+        #expect(rows.first { $0.id == parent.id }?.body == parent.body)
+        #expect(rows.first { $0.id == parent.id }?.title == "Trip")
+        #expect(rows.first { $0.id == child.id }?.parentId == parent.id)
+    }
+
+    @Test func newlyNamedRowIsKeptIfItsInlineEditorStillLooksBlank() async throws {
+        let (store, _) = try await seededStore()
+        let id = store.addInlineItem(type: .task, listId: "A", section: nil)
+        let controller = InlineEditController(itemId: id, store: store)
+        #expect(store.applyDocumentTextSync(id, title: "New title"))
+        controller.requestShowDetail()
+        try await store.flushPendingWrites()
+        let saved = try #require(store.item(id))
+        #expect(saved.title == "New title")
+        #expect(saved.deletedAt == nil)
+    }
+
+    @Test func existingUntitledDocumentAndNewReminderSurviveBlur() async throws {
+        let (store, _) = try await seededStore()
+        let note = Item(type: .note, title: "", listId: "A")
+        try await store.add(note)
+        InlineEditController(itemId: note.id, store: store).requestShowDetail()
+        let id = store.addInlineItem(type: .task, listId: "A", section: nil)
+        let row = InlineEditController(itemId: id, store: store)
+        let time = Date(timeIntervalSince1970: floor(Date.now.timeIntervalSince1970) + 3600)
+        store.applyEditorChangeSync(id) { QuickCaptureDraft.addingFirstReminder(to: $0, at: time) }
+        row.requestShowDetail()
+        try await store.flushPendingWrites()
+        let saved = try #require(store.item(id))
+        #expect(saved.deletedAt == nil && saved.due == time)
+        let existing = try #require(store.item(note.id))
+        #expect(existing.deletedAt == nil)
     }
 
     @Test func openingNamedInlineItemPersistsAndShowsDetail() async throws {

@@ -462,6 +462,64 @@ struct ItemDocumentViewRenderTests {
         #expect(store.item(note.id)?.body == expectedOnDisk)
     }
 
+    @Test func openingAnOldEventAndTypingPreservesLiveChangesWithoutLosingTheCaret() async throws {
+        let store = try await TestStore.seeded()
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let snapshot = Item(type: .event, title: "Plan", body: "Map",
+                            listId: ItemList.inboxId, due: start, end: start.addingTimeInterval(3600))
+        var latest = snapshot
+        latest.title = "Ferry trip"
+        latest.due = start.addingTimeInterval(600)
+        latest.body = "Packing"
+        latest.flagged = true
+        try await store.add(latest)
+
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.windows.first(where: \.isKeyWindow)
+        let window = UIWindow(windowScene: scene)
+        let host = UIHostingController(rootView: ItemDetailSheet(item: snapshot, store: store))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer {
+            window.endEditing(true)
+            window.isHidden = true
+            window.rootViewController = nil
+            previous?.makeKeyAndVisible()
+        }
+        func editor(_ id: String, in view: UIView) -> UITextView? {
+            if let text = view as? UITextView, view.accessibilityIdentifier == id { return text }
+            for child in view.subviews {
+                if let found = editor(id, in: child) { return found }
+            }
+            return nil
+        }
+        try await Task.sleep(for: .milliseconds(300))
+        host.view.layoutIfNeeded()
+        let body = try #require(editor("document.body", in: host.view))
+        let title = try #require(editor("document.title", in: host.view))
+        #expect(store.item(snapshot.id)?.due == latest.due)
+        #expect(store.item(snapshot.id)?.flagged == true)
+        #expect(title.text == latest.title)
+        #expect(body.text == latest.body)
+        #expect(body.becomeFirstResponder())
+        body.selectedRange = NSRange(location: body.text.utf16.count, length: 0)
+        body.insertText(" list")
+        let selection = body.selectedRange
+        // Before the debounced body write, a different surface changes the title.
+        #expect(store.applyDocumentTextSync(snapshot.id, title: "Morning ferry"))
+        store.applyDocumentEditSync(snapshot.id, changing: .priority(.high))
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(title.text == "Morning ferry")
+        #expect(body.text == "Packing list")
+        #expect(body.isFirstResponder && body.selectedRange == selection)
+        try await Task.sleep(for: .milliseconds(650))
+        try await store.flushPendingWrites()
+        let saved = try #require(store.item(snapshot.id))
+        #expect(saved.title == "Morning ferry")
+        #expect(saved.body == "Packing list")
+        #expect(saved.flagged && saved.priority == .high && saved.due == latest.due)
+    }
+
     @Test func taskDocumentRouteRenders() async throws {
         let store = try await TestStore.seeded()
         var item = Item(

@@ -535,6 +535,46 @@ struct StoreConcurrencyTests {
     }
 
     @Test(.timeLimit(.minutes(1)))
+    func deferredFlagAndTextKeepExternalScheduleCompletionAndOriginalIdentity() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("DocumentFlagGate-\(UUID())")
+        let disk = FileStore(root: root)
+        let gate = ReloadGate()
+        let store = ItemStore(store: disk, scheduler: NoopNotificationScheduler(),
+            maintenanceTestHooks: ItemStore.MaintenanceTestHooks(
+                snapshotCaptured: { await gate.pauseAtSnapshot() },
+                mutationDeferred: { gate.noteMutationDeferred() }))
+        try await store.bootstrap()
+        let original = Item(type: .task, title: "Plan", listId: ItemList.inboxId)
+        try await store.add(original)
+        let when = Date(timeIntervalSince1970: 1_800_000_000)
+        var external = original
+        external.title = "Final plan"
+        external.tags = ["current"]
+        external.done = true
+        external.completedAt = when
+        external.due = when
+        external.reminder = .init(enabled: true)
+        try await disk.writeItem(external)
+        async let reload: Void = store.reloadFromDisk()
+        await gate.waitUntilSnapshotCaptured()
+        let queued = store.applyDocumentEditSync(original.id, body: "Ready.\n", changing: .flag(true))
+        #expect(queued?.flagged == true)
+        store.applyDocumentEditSync(original.id, changing: .priority(.high))
+        await gate.waitUntilMutationDeferred()
+        #expect(store.item(original.id)?.flagged == false)
+        gate.open()
+        try await reload
+        try await store.flushPendingWrites()
+        let cold = try await FileStore(root: root).loadAll()
+        let saved = try #require(cold.lists.flatMap(\.items).first { $0.id == original.id })
+        #expect(saved.title == external.title && saved.tags == external.tags)
+        #expect(saved.done && saved.completedAt == when)
+        #expect(saved.due == when && saved.reminder?.enabled == true)
+        #expect(saved.flagged && saved.priority == .high)
+        #expect(saved.body == "Ready.\n")
+    }
+
+    @Test(.timeLimit(.minutes(1)))
     func deferredDocumentTextRebasesOntoReloadedFieldsAndKeepsLatestIntent() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("DocumentTextGate-\(UUID())")
         let disk = FileStore(root: root)

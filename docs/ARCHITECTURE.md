@@ -63,6 +63,9 @@ waits for existing writes before rebuild/export/replacement and queues later
 mutations in arrival order. Preserve these rules when simplifying callers:
 
 - Newer edits must survive suspended or failed older writes.
+- `applyEditorChangeSync` projects an edit onto the current item and replays
+  that projection after maintenance. Document and row editors supply only
+  changed fields. Only a provisional inline row can be cancelled on blur.
 - Item parent, list and section relationships stay coherent. Moving or deleting
   a parent cascades to descendants; list-parent cycles and inactive destinations
   are rejected or repaired during load.

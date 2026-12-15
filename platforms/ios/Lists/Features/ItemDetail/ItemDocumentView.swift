@@ -270,11 +270,12 @@ struct ItemDocumentView: View {
             promotePendingTextDraft()
         }
         .onAppear {
-            if returnPosition != nil, pendingTextBaselines.isEmpty, let live = store.item(draft.id) {
-                draft = live
-            }
+            refreshDocument(from: store.item(draft.id))
             normalizeEventDates()
             scrollToInitialHeadingIfNeeded()
+        }
+        .onChange(of: store.item(draft.id)) { _, current in
+            refreshDocument(from: current)
         }
         .task(id: draft.body) {
             if draft.body.utf8.count > 640 { showsOutlineShortcut = true; return }
@@ -312,7 +313,7 @@ struct ItemDocumentView: View {
             }
         }
         .fullScreenCover(isPresented: $showingAttachmentBrowser, onDismiss: {
-            if let live = store.item(draft.id), live.body != draft.body {
+            if pendingTextBaselines[.body] == nil, let live = store.item(draft.id), live.body != draft.body {
                 draft.body = live.body
                 focusBridge.replaceBody(live.body)
             }
@@ -401,7 +402,7 @@ struct ItemDocumentView: View {
                 .tint(ListsTokens.neutralControlTint)
         }
         .sheet(item: $scheduleStart, onDismiss: {
-            if let live = store.item(draft.id) { draft = live }
+            refreshDocument(from: store.item(draft.id))
         }) { start in
             InlineDateTimePopover(item: store.item(draft.id) ?? draft, store: store, start: start)
         }
@@ -409,9 +410,7 @@ struct ItemDocumentView: View {
             DocumentListHierarchyPicker(store: store, selectedListID: draft.listId) { list in
                 guard list.deletedAt == nil, store.lists.contains(where: { $0.id == list.id && $0.deletedAt == nil }) else { return }
                 if draft.listId != list.id {
-                    draft.listId = list.id
-                    draft.section = nil
-                    applyNow()
+                    applyNow(.list(list.id))
                 }
                 showingListPicker = false
             }
@@ -902,12 +901,13 @@ struct ItemDocumentView: View {
 
     private func setFirstReminder(_ date: Date) {
         guard let live = prepareForScheduling() else { return }
-        guard let item = QuickCaptureDraft.addingFirstReminder(to: live, at: date),
-              store.applyUpdateSync(item) else {
+        guard let item = store.applyEditorChangeSync(live.id, change: {
+            QuickCaptureDraft.addingFirstReminder(to: $0, at: date)
+        }) else {
             propertyUpdateRejected = true
             return
         }
-        if let live = store.item(item.id) { draft = live }
+        draft = item
     }
 
     /// The quick bar's tags button: reveal the tag field (if hidden) and focus
@@ -1198,6 +1198,7 @@ struct ItemDocumentView: View {
     ) {
         let replacement = DocumentMarkdownLinkBuilder.blockReplacement(selection, in: draft.body, markdown: markdown)
         focusBridge.replaceBody(replacement.body)
+        editText(replacement.body, field: .body)
         applyNow()
         pendingAttachmentSelection = nil
         if restoresAttachmentEditorFocus {
@@ -1299,7 +1300,7 @@ struct ItemDocumentView: View {
             in: draft.body,
             insertedMarkdown: inserted
         )
-        draft.body = replacement.body
+        editText(replacement.body, field: .body)
         applyNow()
         linkSelectionToRestore = replacement.focusTarget
         pendingLinkSelection = nil
@@ -1313,7 +1314,7 @@ struct ItemDocumentView: View {
             label: label,
             url: url
         )
-        draft.body = replacement.body
+        editText(replacement.body, field: .body)
         applyNow()
         linkSelectionToRestore = replacement.focusTarget
         pendingLinkSelection = nil
@@ -1571,7 +1572,7 @@ struct ItemDocumentView: View {
             }
         }.id("document.properties")
         .sheet(isPresented: $showingDatabaseProperties, onDismiss: {
-            if let live = store.item(draft.id) { draft = live }
+            refreshDocument(from: store.item(draft.id))
         }) {
             DocumentDatabasePropertiesView(store: store, itemID: draft.id)
         }
@@ -1671,8 +1672,7 @@ struct ItemDocumentView: View {
                 focusBridge.endEditing()
                 switch field {
                 case .flag:
-                    draft.flagged.toggle()
-                    applyNow()
+                    applyNow(.flag(!draft.flagged))
                 case .date:
                     openDetails()
                 case .list:
@@ -1792,7 +1792,7 @@ struct ItemDocumentView: View {
                 Menu {
                     ForEach(activeLists) { list in
                         Button(list.name) {
-                            if draft.listId != list.id { draft.listId = list.id; draft.section = nil; applyNow() }
+                            if draft.listId != list.id { applyNow(.list(list.id)) }
                         }.accessibilityIdentifier("document.list.\(list.id.lowercased())")
                     }
                 } label: { Text(selectedList?.name ?? "Choose list") }
@@ -1844,8 +1844,8 @@ struct ItemDocumentView: View {
                     } catch { itemActionError = error.localizedDescription }
                 }
             }, onToggle: toggleDone,
-            onFlag: { draft.flagged.toggle(); applyNow() },
-            onPriority: { draft.priority = $0; applyNow() }, isDocumentOpen: true))
+            onFlag: { applyNow(.flag(!draft.flagged)) },
+            onPriority: { applyNow(.priority($0)) }, isDocumentOpen: true))
     }
 
     private func organizationMenu(_ actions: ItemActionsMenu) -> some View {
@@ -2093,43 +2093,39 @@ struct ItemDocumentView: View {
 
     // MARK: - Live-apply plumbing
 
-    /// Apply the draft to the store immediately (no-op when nothing changed,
-    /// or when the item has been deleted out from under the page).
-    private func applyNow() {
+    /// Keep a focused edit when another surface changes the same item.
+    /// Fields without a pending local edit always reflect the stored value.
+    private func refreshDocument(from live: Item?) {
+        guard let live, live.deletedAt == nil else { return }
+        var refreshed = live
+        if pendingTextBaselines[.title] != nil { refreshed.title = draft.title }
+        if pendingTextBaselines[.body] != nil { refreshed.body = draft.body }
+        if refreshed != draft { draft = refreshed }
+    }
+
+    /// Commit local text and, optionally, a single property. Opening a picker
+    /// or exporting a page is never a request to rewrite its other properties.
+    private func applyNow(_ property: ItemStore.DocumentPropertyEdit? = nil) {
         applyTask?.cancel()
         applyTask = nil
         guard let live = store.item(draft.id), live.deletedAt == nil else {
             pendingTextBaselines.removeAll()
             return
         }
-        mergeLiveRecurrenceLedgerIfNeeded(from: live)
-        draft.customProperties = live.customProperties
-        var candidate = draft
-        candidate.modifiedAt = live.modifiedAt
-        guard candidate != live else {
-            pendingTextBaselines.removeAll()
+        guard property != nil || !pendingTextBaselines.isEmpty else {
+            refreshDocument(from: live)
             return
         }
-        guard store.applyUpdateWithSubtreeCascadesSync(draft) else {
-            // This helper also flushes text before opening property pickers.
-            // A rejected text-only flush must not imply a property was edited.
-            var properties = candidate
-            properties.title = live.title
-            properties.body = live.body
-            guard properties != live else { return }
-            // Rejected metadata must not look saved. Restore live properties,
-            // preserving editor text and its existing pending-field ownership.
-            var restored = live
-            restored.title = draft.title
-            restored.body = draft.body
-            draft = restored
-            propertyUpdateRejected = true
+        let title: String? = pendingTextBaselines[.title] != nil ? draft.title : nil
+        let body: String? = pendingTextBaselines[.body] != nil ? draft.body : nil
+        guard let updated = store.applyDocumentEditSync(draft.id, title: title, body: body, changing: property) else {
+            // A failed delete can be retried. Keep unsaved text in the editor.
+            refreshDocument(from: live)
+            if property != nil { propertyUpdateRejected = true }
             return
         }
         pendingTextBaselines.removeAll()
-        if let updated = store.item(draft.id) {
-            draft.modifiedAt = updated.modifiedAt
-        }
+        draft = updated
     }
 
     private func editText(_ value: String, field: PendingTextField) {
@@ -2146,9 +2142,6 @@ struct ItemDocumentView: View {
         applyTask?.cancel()
         applyTask = nil
         guard !pendingTextBaselines.isEmpty else { return }
-        if let live = store.item(draft.id), live.deletedAt == nil {
-            mergeLiveRecurrenceLedgerIfNeeded(from: live)
-        }
         applyTask = Task {
             try? await Task.sleep(for: .milliseconds(700))
             guard !Task.isCancelled else { return }
@@ -2158,39 +2151,11 @@ struct ItemDocumentView: View {
     }
 
     private func promotePendingTextDraft() {
-        guard !pendingTextBaselines.isEmpty else { return }
-        let title: String? = pendingTextBaselines[.title] != nil ? draft.title : nil
-        let body: String? = pendingTextBaselines[.body] != nil ? draft.body : nil
-        applyTask?.cancel()
-        applyTask = nil
-        guard var latest = store.item(draft.id), latest.deletedAt == nil else {
-            pendingTextBaselines.removeAll()
-            return
-        }
-        if let title { latest.title = title }
-        if let body { latest.body = body }
-        // A deletion conflict can reject this attempt. Keep local intent until
-        // accepted/deferred, so a failed deletion followed by close can retry.
-        guard store.applyDocumentTextSync(draft.id, title: title, body: body) else { return }
-        pendingTextBaselines.removeAll()
-        draft = latest
-        if let live = store.item(draft.id) { draft.modifiedAt = live.modifiedAt }
+        if !pendingTextBaselines.isEmpty { applyNow() }
     }
 
-    /// Explicit property operations already apply immediately. Closing owns
-    /// only still-pending text, so stale pages cannot replay unrelated fields.
     private func finalizeAndFlush() {
         promotePendingTextDraft()
-    }
-
-    /// Completion History mutates live store state while the document page
-    /// keeps its own editing draft. Pull the ledger back into that draft before
-    /// any unrelated page edit can persist a stale copy over the correction.
-    private func mergeLiveRecurrenceLedgerIfNeeded(from live: Item) {
-        guard draft.recurrenceOccurrences != live.recurrenceOccurrences else { return }
-        draft.recurrenceOccurrences = live.recurrenceOccurrences
-        draft.done = live.done
-        draft.completedAt = live.completedAt
     }
 
     /// Done goes through `toggleDone` (not a raw field write) so recurrence
@@ -2204,9 +2169,7 @@ struct ItemDocumentView: View {
             do {
                 try await store.toggleDone(draft.id)
                 persistenceOperation = nil
-                if let live = store.item(draft.id) {
-                    draft = live
-                }
+                refreshDocument(from: store.item(draft.id))
             } catch {
                 persistenceOperation = nil
                 persistenceFailure = PersistenceFailure(
@@ -2266,28 +2229,28 @@ struct ItemDocumentView: View {
     private var tagsBinding: Binding<[String]> {
         Binding(
             get: { draft.tags },
-            set: { draft.tags = $0; applyNow() }
+            set: { applyNow(.tags($0)) }
         )
     }
 
     private var sectionBinding: Binding<String?> {
         Binding(
             get: { draft.section },
-            set: { draft.section = $0; applyNow() }
+            set: { applyNow(.section($0)) }
         )
     }
 
     private var flaggedBinding: Binding<Bool> {
         Binding(
             get: { draft.flagged },
-            set: { draft.flagged = $0; applyNow() }
+            set: { applyNow(.flag($0)) }
         )
     }
 
     private var priorityBinding: Binding<Item.Priority> {
         Binding(
             get: { draft.priority },
-            set: { draft.priority = $0; applyNow() }
+            set: { applyNow(.priority($0)) }
         )
     }
 
@@ -2298,29 +2261,14 @@ struct ItemDocumentView: View {
         return draft.type == .task || (draft.type == .event && draft.completable)
     }
 
-    /// Type-flip rule: an event is a calendar block — switching to Event makes
-    /// it a plain (non-completable) event so its glyph becomes the calendar, and
-    /// guarantees it has a start + end. Flips that lose the checkbox clear the
-    /// done state so it can't linger invisibly.
     private func setType(_ newType: Item.ItemType) {
         guard newType != draft.type else { return }
-        ItemTypeTransition.apply(newType, to: &draft)
-        applyNow()
+        applyNow(.type(newType))
     }
 
-    /// An event must always have a start and an end. Seed sensible defaults for
-    /// whichever is missing (next top-of-the-hour start, +1h end), preserving
-    /// any start the item already carried.
-    private func ensureEventDates() {
-        EventDefaults.normalize(&draft)
-    }
-
-    /// Run on open so an event that predates the start+end rule (or arrived from
-    /// elsewhere without an end) is normalised. No-op for non-events.
     private func normalizeEventDates() {
         guard draft.type == .event else { return }
-        ensureEventDates()
-        applyNow()
+        applyNow(.normalizeEvent)
     }
 
     // MARK: - Computed display helpers

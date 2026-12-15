@@ -642,6 +642,11 @@ Behavior worth preserving:
   Compact windows use the same sheet as iPhone. Find shows each match in
   context and selects the corresponding text in the original.
 - Return in the title hops into the body; property controls stay on the page.
+- An open page saves only the text and properties you change. A newer date,
+  completion or other unrelated edit survives typing, changing a flag and
+  opening or closing the page.
+- Leaving a new, untouched inline row blank cancels it. Clearing a saved
+  title inline keeps the previous title, the document and its children.
 - During inline row editing, the trailing affordance for these types is a
   **document glyph** ("open as a page"); the open-the-page actions are labeled
   **"Open"**.

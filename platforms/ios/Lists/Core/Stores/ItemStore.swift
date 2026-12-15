@@ -2941,6 +2941,7 @@ public final class ItemStore {
         }
         item.sortIndex = (siblings.map(\.sortIndex).max() ?? -1) + 1
         item.modifiedAt = .now
+        inlineCreations[id] = item
         items.append(item)
         retainSynchronousItemUpdate(
             item.id,
@@ -3233,24 +3234,98 @@ public final class ItemStore {
         }
     }
 
-    /// Synchronous UI-bridge variant of `update(_:)` — same rationale as
-    /// `applyReorderItemsSync`. Disk write and notification scheduling are
-    /// both queued in the background.
-    /// Text-only document intent, rebased after any deferred mutation gate.
-    /// Keeping optional fields explicit prevents stale editor metadata replay.
+    /// Re-evaluate the user's edit against the live item, including after a
+    /// reload. Capture only the values the user supplied. The projection must
+    /// be pure because it can be evaluated again at the end of maintenance.
     @discardableResult
-    public func applyDocumentTextSync(_ id: UUID, title: String? = nil, body: String? = nil) -> Bool {
-        guard title != nil || body != nil else { return true }
+    func applyEditorChangeSync(
+        _ id: UUID,
+        change: @escaping @MainActor @Sendable (Item) -> Item?
+    ) -> Item? {
+        guard let live = item(id), live.deletedAt == nil,
+              let updated = change(live), updated.id == id, updated.deletedAt == nil else { return nil }
         guard beginSynchronousMutation(deferring: { [weak self] in
-            _ = self?.applyDocumentTextSync(id, title: title, body: body)
+            self?.applyEditorChangeSync(id, change: change)
+        }) else { return updated }
+        defer { leaveMutationScope() }
+        guard updated != live else { return live }
+        let movesItems = live.listId != updated.listId || live.section != updated.section
+        let accepted = movesItems ? applyUpdateWithSubtreeCascadesSync(updated) : applyUpdateSync(updated)
+        return accepted ? item(id) : nil
+    }
+
+    /// The editor owns only its pending text and the property selected now.
+    /// Schedulers, other open surfaces and notification actions can all have a
+    /// newer value for the other fields than the copy on the page.
+    @discardableResult
+    func applyDocumentEditSync(
+        _ id: UUID, title: String? = nil, body: String? = nil,
+        changing property: DocumentPropertyEdit? = nil
+    ) -> Item? {
+        applyEditorChangeSync(id) { current in
+            var updated = current
+            if let title { updated.title = title }
+            if let body { updated.body = body }
+            property?.apply(to: &updated)
+            return updated
+        }
+    }
+
+    enum DocumentPropertyEdit: Sendable {
+        case flag(Bool), priority(Item.Priority), tags([String])
+        case list(String), section(String?), type(Item.ItemType), normalizeEvent
+
+        func apply(to item: inout Item) {
+            switch self {
+            case .flag(let value): item.flagged = value
+            case .priority(let value): item.priority = value
+            case .tags(let tags): item.tags = tags
+            case .list(let listID):
+                if item.listId != listID {
+                    item.listId = listID
+                    item.section = nil
+                }
+            case .section(let section): item.section = section
+            case .type(let type): ItemTypeTransition.apply(type, to: &item)
+            case .normalizeEvent: EventDefaults.normalize(&item)
+            }
+        }
+    }
+
+    /// Only a new, untouched, in-line insertion can be cancelled by erasing
+    /// its title. A pre-existing untitled document is still a real document.
+    /// Dropping the plus can reorder or nest a new row before editing begins.
+    @ObservationIgnored private var inlineCreations: [UUID: Item] = [:]
+
+    @discardableResult
+    func finishInlineCreation(_ id: UUID, cancelIfUnchanged: Bool) -> Bool {
+        guard let initial = inlineCreations.removeValue(forKey: id),
+              cancelIfUnchanged else { return false }
+        return discardBlankInlineRow(id, initial: initial)
+    }
+
+    private func discardBlankInlineRow(_ id: UUID, initial: Item) -> Bool {
+        guard let row = item(id), row.deletedAt == nil, row.title.isEmpty,
+              !items.contains(where: { $0.parentId == id && $0.deletedAt == nil }) else { return false }
+        var expected = initial
+        expected.sortIndex = row.sortIndex
+        expected.parentId = row.parentId
+        expected.section = row.section
+        expected.modifiedAt = row.modifiedAt
+        guard expected == row else { return false }
+        guard beginSynchronousMutation(deferring: { [weak self] in
+            _ = self?.discardBlankInlineRow(id, initial: initial)
         }) else { return true }
         defer { leaveMutationScope() }
-        guard let current = itemsById[id], current.deletedAt == nil else { return true }
-        var updated = current
-        if let title { updated.title = title }
-        if let body { updated.body = body }
-        guard updated != current else { return true }
-        return applyUpdateSync(updated)
+        applySoftDeleteSync(id)
+        return item(id)?.deletedAt != nil
+    }
+
+    /// A deleted item needs no further text flush.
+    @discardableResult
+    public func applyDocumentTextSync(_ id: UUID, title: String? = nil, body: String? = nil) -> Bool {
+        guard title != nil || body != nil, let live = item(id), live.deletedAt == nil else { return true }
+        return applyDocumentEditSync(id, title: title, body: body) != nil
     }
 
     /// True means accepted optimistically or retained behind the mutation gate;
