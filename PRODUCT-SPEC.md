@@ -27,6 +27,11 @@ This is the single behavior standard for the app. iOS is the source of truth for
 - Each Mac has its own local library. Opening a managed file uses the
   system Quick Look panel, with Share available for unsupported formats.
   A new installation has no access to a library on another device.
+- On Mac, Search stays above pinned lists. Command-F focuses Search or
+  Find in Document for the open page. The Format menu follows the active
+  Markdown body or cell, including in drafts. It leaves titles, marked
+  text and other fields alone. Calendar places Today and its view switcher
+  above the dates. Day navigation follows the Show Weekends preference.
 - Markdown body text is part of the item, not a separate note system.
 - The single link button offers Internal Link or External Link from every
   Markdown editing surface, including table cells. Internal Link uses the item
@@ -173,9 +178,12 @@ Calendar is a local projection over the same Markdown documents, not a second
 database or an external calendar account. Scheduled is the single global dated
 smart list and switches between List and Calendar; a calendar opened from a
 user list or another query keeps that surface's scope. Calendar offers actionable
-incomplete overdue items through a count badge in the bottom controls. Controls align to the right, ordered from
-the right edge inward: Add, Today, Overdue, then the layout picker. The overdue button is always circular, with
-its count in a native notification badge rather than inside the button. The tray button is always visible; its badge is hidden when the count is zero. It opens a dismissible inbox sheet with an Overdue / Invitations bottom switcher. Invitations has an empty state until calendar sync is implemented.
+incomplete overdue items through the tray button. On iPhone and iPad, the
+bottom controls run from the right edge inward in the order Add, Today,
+Overdue, then the layout picker. The round tray button has a native badge.
+On Mac the tray and its count sit beside Add in the top bar. The tray stays
+visible at zero, with the count hidden. It opens a dismissible inbox with
+Overdue and Invitations. Invitations stays empty until calendar sync is available.
 Historical non-completable events do not become overdue. Calendar navigation is Year → Month → Day, restored independently for
 each surface while navigating. Each calendar's overflow menu has a Default Calendar
 View submenu: Month (the default), Year, Single Day, Multi Day, or List. This per-surface
@@ -203,8 +211,8 @@ and can reverse to cancel; the heading updates when the adjacent month becomes
 dominant during the drag. The selected-day list scrolls independently. A date tap
 selects it; a 0.25-second hold gives selection haptics and opens the remembered Single Day, Multi Day, or List layout.
 Back from that level returns to Month without making later date taps drill in.
-Today stays within the current level and uses the `1.calendar` symbol in every view.
-The circular, icon-only Day-level switcher sits at the left of this right-aligned group and contains Single Day,
+Today stays within the current level. On iPhone and iPad it uses the `1.calendar` symbol.
+The circular Day switcher on these devices sits at the left of the group and contains Single Day,
 Multi Day, and List. Month has a separate Compact / Details / List picker.
 Compact fills the month overview; Details adds event titles and overflow counts.
 These layouts reuse vertical month paging, selection and the shared projection.
@@ -266,8 +274,8 @@ A short hold in empty timeline space previews a one-hour event centred under
 the finger, clamped inside the day. The first small movement gives haptic feedback;
 release opens creation. The floating Add button opens Event creation
 directly on the selected day; the sheet still supports changing item type.
-Changing views preserves the selected date. Today sits beside Add at the lower right and
-returns the timeline to today and the current hours.
+Changing views preserves the selected date. Today returns the timeline
+to today and the current hours.
 Creation still opens Quick Capture so every normal field remains
 available. Entries open the same detail screens, completable entries use the
 same completion rules. Copy and Duplicate retain repeat schedules and create independent documents.

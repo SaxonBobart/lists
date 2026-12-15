@@ -49,7 +49,7 @@ struct SidebarListsCollectionView: UIViewRepresentable {
         let cv = SelfSizingListsCollectionView(frame: .zero, collectionViewLayout: Self.makeLayout(coordinator: context.coordinator))
         // Cells own the grouped fill so a swiped row exposes the page behind it.
         cv.backgroundColor = .clear
-        cv.layer.cornerRadius = 26
+        cv.layer.cornerRadius = ListsDensity.usesMacControls ? 10 : 26
         cv.layer.cornerCurve = .continuous
         cv.clipsToBounds = true
         cv.isScrollEnabled = false
@@ -100,6 +100,7 @@ struct SidebarListsCollectionView: UIViewRepresentable {
     private static func makeLayout(coordinator: Coordinator) -> UICollectionViewLayout {
         var config = UICollectionLayoutListConfiguration(appearance: .insetGrouped)
         config.headerMode = .none
+        if ListsDensity.usesMacControls { config.showsSeparators = false }
         config.backgroundColor = .clear
         config.trailingSwipeActionsConfigurationProvider = { [weak coordinator] indexPath in
             coordinator?.trailingSwipeActions(for: indexPath)
@@ -304,9 +305,13 @@ extension SidebarListsCollectionView {
                         count: count
                     )
                 }
-                .margins(.vertical, 7)
-                .margins(.horizontal, 16)
+                .margins(.vertical, ListsDensity.usesMacControls ? 5 : 7)
+                .margins(.horizontal, ListsDensity.sidebarInset)
                 var background = UIBackgroundConfiguration.listCell()
+                if ListsDensity.usesMacControls {
+                    background.backgroundColor = .clear
+                    background.cornerRadius = 7
+                }
                 let selected = parent.selectedDestination == .list(id)
                 if coordinator.highlightedNestId == id {
                     background.backgroundColor = UIColor(ListsTokens.listColor(list.color)).withAlphaComponent(0.30)
@@ -350,13 +355,17 @@ extension SidebarListsCollectionView {
                             iconGlyphColor: Color(.secondaryLabel)
                         )
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        DecorativeChevron()
+                        if !ListsDensity.usesMacControls { DecorativeChevron() }
                     }
                 }
-                .margins(.vertical, 7)
-                .margins(.horizontal, 16)
+                .margins(.vertical, ListsDensity.usesMacControls ? 5 : 7)
+                .margins(.horizontal, ListsDensity.sidebarInset)
                 let selected = parent.selectedDestination == .recentlyDeleted
                 var background = UIBackgroundConfiguration.listCell()
+                if ListsDensity.usesMacControls {
+                    background.backgroundColor = .clear
+                    background.cornerRadius = 7
+                }
                 if selected { background.backgroundColor = .systemGray4 }
                 cell.backgroundConfiguration = background
                 cell.accessibilityIdentifier = "sidebar.recentlyDeleted"

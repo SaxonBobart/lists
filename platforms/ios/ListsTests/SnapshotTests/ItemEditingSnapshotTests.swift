@@ -228,20 +228,44 @@ import XCTest
         return true
     }
 
+    /// SnapshotTesting resizes the current key window. Give each capture
+    /// its own, so previous navigation bars and keyboard transitions cannot
+    /// contribute a partially laid-out first frame.
+    private func assertCapture(_ view: QuickCaptureSheet, size: CGSize, traits: UITraitCollection,
+                               file: StaticString = #filePath, testName: String = #function,
+                               line: UInt = #line) async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.windows.first(where: \.isKeyWindow)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(origin: .zero, size: size)
+        window.overrideUserInterfaceStyle = traits.userInterfaceStyle
+        window.rootViewController = UIViewController()
+        window.makeKeyAndVisible()
+        defer {
+            window.endEditing(true)
+            window.isHidden = true
+            window.rootViewController = nil
+            previous?.makeKeyAndVisible()
+        }
+        await Task.yield()
+        window.layoutIfNeeded()
+        assertSnapshot(of: view, as: .image(drawHierarchyInKeyWindow: true,
+            layout: .fixed(width: size.width, height: size.height), traits: traits),
+            file: file, testName: testName, line: line)
+    }
+
     func testQuickNote() async throws {
         let store = try await TestStore.seeded()
         try await ItemClipboard.shared.copy(Item(type: .note, title: "Example", listId: ItemList.inboxId), store: store)
         let view = QuickCaptureSheet(store: store, defaultNewItemType: .note)
-        assertSnapshot(of: view, as: .image(drawHierarchyInKeyWindow: true, layout: .fixed(width: 393, height: 852),
-                                            traits: SnapshotEnvironment.fixedLightTraits))
+        try await assertCapture(view, size: CGSize(width: 393, height: 852), traits: SnapshotEnvironment.fixedLightTraits)
     }
 
     func testQuickTaskCompact() async throws {
         let store = try await TestStore.seeded()
         try await ItemClipboard.shared.copy(Item(type: .task, title: "Example", listId: ItemList.inboxId), store: store)
         let view = QuickCaptureSheet(store: store)
-        assertSnapshot(of: view, as: .image(drawHierarchyInKeyWindow: true, layout: .fixed(width: 320, height: 568),
-                                            traits: SnapshotEnvironment.fixedDarkTraits))
+        try await assertCapture(view, size: CGSize(width: 320, height: 568), traits: SnapshotEnvironment.fixedDarkTraits)
     }
 
     func testReminderMenuAtAccessibilitySize() throws {
@@ -335,7 +359,7 @@ import XCTest
         try await ItemClipboard.shared.copy(source, store: store)
         let view = QuickCaptureSheet(store: store, defaultListId: ItemList.inboxId,
             initialSchedule: .init(start: day.addingTimeInterval(14 * 3600), isAllDay: false), pasteOnOpen: true)
-        assertSnapshot(of: view, as: .image(drawHierarchyInKeyWindow: true, layout: .fixed(width: 393, height: 852), traits: SnapshotEnvironment.fixedDarkTraits))
+        try await assertCapture(view, size: CGSize(width: 393, height: 852), traits: SnapshotEnvironment.fixedDarkTraits)
     }
 
 }

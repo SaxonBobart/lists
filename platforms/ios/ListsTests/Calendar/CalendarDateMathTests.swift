@@ -22,6 +22,14 @@ struct CalendarDateMathTests {
         #expect(accessible.daySize >= 13 && accessible.yearHeight > 900)
     }
 
+    @Test func steppingADayUsesTheSameWeekendRulesAsTheWeekStrip() {
+        let friday = date(2026, 7, 17, 13)
+        let monday = date(2026, 7, 20, 13)
+        #expect(CalendarDateMath.offsetDay(friday, by: 1, showWeekends: false, calendar: calendar) == monday)
+        #expect(CalendarDateMath.offsetDay(monday, by: -1, showWeekends: false, calendar: calendar) == friday)
+        #expect(CalendarDateMath.offsetDay(friday, by: 1, showWeekends: true, calendar: calendar) == date(2026, 7, 18, 13))
+    }
+
     @Test func returningFromYearDoesNotResetTheSelectedDay() {
         let now = date(2026, 7, 17, 16)
         let selected = date(2026, 1, 25, 11)

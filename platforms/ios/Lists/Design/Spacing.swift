@@ -35,9 +35,17 @@ enum RowMetrics {
     static let iconBaselineOffset: CGFloat = 4
 }
 
-/// Comfortable density values (default). Compact / Cozy variants TBD when
-/// density toggle ships.
+/// Layout metrics shared by editor and list surfaces.
 enum ListsDensity {
+    #if targetEnvironment(macCatalyst)
+    static let usesMacControls = true
+    #else
+    static let usesMacControls = false
+    #endif
+    static let sidebarInset: CGFloat = usesMacControls ? 10 : 16
+    static let addDiameter: CGFloat = usesMacControls ? 40 : 64
+    static let bottomInset: CGFloat = usesMacControls ? 16 : 28
+
     static let rowHeight:  CGFloat = 56
     static let rowPadY:    CGFloat = 10
     static let rowPadX:    CGFloat = 16

@@ -61,7 +61,7 @@ struct FloatingAddButton: View {
         tint: Color? = nil,
         glyphColor: Color? = nil,
         accessibilityLabel: String = "New Item",
-        size: CGFloat = 64,
+        size: CGFloat = ListsDensity.addDiameter,
         isSidebarShortcut: Bool = false,
         dragThreshold: CGFloat = 5,
         longPressDuration: Double = 0.45,
@@ -89,7 +89,7 @@ struct FloatingAddButton: View {
 
     private var roundButton: some View {
         Image(systemName: "plus")
-            .font(.system(size: 25, weight: .semibold))
+            .font(.system(size: ListsDensity.usesMacControls ? 17 : 25, weight: .semibold))
             .foregroundStyle(glyphColor ?? (tint == nil ? Color.primary : Color.white))
             .frame(width: size, height: size)
             .glassEffect(glassStyle, in: Circle())
@@ -234,8 +234,8 @@ struct BottomControlRow<Content: View>: View {
 
     var body: some View {
         HStack(alignment: alignment, spacing: spacing) { content }
-            .padding(.horizontal, 28)
-            .padding(.bottom, aboveKeyboard || moveShelfHeight > 0 ? 12 : max(0, 28 - windowBottomInset))
+            .padding(.horizontal, ListsDensity.bottomInset)
+            .padding(.bottom, aboveKeyboard || moveShelfHeight > 0 ? 12 : max(0, ListsDensity.bottomInset - windowBottomInset))
             .background {
                 BottomWindowInsets { inset in windowBottomInset = inset }
                     .allowsHitTesting(false)

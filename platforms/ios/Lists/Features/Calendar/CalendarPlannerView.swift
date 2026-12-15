@@ -135,6 +135,12 @@ struct CalendarPlannerView: View {
             Color(.systemBackground).ignoresSafeArea()
 
             VStack(spacing: 0) {
+                #if targetEnvironment(macCatalyst)
+                if documentLinkSession?.isActive != true {
+                    calendarControls
+                    Divider()
+                }
+                #endif
                 if isTimeline {
                     CalendarWeekStrip(selectedDate: selectedDate, visibleDates: visibleTimelineDates, paging: timelinePaging,
                                       calendar: calendar, tint: tint, showWeekends: preferences.showWeekends, onSelect: selectDestinationDate)
@@ -200,18 +206,14 @@ struct CalendarPlannerView: View {
             }.accessibilityIdentifier("calendar.overdue.sheet")
         }
         .onGeometryChange(for: Int.self) { CalendarTimelineGeometry.adaptiveColumns(width: $0.size.width) } action: { adaptiveTimelineColumns = $0 }
+        #if !targetEnvironment(macCatalyst)
         .overlay(alignment: .bottom) {
             if documentLinkSession?.isActive != true {
-                CalendarBottomControls(viewKind: viewKindBinding, yearLabel: Date.now.formatted(.dateTime.year()),
-                    tint: tint, overdueCount: overdueEntries.count,
-                    onToday: { navigate(to: .now) }, onOverdue: { showsOverdue = true },
-                    onAdd: defaultListId == nil || moveSession?.isActive == true ? nil : {
-                        presentCapture(at: defaultTimedCaptureDate(on: selectedDate), asEvent: true, allDay: false)
-                    }, addLabel: captureAddLabel, monthLayout: Binding(get: { preferences.monthLayout(for: surfaceKey) },
-                        set: { preferences.setMonthLayout($0, for: surfaceKey) }))
+                calendarControls
                     .padding(.bottom, moveSession?.isActive == true ? moveShelfHeight + 12 : 0)
             }
         }
+        #endif
         .sheet(item: $captureRequest) { request in
             QuickCaptureSheet(
                 store: store,
@@ -323,8 +325,26 @@ struct CalendarPlannerView: View {
         }
     }
 
+    private var calendarControls: some View {
+        CalendarBottomControls(viewKind: viewKindBinding, yearLabel: Date.now.formatted(.dateTime.year()),
+            tint: tint, overdueCount: overdueEntries.count,
+            onToday: { navigate(to: .now) }, onOverdue: { showsOverdue = true },
+            onAdd: defaultListId == nil || moveSession?.isActive == true ? nil : {
+                presentCapture(at: defaultTimedCaptureDate(on: selectedDate), asEvent: true, allDay: false)
+            }, addLabel: captureAddLabel, monthLayout: Binding(get: { preferences.monthLayout(for: surfaceKey) },
+                set: { preferences.setMonthLayout($0, for: surfaceKey) }),
+            onStep: (viewKind == .month || isTimeline) ? { stepCalendar($0) } : nil)
+    }
+
+    private func stepCalendar(_ offset: Int) {
+        let date = viewKind == .month
+            ? CalendarDateMath.monthPage(selectedDate, offset: offset, calendar: calendar)
+            : CalendarDateMath.offsetDay(selectedDate, by: offset, showWeekends: preferences.showWeekends, calendar: calendar)
+        navigate(to: date)
+    }
+
     private var rangeBar: some View {
-        Text(monthDisplayDate ?? anchor, format: .dateTime.month(.wide))
+        Text(monthDisplayDate ?? anchor, format: ListsDensity.usesMacControls ? .dateTime.month(.wide).year() : .dateTime.month(.wide))
             .font(.largeTitle.bold())
             .contentTransition(.opacity)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: monthDisplayDate)
@@ -1116,7 +1136,9 @@ struct CalendarMenuScope: ViewModifier {
                             }
                             .fixedSize(horizontal: true, vertical: false)
                         }
+                        #if !targetEnvironment(macCatalyst)
                         .tint(.primary)
+                        #endif
                         .accessibilityLabel("Back to \(context.parentLabel)")
                         .accessibilityIdentifier("calendar.level.back")
                     }
@@ -1249,7 +1271,7 @@ private struct CalendarEdgeBackNavigation: UIViewControllerRepresentable {
     }
 }
 
-/// Shared by runtime and snapshots so all bottom controls are checked together.
+/// A floating set on touch screens and a compact bar above the calendar on Mac.
 struct CalendarBottomControls: View {
     @Binding var viewKind: CalendarViewKind
     let yearLabel: String
@@ -1259,12 +1281,15 @@ struct CalendarBottomControls: View {
     let onOverdue: () -> Void
     let onAdd: (() -> Void)?
     let addLabel: String
+    let onStep: ((Int) -> Void)?
 
     @Binding var monthLayout: CalendarNavigationState.MonthLayout
 
     init(viewKind: Binding<CalendarViewKind>, yearLabel: String, tint: Color, overdueCount: Int,
          onToday: @escaping () -> Void, onOverdue: @escaping () -> Void, onAdd: (() -> Void)?,
-         addLabel: String = "Add event", monthLayout: Binding<CalendarNavigationState.MonthLayout> = .constant(.list)) {
+         addLabel: String = "Add event", monthLayout: Binding<CalendarNavigationState.MonthLayout> = .constant(.list),
+         onStep: ((Int) -> Void)? = nil) {
+        self.onStep = onStep
         self.addLabel = addLabel
         _viewKind = viewKind; self.yearLabel = yearLabel; self.tint = tint; self.overdueCount = overdueCount
         self.onToday = onToday; self.onOverdue = onOverdue; self.onAdd = onAdd; _monthLayout = monthLayout
@@ -1272,17 +1297,15 @@ struct CalendarBottomControls: View {
     @State private var availableWidth: CGFloat = 393
 
     var body: some View {
+        #if targetEnvironment(macCatalyst)
+        macBar
+        #else
         BottomControlRow(spacing: availableWidth < 350 ? 2 : 8, alignment: .bottom) {
             Spacer(minLength: 0)
             if viewKind.parentViewKind == .month { viewMenu }
             if viewKind == .month {
                 Menu {
-                    Picker("Month layout", selection: $monthLayout) {
-                        ForEach(CalendarNavigationState.MonthLayout.allCases) { layout in
-                            Label(layout.label, systemImage: layout.symbol).tag(layout)
-                                .accessibilityIdentifier("calendar.month.layout.\(layout.rawValue)")
-                        }
-                    }
+                    layoutPicker
                 } label: {
                     Image(systemName: monthLayout.symbol).font(.system(size: 22))
                         .frame(width: 64, height: 64).glassEffect(.regular.interactive(), in: Circle())
@@ -1304,6 +1327,115 @@ struct CalendarBottomControls: View {
             if let onAdd { addButton(action: onAdd) }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { availableWidth = $0 }
+        #endif
+    }
+
+    #if targetEnvironment(macCatalyst)
+    private var macBar: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                macDateControls
+                Spacer(minLength: 0)
+                macViewPicker.pickerStyle(.segmented).fixedSize()
+                macLayoutMenu
+                Spacer(minLength: 0)
+                macActions
+            }
+            HStack(spacing: 5) {
+                macDateControls
+                Spacer(minLength: 0)
+                macViewPicker.pickerStyle(.menu).fixedSize()
+                macLayoutMenu
+                Spacer(minLength: 0)
+                macActions
+            }
+            VStack(spacing: 6) {
+                HStack(spacing: 6) {
+                    macDateControls
+                    Spacer(minLength: 0)
+                    macActions
+                }
+                HStack(spacing: 6) {
+                    macViewPicker.pickerStyle(.menu)
+                    macLayoutMenu
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+    }
+
+    @ViewBuilder private var macDateControls: some View {
+        if let onStep {
+            Button("Previous", systemImage: "chevron.backward") { onStep(-1) }
+                .labelStyle(.iconOnly)
+                .help(viewKind == .month ? "Previous month" : "Previous day")
+                .accessibilityIdentifier("calendar.previous")
+        }
+        Button("Today", action: onToday)
+            .keyboardShortcut("t")
+            .accessibilityIdentifier("calendar.today")
+        if let onStep {
+            Button("Next", systemImage: "chevron.forward") { onStep(1) }
+                .labelStyle(.iconOnly)
+                .help(viewKind == .month ? "Next month" : "Next day")
+                .accessibilityIdentifier("calendar.next")
+        }
+    }
+
+    @ViewBuilder private var macLayoutMenu: some View {
+        if viewKind == .month {
+            Menu {
+                layoutPicker
+            } label: {
+                Image(systemName: monthLayout.symbol)
+            }
+            .fixedSize()
+            .help("Month layout")
+            .accessibilityLabel("Month layout, \(monthLayout.label)")
+            .accessibilityIdentifier("calendar.month.layout")
+        }
+    }
+
+    @ViewBuilder private var macActions: some View {
+        Button(action: onOverdue) {
+            HStack(spacing: 4) {
+                Image(systemName: "tray")
+                if overdueCount > 0 { Text(overdueCount, format: .number).monospacedDigit() }
+            }
+        }
+        .help("Calendar inbox")
+        .accessibilityLabel("Inbox, \(overdueCount) overdue items")
+        .accessibilityIdentifier("calendar.overdue.open")
+
+        if let onAdd {
+            Button(addLabel, systemImage: "plus", action: onAdd)
+                .labelStyle(.iconOnly)
+                .help(addLabel)
+                .accessibilityIdentifier("calendar.add")
+        }
+    }
+
+    private var macViewPicker: some View {
+        Picker("Calendar View", selection: $viewKind) {
+            ForEach([CalendarViewKind.day, .twoDay, .month, .year, .list]) { kind in
+                Text(kind == .day ? "Day" : kind.label)
+                    .tag(kind)
+                    .accessibilityIdentifier("calendar.view.kind.\(kind.rawValue)")
+            }
+        }
+        .labelsHidden()
+        .accessibilityIdentifier("calendar.view.menu")
+    }
+    #endif
+
+    private var layoutPicker: some View {
+        Picker("Month layout", selection: $monthLayout) {
+            ForEach(CalendarNavigationState.MonthLayout.allCases) { layout in
+                Label(layout.label, systemImage: layout.symbol).tag(layout)
+                    .accessibilityIdentifier("calendar.month.layout.\(layout.rawValue)")
+            }
+        }
     }
 
     private func addButton(action onAdd: @escaping () -> Void) -> some View {

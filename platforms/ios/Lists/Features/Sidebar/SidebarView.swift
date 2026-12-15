@@ -35,6 +35,9 @@ struct SidebarView: View {
     let store: ItemStore
     let calendarPreferences: CalendarPreferences
 
+    #if targetEnvironment(macCatalyst)
+    @State private var menuRequest = MacMenuRequest()
+    #endif
     @State private var operationError: String?
     @State private var path = NavigationPath()
     @State private var hierarchyReveal = ListHierarchyRevealSession()
@@ -137,11 +140,34 @@ struct SidebarView: View {
         .modifier(LibraryPresentation(store: store, choosingDestination: isDestinationModeActive,
                                       beginMove: beginMove, beginLink: beginDocumentLink,
                                       openPage: { select(.page($0)) }))
+        #if targetEnvironment(macCatalyst)
+        .environment(menuRequest)
+        .focusedSceneValue(\.libraryMenuActions, isDestinationModeActive ? nil : menuRequest)
+        .onChange(of: menuRequest.selection) { _, request in
+            guard let request else { return }
+            menuRequest.selection = nil
+            guard !isDestinationModeActive else { return }
+            switch request {
+            case .newList: showingNewList = true
+            case .importMarkdown: choosingMarkdownFile = true
+            case .settings: showingSettings = true
+            case .find:
+                splitVisibility = .all
+                compactColumn = .sidebar
+                activateSearch()
+            case .show(let list):
+                cancelSearch()
+                select(.unpinned(list))
+            }
+        }
+        #endif
         .environment(\.preferredCaptureList, defaultCaptureList?.id)
         .environment(calendarPreferences)
         .environment(\.attachmentMoveSession, moveSession)
         .environment(\.moveShelfHeight, moveSession.isActive ? moveShelfHeight : 0)
+        #if !targetEnvironment(macCatalyst)
         .tint(.primary)
+        #endif
         .itemMutationErrorAlert($operationError, title: "Couldn’t Update List")
     }
 
@@ -151,7 +177,11 @@ struct SidebarView: View {
             let destination = splitDestination
             NavigationSplitView(columnVisibility: $splitVisibility, preferredCompactColumn: $compactColumn) {
                 home
+                    #if targetEnvironment(macCatalyst)
+                    .navigationSplitViewColumnWidth(min: 232, ideal: 264, max: 380)
+                    #else
                     .navigationSplitViewColumnWidth(min: 306, ideal: 348, max: 432)
+                    #endif
             } detail: {
                 NavigationStack {
                     switch destination {
@@ -191,7 +221,11 @@ struct SidebarView: View {
 
     private func select(_ destination: SidebarSelection) {
         if usesSplitView {
+            #if targetEnvironment(macCatalyst)
+            if isSearchActive { cancelSearch() }
+            #else
             searchFieldFocused = false
+            #endif
             // A repeated Calendar request must leave a temporary List view
             // and return to the current day, even in an already open pane.
             if case .page = destination { pageVisit = UUID() }
@@ -236,14 +270,18 @@ struct SidebarView: View {
                        documentLinkSession: documentLinkSession)
     }
 
+    private var searchCoversLists: Bool {
+        isSearchActive && (!ListsDensity.usesMacControls || !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
     private var home: some View {
         VStack(spacing: 0) {
             ZStack(alignment: .bottom) {
                 Color(.systemGroupedBackground).ignoresSafeArea()
 
                 sidebarList
-                    .allowsHitTesting(!isSearchActive)
-                    .accessibilityHidden(isSearchActive)
+                    .allowsHitTesting(!searchCoversLists)
+                    .accessibilityHidden(searchCoversLists)
 
                 if isSearchActive && !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     SearchResultsView(
@@ -277,7 +315,12 @@ struct SidebarView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await CalendarConnections.shared.refresh(store: store) } }
         }
+        #if targetEnvironment(macCatalyst)
+        .searchable(text: searchTextBinding, isPresented: $isSearchActive, placement: .sidebar, prompt: "Search Lists")
+        .searchFocused($searchFieldFocused)
+        #else
         .modifier(LibrarySearchPresentation(text: searchTextBinding, isPresented: $isSearchActive, focused: $searchFieldFocused))
+        #endif
         .onChange(of: isSearchActive) { _, active in
             if !active { cancelSearch() }
         }
@@ -289,7 +332,7 @@ struct SidebarView: View {
         .navigationTitle(!isSearchActive && dynamicTypeSize.isAccessibilitySize ? "Lists" : "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if !isSearchActive && !dynamicTypeSize.isAccessibilitySize {
+            if !ListsDensity.usesMacControls && !isSearchActive && !dynamicTypeSize.isAccessibilitySize {
                 ToolbarItem(placement: .topBarLeading) {
                     Text("Lists")
                         .font(.title2.bold())
@@ -396,10 +439,19 @@ struct SidebarView: View {
     // MARK: - Bottom search controls
 
     private var showsSidebarControls: Bool { usesSplitView && sizeClass == .regular }
-    private var sidebarControlSize: CGFloat { showsSidebarControls ? 52 : 64 }
+    private var sidebarControlSize: CGFloat {
+        ListsDensity.usesMacControls ? 32 : (showsSidebarControls ? 52 : 64)
+    }
 
     private var bottomSearchControls: some View {
         HStack(spacing: 12) {
+            #if targetEnvironment(macCatalyst)
+            Button("New List", systemImage: "folder.badge.plus") { showingNewList = true }
+                .buttonStyle(.plain)
+                .lineLimit(1)
+                .accessibilityIdentifier("sidebar.footer.new")
+            Spacer(minLength: 0)
+            #else
             if !isSearchActive {
                 Button("Search", systemImage: "magnifyingglass", action: activateSearch)
                     .labelStyle(.iconOnly)
@@ -409,6 +461,7 @@ struct SidebarView: View {
                     .accessibilityIdentifier("sidebar.search.open")
                 Spacer(minLength: 0)
             }
+            #endif
             bottomSearchAccessory
         }
     }
@@ -506,12 +559,12 @@ struct SidebarView: View {
             ScrollView {
                 VStack(spacing: 0) {
                     pinnedTilesStack
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, ListsDensity.sidebarInset)
                         .padding(.top, 8)
                         .padding(.bottom, 16)
 
                     myListsHeader
-                        .padding(.horizontal, 32)
+                        .padding(.horizontal, ListsDensity.sidebarInset * 2)
                         .padding(.bottom, 6)
 
                     SidebarListsCollectionView(
@@ -532,7 +585,7 @@ struct SidebarView: View {
                         onDeleteList: { id in Task { do { try await store.softDeleteList(id) } catch { operationError = error.localizedDescription } } }
                     )
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, ListsDensity.sidebarInset)
                 }
                 .background {
                     GeometryReader { contentProxy in
@@ -569,7 +622,7 @@ struct SidebarView: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             Spacer()
-            if !isDestinationModeActive {
+            if !ListsDensity.usesMacControls && !isDestinationModeActive {
                 Button { showingNewList = true } label: {
                     Image(systemName: "plus.circle.fill")
                         .font(.title3)

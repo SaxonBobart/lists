@@ -39,6 +39,9 @@ struct ListsApp: App {
                     pendingWriteFlusher.flush(store: library.store)
                 }
         }
+        #if targetEnvironment(macCatalyst)
+        .defaultSize(width: 1152, height: 768)
+        #endif
         .commands { ListsCommands(openings: library.openings) }
     }
 

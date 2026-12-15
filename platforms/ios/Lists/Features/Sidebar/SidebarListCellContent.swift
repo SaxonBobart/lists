@@ -25,9 +25,9 @@ struct SidebarListCellContent: View {
                 Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.primary)
-                    .frame(width: 30, height: 30)
+                    .frame(width: 30, height: ListsDensity.usesMacControls ? 20 : 30)
                     .accessibilityHidden(true)
-            } else {
+            } else if !ListsDensity.usesMacControls {
                 DecorativeChevron()
             }
         }

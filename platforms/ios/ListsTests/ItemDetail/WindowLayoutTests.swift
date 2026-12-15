@@ -5,6 +5,31 @@ import UIKit
 @MainActor
 @Suite(.serialized)
 struct WindowLayoutTests {
+    #if targetEnvironment(macCatalyst)
+    @Test func menuTargetsSurviveOverlappingPresentationsAndStayInTheirOwnWindow() {
+        let commands = MacMenuRequest()
+        let second = MacMenuRequest()
+        let first = DocumentFocusBridge()
+        let draft = DocumentFocusBridge()
+        let saved = DocumentFocusBridge()
+
+        commands.show(first, capture: false)
+        commands.show(draft, capture: true)
+        commands.find()
+        #expect(commands.input === draft && first.menuFindRequest == nil)
+        commands.show(saved, capture: false)
+        commands.hide(first)
+        commands.hide(draft)
+        #expect(commands.input === saved)
+        commands.find()
+        #expect(saved.menuFindRequest != nil && first.menuFindRequest == nil)
+        #expect(second.input == nil && second.selection == nil)
+        commands.hide(saved)
+        commands.find()
+        #expect(commands.selection == .find)
+    }
+    #endif
+
     @Test func accessoryHeightFollowsEachInsetIncludingZero() {
         final class Accessory: KeyboardGlassBar {
             var insets = UIEdgeInsets.zero

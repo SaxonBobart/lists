@@ -12,8 +12,9 @@ struct SidebarRow: View {
     var iconGlyphColor: Color = .white
 
     var body: some View {
-        HStack(spacing: 12) {
-            IconBadge(systemName: icon, hue: hue, shape: iconShape, glyphColor: iconGlyphColor)
+        HStack(spacing: ListsDensity.usesMacControls ? 8 : 12) {
+            IconBadge(systemName: icon, hue: hue, size: ListsDensity.usesMacControls ? 20 : 28,
+                      glyphSize: ListsDensity.usesMacControls ? 11 : 14, shape: iconShape, glyphColor: iconGlyphColor)
             Text(label)
                 .font(.body)
                 .foregroundStyle(.primary)

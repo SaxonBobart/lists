@@ -53,6 +53,9 @@ final class EditorCoordinator: NSObject,
     let layoutDelegate = MarkdownLayoutDelegate()
     weak var cursorIndicator: UILabel?
     weak var textViewRef: UITextView?
+    #if targetEnvironment(macCatalyst)
+    weak var formattingBridge: DocumentFocusBridge?
+    #endif
     /// Document-mode hooks, set only by `DocumentBodyEditor` (the non-scrolling
     /// editor embedded in `ItemDocumentView`'s page). Fired after every text
     /// change, caret move, and programmatic edit so the host can keep the caret
@@ -256,6 +259,9 @@ final class EditorCoordinator: NSObject,
     // MARK: Binding sync
 
     func textViewDidBeginEditing(_ textView: UITextView) {
+        #if targetEnvironment(macCatalyst)
+        formattingBridge?.refreshFormattingContext()
+        #endif
         tableOverlayController?.deactivateTableSelections()
         MarkdownProseAssistance.update(textView)
     }
@@ -1156,6 +1162,9 @@ final class EditorCoordinator: NSObject,
     }
 
     func copySelectionDidChange() {
+        #if targetEnvironment(macCatalyst)
+        formattingBridge?.refreshFormattingContext()
+        #endif
         onCopySelectionChanged?(currentCopySelection() != nil)
     }
 

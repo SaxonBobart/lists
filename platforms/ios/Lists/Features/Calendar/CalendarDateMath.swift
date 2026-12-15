@@ -42,6 +42,15 @@ enum CalendarDateMath {
         let selectionFraction: Double
     }
 
+    static func offsetDay(_ date: Date, by count: Int, showWeekends: Bool, calendar: Calendar) -> Date {
+        var result = date
+        for _ in 0..<abs(count) {
+            repeat { result = calendar.date(byAdding: .day, value: count < 0 ? -1 : 1, to: result)! }
+            while !showWeekends && calendar.isDateInWeekend(result)
+        }
+        return result
+    }
+
     static func weekStripMotion(selected: Date, visible: [Date], progress: Double,
                                 showWeekends: Bool, calendar: Calendar) -> WeekStripMotion {
         let base = weekStripDays(selected: selected, visible: visible, calendar: calendar)[0]
@@ -50,12 +59,7 @@ enum CalendarDateMath {
         let transition = min(1, max(0, (fraction - 0.35) / 0.30))
         let selectionFraction = transition * transition * (3 - 2 * transition)
         func advance(_ date: Date, by count: Int) -> Date {
-            var result = date
-            for _ in 0..<abs(count) {
-                repeat { result = calendar.date(byAdding: .day, value: count < 0 ? -1 : 1, to: result)! }
-                while !showWeekends && calendar.isDateInWeekend(result)
-            }
-            return result
+            offsetDay(date, by: count, showWeekends: showWeekends, calendar: calendar)
         }
         func index(_ date: Date) -> Double { Double(calendar.dateComponents([.day], from: base, to: date).day ?? 0) }
         func position(_ date: Date) -> Double {

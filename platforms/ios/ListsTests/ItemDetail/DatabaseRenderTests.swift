@@ -22,6 +22,37 @@ struct DatabaseRenderTests {
         #expect(DatabaseSchema.set(status.options[1].id.uuidString, field: status, in: &note)); try await store.add(note)
         return (store, list, note, root)
     }
+    #if targetEnvironment(macCatalyst)
+    @Test func desktopCalendarFitsNarrowAndWideColumns() async throws {
+        let (store, list, _, root) = try await fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let suite = "CalendarColumns-" + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = CalendarPreferences(defaults: defaults)
+        preferences.setOpeningView(.month, for: "sample")
+        let tint = ListsTokens.smartColor(.scheduled)
+        for width in [320, 486, 888] {
+            let controls = CalendarBottomControls(viewKind: .constant(.month), yearLabel: "2027", tint: tint,
+                overdueCount: 28, onToday: {}, onOverdue: {}, onAdd: {}, onStep: { _ in })
+            let toolbar = UIHostingController(rootView: controls)
+            let required = toolbar.sizeThatFits(in: CGSize(width: CGFloat(width), height: 180))
+            #expect(required.width <= CGFloat(width))
+            #expect(required.height <= (width == 320 ? 100 : 60))
+            let view = CalendarPlannerView(store: store, items: store.items, preferences: preferences,
+                                           surfaceKey: "sample", tint: tint, defaultListId: list.id,
+                                           defaultSection: nil, defaultNewItemType: .task)
+                .frame(width: CGFloat(width))
+                .tint(tint)
+            try await render(view, name: "mac-calendar-\(width)", width: CGFloat(width)) { host in
+                host.view.layoutIfNeeded()
+                #expect(host.view.bounds.width >= CGFloat(width))
+                #expect(preferences.viewKind(for: "sample", default: .year) == .month)
+            }
+        }
+    }
+    #endif
+
     @Test func reviewExternalPropertyAndTextChangesBeforeWriting() async throws {
         let (store, list, note, root) = try await fixture()
         defer { try? FileManager.default.removeItem(at: root) }

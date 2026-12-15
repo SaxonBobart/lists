@@ -49,7 +49,7 @@ struct CalendarMonthView: View {
     var navigationHeader: AnyView = AnyView(EmptyView())
     @State private var overviewHeight: CGFloat = 0
     private var overviewRowHeight: CGFloat {
-        max(layout == .details ? 88 : 50, (overviewHeight - headerHeight - 110) / CGFloat(max(1, weeks.count)))
+        max(layout == .details ? 88 : 50, (overviewHeight - headerHeight - (ListsDensity.usesMacControls ? 12 : 110)) / CGFloat(max(1, weeks.count)))
     }
     @State private var overviewWidth: CGFloat = 393
     @State private var headerHeight: CGFloat = 0
@@ -71,7 +71,7 @@ struct CalendarMonthView: View {
             if index.entries(on: selectedDate).isEmpty {
                 Text("No Items").font(.title3.weight(.semibold)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.bottom, 64)
+                    .padding(.bottom, ListsDensity.usesMacControls ? 0 : 64)
                     .accessibilityIdentifier("calendar.month.empty")
             } else {
                 selectedDayAgenda
@@ -338,7 +338,7 @@ struct CalendarMonthView: View {
             )
             .padding(.horizontal, 16)
             .padding(.top, 12)
-            .padding(.bottom, 100)
+            .padding(.bottom, ListsDensity.usesMacControls ? 12 : 100)
         }
         .onScrollGeometryChange(for: Bool.self) { geometry in
             geometry.contentOffset.y + geometry.contentInsets.top > 1

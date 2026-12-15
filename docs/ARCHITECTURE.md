@@ -43,10 +43,13 @@ only the remaining delay. A copy never inherits it. The isolated DEBUG
 `--reminder-sample-data` library has a snoozed task for UI checks.
 `ContentView` hosts loading/recovery state and the shared `CalendarPreferences`;
 `SidebarView` owns navigation, search and the persistent `ItemMoveSession`.
-The phone uses a navigation stack. On iPad, `SidebarSelection` resolves an
+The phone uses a navigation stack. On iPad and Mac, `SidebarSelection` resolves an
 identity against live lists and pins inside one adaptive split view. The
 document's own stack handles linked pages and temporary saved views. The
 optional Contents inspector shares its navigator with the phone sheet.
+On Mac each sidebar supplies its own `MacMenuRequest` through the scene's
+focused values. Editors register their focus bridge while visible. Format
+checks the UIKit first responder again before applying a Markdown action.
 
 Screens mutate the store. `ItemStore` publishes optimistic state, serializes
 disk writes and retains failed field intents for retry. Its maintenance gate

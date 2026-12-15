@@ -309,6 +309,53 @@ struct MarkdownTableEditorTests {
         #expect(parsed.bodyRows.first?.cells.first?.text == "Line 1\nLine 2")
     }
 
+    #if targetEnvironment(macCatalyst)
+    @Test func macFormatMenuTargetsOnlyTheCurrentBodyOrCell() async throws {
+        var source = "Above\n\n| Day | Location |\n| --- | --- |\n| Monday | Library |\n"
+        let host = configuredTextView(width: 420)
+        let bridge = DocumentFocusBridge()
+        bridge.bodyView = host
+        let coordinator = EditorCoordinator(text: Binding(get: { source }, set: { source = $0 }))
+        coordinator.textViewRef = host
+        coordinator.formattingBridge = bridge
+        host.delegate = coordinator
+        host.textStorage.replaceCharacters(in: NSRange(location: 0, length: 0), with: source)
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.windows.first { $0.isKeyWindow }
+        let window = UIWindow(windowScene: scene)
+        let controller = UIViewController()
+        window.rootViewController = controller
+        controller.view.addSubview(host)
+        let title = UITextField()
+        controller.view.addSubview(title)
+        window.makeKeyAndVisible()
+        defer { window.endEditing(true); window.isHidden = true; previous?.makeKeyAndVisible() }
+        coordinator.installTableControls(in: host)
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(!bridge.allowsMarkdown(.bold))
+        try #require(host.becomeFirstResponder())
+        host.selectedRange = NSRange(location: 0, length: 5)
+        #expect(bridge.allowsMarkdown(.heading(2)))
+        bridge.applyMarkdown(.heading(2))
+        #expect(source.hasPrefix("## Above\n"))
+        let table = try #require(MarkdownTableParser.tables(in: source).first)
+        coordinator.focusTableCell(tableLocation: table.fullRange.location, address: .init(row: 1, column: 1),
+                                   range: NSRange(location: 0, length: 7))
+        #expect(bridge.allowsMarkdown(.bold))
+        #expect(!bridge.allowsMarkdown(.heading(2)))
+        let before = source
+        bridge.applyMarkdown(.table)
+        #expect(source == before)
+        bridge.applyMarkdown(.bold)
+        #expect(source.contains("| Monday | **Library** |"))
+        try #require(title.becomeFirstResponder())
+        let after = source
+        bridge.applyMarkdown(.italic)
+        #expect(source == after)
+        #expect(!bridge.allowsMarkdown(.italic))
+    }
+    #endif
+
     @Test func revealingLinkSourceResizesCellAndDocumentWithoutChangingMarkdown() async throws {
         let cellSource = "Cell A[https://example.com](https://example.com)"
         var source = "| Header | Other |\n| --- | --- |\n| \(cellSource) | Cell B |\n\nAfter table"

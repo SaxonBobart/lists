@@ -36,6 +36,11 @@ struct ShortcutsSettingsView: View {
                 LabeledContent("New Event", value: "⌥⌘N")
                 LabeledContent("Today", value: "⌘1")
                 LabeledContent("Calendar", value: "⌘2")
+                LabeledContent("Notes", value: "⌘3")
+                LabeledContent("Reminders", value: "⌘4")
+                LabeledContent("Find", value: "⌘F")
+                LabeledContent("Add", value: "⌘↩")
+                LabeledContent("Add and Open", value: "⇧⌘↩")
             }
             #elseif os(iOS)
             Section {

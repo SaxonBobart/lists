@@ -65,20 +65,43 @@ struct SmartListTile: View {
         .padding(.horizontal, compact ? 9 : ListsSpacing.s3)
     }
 
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            contents(compact: false)
-            contents(compact: true)
+    @ViewBuilder private var labelContent: some View {
+        if ListsDensity.usesMacControls {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 4) {
+                    Image(systemName: icon)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Color(uiColor: Self.ink(for: UIColor(tint), icon: true)))
+                        .accessibilityHidden(true)
+                    Spacer(minLength: 0)
+                    if let count {
+                        Text(count, format: .number)
+                            .font(.headline.monospacedDigit())
+                    }
+                }
+                Text(label).font(.body.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(Color(uiColor: Self.ink(for: UIColor(tint))))
+            .padding(.horizontal, 10)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                contents(compact: false)
+                contents(compact: true)
+            }
         }
-        .padding(.vertical, 14)
+    }
+
+    var body: some View {
+        labelContent
+        .padding(.vertical, ListsDensity.usesMacControls ? 7 : 14)
         .frame(maxWidth: .infinity)
-        .frame(minHeight: 60)
+        .frame(minHeight: ListsDensity.usesMacControls ? 44 : 60)
         .background(
-            RoundedRectangle(cornerRadius: ListsRadius.xl, style: .continuous)
+            RoundedRectangle(cornerRadius: ListsDensity.usesMacControls ? ListsRadius.md : ListsRadius.xl, style: .continuous)
                 .fill(tint.opacity(Self.fillOpacity))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: ListsRadius.xl, style: .continuous)
+            RoundedRectangle(cornerRadius: ListsDensity.usesMacControls ? ListsRadius.md : ListsRadius.xl, style: .continuous)
                 .strokeBorder(tint.opacity(isHovered || isSelected ? 0.7 : 0), lineWidth: 2)
         )
         .scaleEffect(isHovered ? 1.02 : 1.0)

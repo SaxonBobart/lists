@@ -59,10 +59,10 @@ private struct DatabaseItemsContent: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
-    @ScaledMetric(relativeTo: .body) private var titleWidth = 300.0
+    @ScaledMetric(relativeTo: .body) private var titleWidth = ListsDensity.usesMacControls ? 208.0 : 300.0
     @ScaledMetric(relativeTo: .body) private var valueWidth = 120.0
-    @ScaledMetric(relativeTo: .body) private var rowHeight = 52.0
-    @ScaledMetric(relativeTo: .subheadline) private var headerHeight = 44.0
+    @ScaledMetric(relativeTo: .body) private var rowHeight = ListsDensity.usesMacControls ? 44.0 : 52.0
+    @ScaledMetric(relativeTo: .subheadline) private var headerHeight = ListsDensity.usesMacControls ? 34.0 : 44.0
     @ScaledMetric(relativeTo: .caption) private var errorHeight = 100.0
     @State private var collapsed = Set<UUID>()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -135,6 +135,10 @@ private struct DatabaseItemsContent: View {
                     Label("Add with Details", systemImage: "square.and.pencil")
                         .labelStyle(.iconOnly).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
+                #if targetEnvironment(macCatalyst)
+                .buttonStyle(.plain)
+                .help("Add with Details")
+                #endif
                 .accessibilityIdentifier("database.item.add")
             }
             .padding(.leading, 16).padding(.trailing, 8)

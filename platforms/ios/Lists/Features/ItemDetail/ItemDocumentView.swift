@@ -33,6 +33,7 @@ struct ItemDocumentView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showsOutlineShortcut = false
     @State private var showsContentsInspector = false
+    @State private var findRequest: UUID?
     @Environment(\.horizontalSizeClass) private var documentSizeClass
     @State private var expandedNoteTools: Bool?
     @State private var navigatorOrigin: DocumentFocusBridge.ReadingPosition?
@@ -512,6 +513,10 @@ struct ItemDocumentView: View {
 
     var body: some View {
         attachmentContent
+        #if targetEnvironment(macCatalyst)
+        .modifier(MacEditorCommands(editor: focusBridge, capture: false))
+        .onChange(of: focusBridge.menuFindRequest) { _, _ in findInDocument() }
+        #endif
         .modifier(LibraryRequestReceiver(store: store, enabled: phaseAllowsNavigation,
                                           openDocument: followExternalDocument, openPage: followLibraryPage))
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -1774,7 +1779,18 @@ struct ItemDocumentView: View {
         activeSheet = sheet
     }
 
+    private func findInDocument() {
+        guard activeSheet == nil, !isImportingAttachment else { return }
+        findRequest = UUID()
+        if hasRoomForContents || showsContentsInspector {
+            showsContentsInspector = true
+        } else {
+            presentNavigator(.navigator)
+        }
+    }
+
     private func openNavigator() {
+        findRequest = nil
         if showsContentsInspector || hasRoomForContents {
             withAnimation(reduceMotion ? nil : .smooth) {
                 showsContentsInspector.toggle()
@@ -1907,7 +1923,8 @@ struct ItemDocumentView: View {
             onOpenLink: { completeNavigation(.link($0)) },
             onOpenBacklink: { completeNavigation(.document(BreadcrumbDestination(id: $0.sourceItemId))) },
             onSelectFindResult: { completeNavigation(.find($0.target)) },
-            isInspector: showsContentsInspector
+            isInspector: showsContentsInspector,
+            findRequest: findRequest
         )
     }
 

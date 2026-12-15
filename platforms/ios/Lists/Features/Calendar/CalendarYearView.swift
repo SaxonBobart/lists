@@ -16,7 +16,7 @@ struct CalendarYearLayout {
     let columns: Int
     let rows: Int
 
-    static let controlsClearance: CGFloat = 88
+    static let controlsClearance: CGFloat = ListsDensity.usesMacControls ? 24 : 88
 
     init(size: CGSize, monthLine: CGFloat, yearLine: CGFloat, weekNumbers: Bool,
          largeText: Bool = false, showWeekends: Bool = true) {
@@ -24,7 +24,11 @@ struct CalendarYearLayout {
         self.yearLine = yearLine
         let narrow = size.width < 375
         let spacious = size.width >= 600 && size.height >= 780
-        columns = largeText && size.width < 600 ? 2 : 3
+        if ListsDensity.usesMacControls && size.width >= 680 && !largeText {
+            columns = 4
+        } else {
+            columns = largeText && size.width < 600 ? 2 : 3
+        }
         rows = 12 / columns
         sideMargin = narrow ? 8 : 20
         columnGap = narrow ? 8 : spacious ? 26 : 18
@@ -103,7 +107,7 @@ struct CalendarYearView: View {
             let layout = CalendarYearLayout(size: size.size, monthLine: monthLine,
                                             yearLine: yearLine, weekNumbers: showWeekNumbers,
                                             largeText: typeSize.isAccessibilitySize, showWeekends: showWeekends)
-            let gap = max(88, size.size.height - layout.yearHeight) + size.safeAreaInsets.bottom + 8
+            let gap = max(CalendarYearLayout.controlsClearance, size.size.height - layout.yearHeight) + size.safeAreaInsets.bottom + 8
             ScrollView {
                 LazyVStack(spacing: gap) {
                     ForEach(years, id: \.self) { year in
@@ -113,7 +117,7 @@ struct CalendarYearView: View {
                 .scrollTargetLayout()
                 .padding(.horizontal, layout.sideMargin)
                 .padding(.top, 16)
-                .padding(.bottom, 100)
+                .padding(.bottom, ListsDensity.usesMacControls ? 24 : 100)
             }
             .scrollPosition(id: $scrolledYear, anchor: .top)
             .accessibilityIdentifier("calendar.year.scroll")

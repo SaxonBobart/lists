@@ -97,6 +97,7 @@ struct QuickCaptureSheet: View {
                 .navigationTitle("New Item")
                 .navigationBarTitleDisplayMode(.inline)
                 #if targetEnvironment(macCatalyst)
+                .modifier(MacEditorCommands(editor: bridge, capture: true))
                 .safeAreaInset(edge: .bottom, spacing: 0) { macActions }
                 #else
                 .toolbar { toolbar }

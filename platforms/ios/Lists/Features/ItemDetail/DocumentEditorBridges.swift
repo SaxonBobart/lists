@@ -215,6 +215,9 @@ struct DocumentBodyEditor: UIViewRepresentable {
         context.coordinator.configurePreviews(previewContext, in: textView)
         context.coordinator.onPreviewLink = onPreviewLink
         bridge?.bodyView = textView
+        #if targetEnvironment(macCatalyst)
+        context.coordinator.formattingBridge = bridge
+        #endif
         bridge?.replaceSource = { [weak coordinator = context.coordinator] source in
             coordinator?.replaceDocument(source)
         }

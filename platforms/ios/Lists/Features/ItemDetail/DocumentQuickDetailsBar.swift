@@ -25,6 +25,43 @@ final class DocumentFocusBridge {
     var canUndo = false
     var canRedo = false
 
+    #if targetEnvironment(macCatalyst)
+    var menuFindRequest: UUID?
+    private(set) var formattingContext: MarkdownFormattingContext?
+
+    private var formattingTarget: (EditorCoordinator, MarkdownFormattingContext)? {
+        guard let bodyView, let coordinator = bodyView.delegate as? EditorCoordinator,
+              let target = coordinator.activeFormattingTextView(),
+              target.isFirstResponder, target.isEditable, target.markedTextRange == nil else { return nil }
+        return (coordinator, target === bodyView ? .document : .tableCell)
+    }
+
+    func refreshFormattingContext() {
+        let current = formattingTarget?.1
+        if current != formattingContext { formattingContext = current }
+    }
+
+    func allowsMarkdown(_ action: ToolbarAction) -> Bool {
+        switch formattingContext {
+        case .document: true
+        case .tableCell: action.isSupportedInTableCell
+        case nil: false
+        }
+    }
+
+    /// Check UIKit focus again. A command can arrive as the title, a cell,
+    /// a menu or the inspector takes focus from the body.
+    func applyMarkdown(_ action: ToolbarAction) {
+        guard let (coordinator, current) = formattingTarget, current == formattingContext,
+              allowsMarkdown(action), bodyView?.window?.isKeyWindow == true else { return }
+        if action == .link {
+            coordinator.requestDocumentLink()
+        } else {
+            coordinator.handleToolbarAction(action)
+        }
+    }
+    #endif
+
     func replaceBody(_ source: String) { replaceSource?(source) }
     func undo() { bodyView?.undoManager?.undo(); refreshHistory() }
     func redo() { bodyView?.undoManager?.redo(); refreshHistory() }

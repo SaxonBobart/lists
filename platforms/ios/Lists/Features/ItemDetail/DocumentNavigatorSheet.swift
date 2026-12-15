@@ -13,6 +13,7 @@ struct DocumentNavigatorSheet: View {
     let onOpenBacklink: (DocumentBacklinkEntry) -> Void
     let onSelectFindResult: (DocumentFindResult) -> Void
     var isInspector = false
+    var findRequest: UUID?
 
     @State private var selectedTab: DocumentNavigatorTab = .outline
     @State private var findText = ""
@@ -71,6 +72,11 @@ struct DocumentNavigatorSheet: View {
 
     var body: some View {
         presentation
+            .onChange(of: findRequest, initial: true) { _, request in
+                guard request != nil else { return }
+                selectedTab = .find
+                searching = true
+            }
             .task(id: revision) {
                 let current = revision
                 // A side inspector can stay open while the user writes. Wait
