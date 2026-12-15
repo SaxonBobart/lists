@@ -127,8 +127,14 @@ private struct DatabaseItemsContent: View {
                     .accessibilityIdentifier("database.added.open")
                 } else {
                     let count = displayed.lazy.filter { !$0.isContext }.count
-                    Text(count == 1 ? "1 item" : "\(count) items")
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    if view.layout == "table" && count > 0 {
+                        DatabaseTableOutputMenu(count: count, groups: groups, list: list, view: view,
+                                                fields: fields, finishEditing: { readyToExport(displayed) },
+                                                error: $failure)
+                    } else {
+                        Text(count == 1 ? "1 item" : "\(count) items")
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
                 }
                 Spacer(minLength: 8)
                 Button { finishCellEdit(); onAdd() } label: {
@@ -389,6 +395,22 @@ private struct DatabaseItemsContent: View {
             enablesSwipeActions: !board, enablesHierarchySwipeActions: false)
             .opacity(row.isContext ? 0.65 : 1)
             .accessibilityIdentifier("database.item.\(row.id.uuidString.lowercased())")
+    }
+
+    private func readyToExport(_ displayed: [DatabaseQuery.Row]) -> Bool {
+        let reordering = typing != nil
+        finishCellEdit()
+        // A field can still be holding a row in its previous position
+        // while its live value no longer belongs to this filter.
+        guard !reordering, lingering.isEmpty else { return false }
+        let columns = keys
+        for row in displayed where !row.isContext {
+            for key in columns {
+                if let value = valueDrafts.existingDraft(for: row.id.uuidString + key),
+                   !value.readyForExport { return false }
+            }
+        }
+        return true
     }
 
     private func finishCellEdit() {

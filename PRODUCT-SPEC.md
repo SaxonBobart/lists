@@ -351,6 +351,14 @@ Select in List temporarily opens the standard selection controls from a
 saved view, Table or Calendar. Done returns to the chosen view. Connect
 Calendar lives in the sidebar menu. Item rows use the same date wording as
 Table cells.
+In Table, the item count offers Copy as Markdown and Save CSV. Both use
+the matching rows in their displayed order and the visible columns. A
+parent shown only to provide context is omitted. Collapsed rows, new-item
+drafts and the rest of each document stay in Lists. Date-only values use
+the local calendar day. Timed entries use ISO 8601. If a spreadsheet
+could read a value as a formula, Lists asks before adding a leading
+apostrophe to that text in the CSV. The original is unchanged.
+
 Each Table group ends with an inline New Item line. Return or the checkmark
 adds the confirmed title to that group and keeps the line ready for the next.
 While a property is being typed, valid changes save immediately. The row keeps

@@ -37,7 +37,7 @@ struct DatabaseInlineAddRow: View {
             } label: {
                 Image(systemName: ready ? "checkmark.circle.fill" : "plus.circle.fill")
                     .font(.title3)
-                    .foregroundStyle(focused || ready ? Color.accentColor : Color(.tertiaryLabel))
+                    .foregroundStyle(focused || ready ? Color.accentColor : Color(.secondaryLabel))
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -84,7 +84,7 @@ private struct DatabaseEntryField: UIViewRepresentable {
     func makeUIView(context: Context) -> PlaceholderTextView {
         let view = PlaceholderTextView()
         view.configureAsInlineField(font: .preferredFont(forTextStyle: .body),
-                                    textColor: .label, placeholder: "New Item")
+                                    textColor: .label, placeholder: "New Item", placeholderColor: .secondaryLabel)
         view.adjustsFontForContentSizeCategory = true
         view.isScrollEnabled = true
         view.showsVerticalScrollIndicator = false

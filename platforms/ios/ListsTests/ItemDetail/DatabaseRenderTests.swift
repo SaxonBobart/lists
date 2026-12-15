@@ -446,21 +446,27 @@ struct DatabaseRenderTests: HostedViewTests {
         let field = DatabaseField(name: "Estimate", kind: .number)
         let draft = DatabaseValueDraft(raw: "")
         var writes: [String] = []
+        #expect(draft.readyForExport)
+        draft.edit("-", field: field, using: { writes.append($0); return true })
+        draft.receive("15", editing: false)
+        #expect(draft.raw == "-" && draft.error == nil && !draft.readyForExport)
+        draft.edit("", field: field, using: { $0.isEmpty })
+        #expect(draft.readyForExport && writes.isEmpty)
         draft.save("not a number", field: field, using: { writes.append($0) })
         #expect(draft.error != nil && writes.isEmpty)
         for value in ["1", "2", "1"] {
             draft.save(value, field: field, using: { value in await Task.yield(); writes.append(value) })
         }
         await draft.finishSaving()
-        #expect(writes == ["1", "2", "1"])
+        #expect(writes == ["1", "2", "1"] && draft.readyForExport)
         #expect(draft.raw == "1" && draft.error == nil && draft.pendingSaves == 0)
         draft.save("3", field: field, using: { _ in throw DatabaseValueError.invalidValue })
         await draft.finishSaving()
         draft.receive("1", editing: false)
-        #expect(draft.raw == "3" && draft.error != nil)
+        #expect(draft.raw == "3" && draft.error != nil && !draft.readyForExport)
         draft.save(draft.raw, field: field, using: { writes.append($0) })
         await draft.finishSaving()
-        #expect(draft.raw == "3" && draft.error == nil)
+        #expect(draft.raw == "3" && draft.error == nil && draft.readyForExport)
     }
 
     @Test func boundedTableHasOneScrollSurfaceAndPinnedHeaders() async throws {
@@ -587,6 +593,8 @@ struct DatabaseRenderTests: HostedViewTests {
                 (view as? UITextView).map { [$0] } ?? view.subviews.flatMap(textViews)
             }
             let input = try #require(textViews(host.view).first { $0.isEditable && $0.text.isEmpty })
+            let prompt = try #require(input.subviews.compactMap { $0 as? UILabel }.first { $0.text == "New Item" })
+            #expect(prompt.textColor == .secondaryLabel && !prompt.isHidden)
             #expect(input.becomeFirstResponder())
             try await Task.sleep(for: .milliseconds(200))
             #expect(input.inlinePredictionType == .no)

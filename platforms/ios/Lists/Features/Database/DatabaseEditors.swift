@@ -8,6 +8,9 @@ import SwiftUI
     }
     @ObservationIgnored var onErrorVisibilityChanged: () -> Void = {}
     private(set) var pendingSaves = 0
+    // A number or URL can be unfinished without showing an error while typing.
+    @ObservationIgnored private var incomplete = false
+    var readyForExport: Bool { !incomplete && pendingSaves == 0 && error == nil }
     @ObservationIgnored private var lastSave: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
     init(raw: String) { self.raw = raw }
@@ -16,7 +19,8 @@ import SwiftUI
         raw = value
         generation &+= 1
         // Intermediate number/URL input stays local until it is valid.
-        guard value.isEmpty || DatabaseSchema.decode(value, field: field) != nil else { error = nil; return }
+        incomplete = !value.isEmpty && DatabaseSchema.decode(value, field: field) == nil
+        guard !incomplete else { error = nil; return }
         error = onEdit(value) ? nil : DatabaseValueError.itemUnavailable.localizedDescription
     }
 
@@ -34,6 +38,7 @@ import SwiftUI
               onSuccess: @escaping @MainActor () -> Void = {}) {
         raw = value
         generation &+= 1
+        incomplete = false
         let version = generation
         guard value.isEmpty || DatabaseSchema.decode(value, field: field) != nil else {
             error = "Enter a valid \(field.kind?.label.lowercased() ?? "property") value."
@@ -56,7 +61,7 @@ import SwiftUI
 
     func finishSaving() async { await lastSave?.value }
     func receive(_ value: String, editing: Bool) {
-        if !editing && pendingSaves == 0 && error == nil { raw = value }
+        if !editing && readyForExport { raw = value }
     }
 }
 

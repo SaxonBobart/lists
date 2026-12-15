@@ -38,7 +38,8 @@ final class PlaceholderTextView: ListsEditingTextView {
     /// field to two. See `InlineTextField.sizeThatFits`.
     var lastMeasuredWidth: CGFloat = 0
 
-    func configureAsInlineField(font: UIFont, textColor: UIColor, placeholder: String) {
+    func configureAsInlineField(font: UIFont, textColor: UIColor, placeholder: String,
+                                placeholderColor: UIColor = .placeholderText) {
         self.font = font
         self.textColor = textColor
         self.prefixFont = font
@@ -62,7 +63,7 @@ final class PlaceholderTextView: ListsEditingTextView {
 
         placeholderLabel.text = placeholder
         placeholderLabel.font = font
-        placeholderLabel.textColor = .placeholderText
+        placeholderLabel.textColor = placeholderColor
         placeholderLabel.numberOfLines = 1
         placeholderLabel.translatesAutoresizingMaskIntoConstraints = false
         addSubview(placeholderLabel)

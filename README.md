@@ -23,6 +23,7 @@ is required. A dated
 - Lists can nest. A simple list opens directly to its items. Add typed
   properties and use saved List, Table, Columns and Calendar views with
   filters and sorts. Show empty sections too when grouping by section.
+  Tap the Table item count to copy the results as Markdown or save a CSV.
 - New libraries start with an empty Inbox. Home pins Today, Scheduled,
   Reminders, Notes, Flagged and All. The More menu includes unpinned views
   such as Completed, Tags and Alarms. Existing pin layouts stay in place.
