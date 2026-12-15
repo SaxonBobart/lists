@@ -137,6 +137,7 @@ struct ItemClipboardPayload: Codable, Sendable {
             var item = original
             item.id = ids[original.id]!
             item.calendarImport = nil
+            item.reminder?.snooze = nil
             item.parentId = index == 0 ? destination.parentId : original.parentId.flatMap { ids[$0] }
             item.listId = destination.listId ?? root.listId
             item.section = destination.section

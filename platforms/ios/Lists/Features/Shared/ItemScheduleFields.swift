@@ -19,8 +19,12 @@ struct ItemScheduleFields: View {
     @State private var showTimeZonePicker = false
 
     var body: some View {
-        Group {
-            schedule
+        let item = draft.makeItem()
+        let fire = draft.hasReminder ? NotificationScheduler.effectiveFireDate(for: item) : nil
+        return Group {
+            ReminderTimeline(fire: fire) { now in
+                schedule(item: item, fire: fire, now: now)
+            }
             if draft.hasScheduledDate && (showsDetails || draft.repeatPreset != .never || draft.earlyPreset != .none) {
                 repeats
             }
@@ -45,8 +49,9 @@ struct ItemScheduleFields: View {
         }
     }
 
-    private var schedule: some View {
-        ScheduleDateSection(
+    private func schedule(item: Item, fire: Date?, now: Date) -> some View {
+        let snoozed = item.snoozedUntil.map { $0 > now } == true
+        return ScheduleDateSection(
             store: store,
             idPrefix: idPrefix,
             selectedType: draft.selectedType,
@@ -57,7 +62,8 @@ struct ItemScheduleFields: View {
             allDay: Binding(get: { draft.allDay }, set: { draft.setEventAllDay($0) }),
             expanded: showsDetails,
             reminderSubtitle: draft.reminderSubtitle,
-            pastReminder: draft.hasReminder && (NotificationScheduler.effectiveFireDate(for: draft.makeItem()) ?? .distantFuture) <= .now,
+            pastReminder: fire.map { $0 <= now } == true,
+            cancelSnooze: snoozed ? { draft.snooze = nil } : nil,
             hasDate: Binding(get: { draft.hasDate }, set: { enabled in
                 changePicker(enabled ? .date : .none) { draft.setDateEnabled(enabled) }
             }),

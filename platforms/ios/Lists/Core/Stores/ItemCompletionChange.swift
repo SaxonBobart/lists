@@ -31,6 +31,9 @@ struct ItemCompletionChange: Identifiable, Sendable {
         copy.due = before.due
         copy.end = before.end
         copy.recurrenceOccurrences = before.occurrences
+        if let snooze = before.snooze, snooze.date(for: copy) != nil {
+            copy.reminder?.snooze = snooze
+        }
         copy.modifiedAt = now
         return copy
     }
@@ -46,6 +49,7 @@ struct ItemCompletionChange: Identifiable, Sendable {
         let timeZone: String?
         let recurrence: Recurrence?
         let occurrences: [RecurrenceOccurrence]
+        let snooze: Reminder.Snooze?
 
         init(_ item: Item) {
             type = item.type
@@ -58,6 +62,7 @@ struct ItemCompletionChange: Identifiable, Sendable {
             timeZone = item.dueTimeZone
             recurrence = item.recurrence
             occurrences = item.recurrenceOccurrences
+            snooze = item.reminder?.snooze
         }
     }
 }

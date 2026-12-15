@@ -29,6 +29,8 @@ struct QuickCaptureDraft: Equatable {
     var completable: Bool = false
     var allDay: Bool = false
 
+    var snooze: Reminder.Snooze?
+    private(set) var existingEventTimeZone: String?
     var originalRecurrence: Recurrence?
     var timedSpan: DateInterval?
 
@@ -54,6 +56,15 @@ struct QuickCaptureDraft: Equatable {
             endDate: schedule?.end ?? EventDefaults.defaultEnd(for: start, allDay: allDay),
             allDay: allDay
         )
+    }
+
+    static func editingSchedule(of item: Item) -> Self {
+        var draft = pasted(item)
+        // A freshly pasted event uses local time. Editing an existing one
+        // must preserve the original zone, including across a cancelled snooze.
+        draft.existingEventTimeZone = item.type == .event ? item.dueTimeZone : nil
+        draft.snooze = item.reminder?.snooze
+        return draft
     }
 
     static func pasted(_ item: Item, placement: Self? = nil) -> Self {
@@ -162,7 +173,11 @@ struct QuickCaptureDraft: Equatable {
     }
 
     var reminderSubtitle: String? {
-        guard hasReminder, let fire = NotificationScheduler.effectiveFireDate(for: makeItem()) else { return nil }
+        guard hasReminder else { return nil }
+        let item = makeItem()
+        guard let fire = NotificationScheduler.effectiveFireDate(for: item) else { return nil }
+        if item.snoozedUntil != nil,
+           let text = ScheduleSummary.snoozeDescription(until: fire) { return text }
         return ScheduleFormatting.relativeDateSubtitle(for: fire) + ", " + ScheduleFormatting.timeSubtitle(for: fire)
     }
 
@@ -229,6 +244,7 @@ struct QuickCaptureDraft: Equatable {
     mutating func setReminderEnabled(_ enabled: Bool, now: Date = .now) {
         hasReminder = enabled
         if !enabled {
+            snooze = nil
             hasAlarm = false
             earlyPreset = .none
             customEarly = nil
@@ -348,6 +364,7 @@ struct QuickCaptureDraft: Equatable {
             item.completable = completable
             EventDefaults.normalize(&item)
         }
+        if let snooze, snooze.date(for: item) != nil { item.reminder?.snooze = snooze }
         return item
     }
 
@@ -379,7 +396,7 @@ struct QuickCaptureDraft: Equatable {
                 reminder: hasReminder ? Reminder(enabled: true, early: early) : nil,
                 triggers: hasAlarm ? Triggers(alarm: TriggerToggle(enabled: true)) : nil,
                 recurrence: composedRecurrence(),
-                timeZone: nil
+                timeZone: existingEventTimeZone
             )
 
 

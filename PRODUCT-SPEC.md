@@ -675,6 +675,13 @@ It applies only to the same saved version and occurrence. A late or repeated
 response cannot reopen an item or advance a second occurrence. If the action
 fails, Lists offers to review the current item on the next visit.
 
+After authentication, a reminder for any item can be snoozed for ten minutes
+or an hour. Snoozing changes only the next alert. It leaves the deadline,
+all-day span and repeat history alone. The list and the document show the
+new time and Date & Time offers Cancel Snooze. A new due time, offset, completion or
+copied item clears the old delay. If the device fails to accept a request,
+Lists warns the user instead of promising delivery.
+
 Copy Link to Item and Copy Link to Heading create local `lists://item/…`
 links. Opening one waits for any sheet or unfinished move and preserves the
 current reading stack. Links confer no access to the document on another

@@ -112,9 +112,26 @@ struct ItemFactChips: View {
 
     @ViewBuilder private var reminderChip: some View {
         if item.reminder?.enabled == true {
-            Image(systemName: "bell.fill")
-                .foregroundStyle(ListsTokens.Semantic.info)
+            if let until = item.snoozedUntil {
+                ReminderTimeline(fire: until) { now in
+                    let title = ScheduleSummary.snoozeDescription(until: until, now: now)
+                    HStack(spacing: 4) {
+                        reminderBell
+                        if let title { Text(title).lineLimit(2) }
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(title ?? "Reminder")
+                }
+            } else {
+                reminderBell
+            }
         }
+    }
+
+    private var reminderBell: some View {
+        Image(systemName: "bell.fill")
+            .foregroundStyle(ListsTokens.Semantic.info)
+            .accessibilityLabel("Reminder")
     }
 
     @ViewBuilder private var alarmChip: some View {

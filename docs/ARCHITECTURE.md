@@ -12,6 +12,10 @@ app-private `Documents/Lists/` between `ListsApp` and notification actions.
 scene can present it. A presented document can follow the link in its stack.
 An alert completion carries a digest of the version that was scheduled.
 The ordered writer checks it before changing the open occurrence.
+An optional `reminder.snooze` block records the original due day or instant,
+time zone, early offset and one absolute `until` instant. A launch restores
+only the remaining delay. A copy never inherits it. The isolated DEBUG
+`--reminder-sample-data` library has a snoozed task for UI checks.
 `ContentView` hosts loading/recovery state and the shared `CalendarPreferences`;
 `SidebarView` owns navigation, search and the persistent `ItemMoveSession`.
 The phone uses a navigation stack. On iPad, `SidebarSelection` resolves an

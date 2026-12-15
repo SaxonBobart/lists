@@ -1395,13 +1395,23 @@ struct ItemDocumentView: View {
 
     private var toolbarPropertyFields: [DocumentPropertyKind] { [.date, .flag, .priority, .tags] }
 
+    @ViewBuilder private func scheduleSummary(now: Date) -> some View {
+        if let schedule = ScheduleSummary(draft, now: now) {
+            ScheduleSummaryButton(summary: schedule, identifier: "document.schedule", onEdit: openDetails)
+            if schedule.reminder != nil && !schedule.isPastReminder {
+                ReminderDeliveryNotice(store: store)
+            }
+        }
+    }
+
     private var inlineProperties: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let schedule = ScheduleSummary(draft) {
-                ScheduleSummaryButton(summary: schedule, identifier: "document.schedule", onEdit: openDetails)
-                if schedule.reminder != nil && !schedule.isPastReminder {
-                    ReminderDeliveryNotice(store: store)
+            if let fire = NotificationScheduler.singleReminderFireDate(for: draft) {
+                ReminderTimeline(fire: fire) { now in
+                    VStack(alignment: .leading, spacing: 8) { scheduleSummary(now: now) }
                 }
+            } else {
+                scheduleSummary(now: .now)
             }
             if showsPropertyTools { propertyToolbar }
 

@@ -6,7 +6,10 @@ final class ListsNotificationDelegate: NSObject, UIApplicationDelegate, UNUserNo
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         let center = UNUserNotificationCenter.current()
         center.delegate = self
-        center.setNotificationCategories([ReminderReceipt.notificationCategory()])
+        center.setNotificationCategories([
+            ReminderReceipt.notificationCategory(),
+            ReminderReceipt.notificationCategory(completable: false)
+        ])
         return true
     }
 

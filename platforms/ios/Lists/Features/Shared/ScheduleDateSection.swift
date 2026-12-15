@@ -10,6 +10,7 @@ struct ScheduleDateSection: View {
     let expanded: Bool
     let reminderSubtitle: String?
     let pastReminder: Bool
+    let cancelSnooze: (() -> Void)?
     @Binding var hasDate: Bool
     @Binding var hasTime: Bool
     @Binding var hasReminder: Bool
@@ -42,6 +43,10 @@ struct ScheduleDateSection: View {
             .tint(.green)
             .accessibilityIdentifier("\(idPrefix).reminder")
 
+            if let cancelSnooze {
+                Button("Cancel Snooze", systemImage: "bell.slash", action: cancelSnooze)
+                    .accessibilityIdentifier("\(idPrefix).reminder.cancelsnooze")
+            }
             if expanded || hasAlarm {
                 Toggle(isOn: $hasAlarm) {
                     DetailFormRowLabel(title: "Alarm", systemImage: "alarm.waves.left.and.right")

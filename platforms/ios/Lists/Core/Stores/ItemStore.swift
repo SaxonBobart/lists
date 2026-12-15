@@ -2448,6 +2448,26 @@ public final class ItemStore {
         }
     }
 
+    /// Recheck the delivered revision inside the writer. Overlapping alert
+    /// actions must not snooze an item that has just been completed or moved.
+    func snooze(_ receipt: ReminderReceipt, by delay: ReminderDelay, now: Date = .now) async throws -> Bool {
+        try await withMutationScope { [self] in
+            var item = try requireMutableItem(receipt.itemID)
+            guard ReminderReceipt(item) == receipt,
+                  let snooze = Reminder.Snooze(item: item, until: delay.fireDate(after: now)) else {
+                throw ItemCompletionChange.Unavailable()
+            }
+            item.reminder?.snooze = snooze
+            try await updateUngated(item, reminder: receipt)
+            guard let current = self.item(item.id), current.reminder?.snooze == snooze else { return false }
+            return await scheduler.hasCurrentRequest(for: current)
+        }
+    }
+
+    func hasCurrentRequest(for item: Item) async -> Bool {
+        await scheduler.hasCurrentRequest(for: item)
+    }
+
     func toggleLinkedItem(_ id: UUID) async throws -> ItemCompletionChange {
         try await withMutationScope { [self] in
             guard let change = try await toggleDoneUngated(id, recordChange: true) else {
@@ -2555,6 +2575,7 @@ public final class ItemStore {
                     toggled.recurrenceOccurrences[index].completedAt = nil
                 }
             }
+            if undo == nil { toggled.reminder?.snooze = nil }
             toggled.modifiedAt = now
 
             // Publish immediately so later UI edits inherit the new completion
@@ -2593,6 +2614,9 @@ public final class ItemStore {
                         items[idx].due = original.due
                         items[idx].end = original.end
                         items[idx].recurrenceOccurrences = original.recurrenceOccurrences
+                        if items[idx].reminder == toggled.reminder {
+                            items[idx].reminder?.snooze = original.reminder?.snooze
+                        }
                     }
                 }
                 throw error
@@ -3061,7 +3085,7 @@ public final class ItemStore {
         return applyUpdateSync(updated)
     }
 
-    private func updateUngated(_ item: Item) async throws {
+    private func updateUngated(_ item: Item, reminder: ReminderReceipt? = nil) async throws {
         guard let baseline = self.item(item.id) else { return }
         let item = baseline.listId != item.listId ? normalizedForStorage(item) : item
         let oldItems = items
@@ -3091,6 +3115,9 @@ public final class ItemStore {
             "update item \(item.id)",
             reconcilesPreviousFailure: true
         ) { [self] in
+            if let reminder, self.item(item.id).flatMap(ReminderReceipt.init) != reminder {
+                throw ItemCompletionChange.Unavailable()
+            }
             let updated = try await persistAndCommitItem(
                 item,
                 baseline: baseline,
@@ -3408,6 +3435,10 @@ public final class ItemStore {
     /// keeps those surfaces from inventing subtly different product rules.
     private func normalizedForStorage(_ item: Item) -> Item {
         var portable = item
+        if portable.reminder?.snooze != nil,
+           (portable.snoozedUntil == nil || portable.isComplete(at: .now)) {
+            portable.reminder?.snooze = nil
+        }
         if let original = self.item(item.id), original.listId != item.listId,
            let source = lists.first(where: { $0.id == original.listId }), !portable.hasCustomPropertyStorageConflict {
             let definitions = DatabaseSchema.fields(for: source, items: items, knownFields: lists.flatMap(\.databaseFields))

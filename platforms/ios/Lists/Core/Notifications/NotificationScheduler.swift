@@ -51,10 +51,12 @@ protocol NotificationScheduling: Sendable {
     func cancel(_ id: UUID) async
     func acknowledgeDelivered(_ id: UUID) async
     func reconcile(_ items: [Item]) async
+    func hasCurrentRequest(for item: Item) async -> Bool
 }
 
 extension NotificationScheduling {
     func acknowledgeDelivered(_ id: UUID) async {}
+    func hasCurrentRequest(for item: Item) async -> Bool { false }
 
     func reconcile(_ items: [Item]) async {
         for item in items {
@@ -201,8 +203,19 @@ public actor NotificationScheduler {
 
     // MARK: - Schedule / cancel
 
-    /// Schedule notification(s) for the item. No-op if the reminder is disabled
-    /// or the item is deleted. Each dated occurrence fires once at its due date.
+    /// A persisted task is distinct from a request accepted by the system.
+    /// Confirm the exact revision, including local edits and occurrence ID.
+    func hasCurrentRequest(for item: Item) async -> Bool {
+        guard let receipt = ReminderReceipt(item) else { return false }
+        return await center.pendingRequests().contains { request in
+            !identifiersPendingRemoval.contains(request.identifier) &&
+            ReminderReceipt(request: request) == receipt &&
+            ((request.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() != nil ||
+             (request.trigger as? UNTimeIntervalNotificationTrigger)?.nextTriggerDate() != nil)
+        }
+    }
+
+    /// Keep one pending alert per occurrence or cancel it when disabled.
     public func schedule(_ item: Item) async {
         finishFailedSchedule(for: item.id)
         if Self.shouldSchedule(item) {
@@ -261,34 +274,29 @@ public actor NotificationScheduler {
         } else {
             deliveredIdentifiers = await identifiersInDeliveredNotifications(for: item.id)
         }
-        var desiredTriggers: [(suffix: String, trigger: UNNotificationTrigger)] = []
-
-            // Dated documents: a single reminder at the (early-adjusted)
-            // due date. Revalidate immediately before touching delivered state
-            // so launch at the fire boundary cannot erase a just-fired alert.
-            guard let fireDate = Self.singleReminderFireDate(for: item) else {
-                await performCancel(
-                    item.id,
-                    clearsDelivered: !Self.shouldPreserveDelivered(item),
-                    existingPendingIdentifiers: pendingIdentifiers,
-                    existingDeliveredIdentifiers: deliveredIdentifiers
-                )
-                return
-            }
-
-            let cal = Calendar.current
-            let comps = cal.dateComponents(
-                [.year, .month, .day, .hour, .minute],
-                from: fireDate
+        // A launch at the fire boundary must not erase an alert already delivered.
+        guard let fireDate = Self.singleReminderFireDate(for: item) else {
+            await performCancel(
+                item.id,
+                clearsDelivered: !Self.shouldPreserveDelivered(item),
+                existingPendingIdentifiers: pendingIdentifiers,
+                existingDeliveredIdentifiers: deliveredIdentifiers
             )
-            desiredTriggers = [(
-                "",
-                UNCalendarNotificationTrigger(
-                    dateMatching: comps,
-                    repeats: false
-                )
-            )]
+            return
+        }
 
+        let trigger: UNNotificationTrigger
+        if item.snoozedUntil != nil {
+            // "In an hour" is elapsed time, even across a clock change.
+            // A relaunch schedules just the remainder of the saved delay.
+            trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, fireDate.timeIntervalSinceNow),
+                                                        repeats: false)
+        } else {
+            // A relative reminder may contain seconds, including a time
+            // later in this minute. Discarding them can put it in the past.
+            let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: fireDate)
+            trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
+        }
 
         // Replacing a pending request with the same identifier is atomic and
         // does not consume a second slot. Only allocate a fresh revision after
@@ -300,7 +308,7 @@ public actor NotificationScheduler {
             pendingRequests.map { ($0.identifier, $0) },
             uniquingKeysWith: { _, latest in latest }
         )
-        var reusableIdentifiers = pendingIdentifiers
+        let reusableIdentifiers = pendingIdentifiers
             .filter { identifier in
                 guard !identifiersPendingRemoval.contains(identifier) else { return false }
                 if !occurrenceMarker.isEmpty,
@@ -317,21 +325,8 @@ public actor NotificationScheduler {
                     .content.userInfo[Self.durableRevisionKey] as? String == durableRevision
             }
             .sorted()
-        var requests: [UNNotificationRequest] = []
-        for desired in desiredTriggers {
-            let identifier: String
-            if !reusableIdentifiers.isEmpty {
-                identifier = reusableIdentifiers.removeFirst()
-            } else {
-                let suffix = desired.suffix.isEmpty ? "" : ".\(desired.suffix)"
-                identifier = "\(item.id.uuidString)\(occurrenceMarker).r.\(UUID().uuidString)\(suffix)"
-            }
-            requests.append(UNNotificationRequest(
-                identifier: identifier,
-                content: makeContent(for: item),
-                trigger: desired.trigger
-            ))
-        }
+        let identifier = reusableIdentifiers.first ?? "\(item.id.uuidString)\(occurrenceMarker).r.\(UUID().uuidString)"
+        var requests = [UNNotificationRequest(identifier: identifier, content: makeContent(for: item), trigger: trigger)]
 
         let pendingSet = Set(pendingIdentifiers)
         var newIdentifiers = requests.map(\.identifier).filter { !pendingSet.contains($0) }
@@ -933,6 +928,7 @@ public actor NotificationScheduler {
     nonisolated static func effectiveFireDate(
         for item: Item, calendar cal: Calendar = .current, defaults: UserDefaults = .standard
     ) -> Date? {
+        if let later = item.snoozedUntil { return later }
         guard let stored = item.due else { return nil }
         let due = item.dueAllDay
             ? ReminderPreferences.defaultTime(on: stored, defaults: defaults, calendar: cal)

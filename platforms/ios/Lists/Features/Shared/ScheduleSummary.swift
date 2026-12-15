@@ -6,11 +6,13 @@ struct ScheduleSummary: Equatable {
     let reminder: String?
     let repeats: String?
     let isPastReminder: Bool
+    let snooze: String?
     let isEvent: Bool
     let isAlarm: Bool
 
     init?(_ item: Item, now: Date = .now, calendar: Calendar = .current) {
         guard let start = item.due else { return nil }
+        snooze = item.snoozedUntil.flatMap { Self.snoozeDescription(until: $0, now: now, calendar: calendar) }
         isEvent = item.type == .event
         isAlarm = item.triggers?.alarm?.enabled == true
         func day(_ date: Date) -> String {
@@ -48,6 +50,19 @@ struct ScheduleSummary: Equatable {
         repeats = item.recurrence.map { RepeatPreset.summary(forRRule: RRuleParts.splitUntil(from: $0.rrule).base) }
     }
 
+    static func snoozeDescription(until date: Date, now: Date = .now, calendar: Calendar = .current) -> String? {
+        guard date > now else { return nil }
+        let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened,
+                                                   calendar: calendar, timeZone: calendar.timeZone))
+        if calendar.isDate(date, inSameDayAs: now) { return "Snoozed until \(time)" }
+        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(date, inSameDayAs: tomorrow) {
+            return "Snoozed until tomorrow at \(time)"
+        }
+        let formatted = date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened,
+                                                        calendar: calendar, timeZone: calendar.timeZone))
+        return "Snoozed until \(formatted)"
+    }
+
     var symbol: String {
         if isEvent || reminder == nil { return "calendar" }
         return isAlarm ? "alarm" : "bell"
@@ -55,6 +70,7 @@ struct ScheduleSummary: Equatable {
 
     var additionalReminder: String? {
         guard let reminder else { return nil }
+        if let snooze { return snooze }
         if reminder == date && !isEvent && !isPastReminder { return nil }
         return isPastReminder ? "Reminder passed · \(reminder)" : "Reminder · \(reminder)"
     }
@@ -99,7 +115,7 @@ struct ScheduleSummaryButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel([summary.isEvent ? "Event" : "Due", summary.date,
-                             summary.reminder.map { "Reminder \($0)" }, summary.repeats]
+                             summary.snooze ?? summary.reminder.map { "Reminder \($0)" }, summary.repeats]
             .compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint("Edit date and time")
         .accessibilityIdentifier(identifier)
@@ -161,5 +177,38 @@ struct ReminderDeliveryNotice: View {
                 store.reminderPreferencesChanged()
             }
         }
+    }
+}
+
+/// Refresh visible content at the alert, on return and after a clock change.
+/// Read the actual wall time even if a scheduled update arrives early.
+struct ReminderTimeline<Content: View>: View {
+    let fire: Date?
+    @ViewBuilder var content: (Date) -> Content
+
+    @Environment(\.scenePhase) private var phase
+    @State private var now = Date.now
+    @State private var revision = 0
+
+    private struct Update: Equatable {
+        let fire: Date?
+        let phase: ScenePhase
+        let revision: Int
+    }
+
+    var body: some View {
+        content(now)
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+                revision += 1
+            }
+            .task(id: Update(fire: fire, phase: phase, revision: revision)) {
+                now = .now
+                guard let fire, phase != .background else { return }
+                while fire > now && !Task.isCancelled {
+                    let delay = min(fire.timeIntervalSince(now), 86_400)
+                    do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+                    now = .now
+                }
+            }
     }
 }

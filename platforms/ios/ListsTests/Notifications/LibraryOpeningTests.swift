@@ -60,6 +60,11 @@ struct LibraryOpeningTests {
         #expect(second.notice == .completionFailed(id))
         second.clearNotice()
         #expect(LibraryOpenings(defaults: defaults).notice == nil)
+        second.warn(.snoozeFailed(id))
+        let later = LibraryOpenings(defaults: defaults)
+        #expect(later.notice == .snoozeFailed(id) && later.notice?.itemID == id)
+        later.clearNotice()
+        #expect(LibraryOpenings(defaults: defaults).notice == nil)
     }
 
     @Test func copyAsLinkWorksForHeadingsAndRejectsOtherIncomingCommands() throws {

@@ -51,7 +51,7 @@ struct LibraryPresentation: ViewModifier {
                     }
                 }
             ), presenting: notice) { issue in
-                if case .completionFailed(let id) = issue, let current = store.item(id), current.deletedAt == nil {
+                if let id = issue.itemID, let current = store.item(id), current.deletedAt == nil {
                     Button("Open Current Item") { openings?.request(.document(id, heading: nil)) }
                         .accessibilityIdentifier("library.notice.open")
                 }

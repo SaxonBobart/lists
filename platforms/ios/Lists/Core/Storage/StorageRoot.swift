@@ -9,6 +9,9 @@ public enum StorageRoot {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
         #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--reminder-sample-data") {
+            return docs.appendingPathComponent("Lists-Reminder-Samples-V1", isDirectory: true)
+        }
         if ProcessInfo.processInfo.arguments.contains("--linked-document-sample-data") {
             return docs.appendingPathComponent("Lists-Linked-Samples-V1", isDirectory: true)
         }

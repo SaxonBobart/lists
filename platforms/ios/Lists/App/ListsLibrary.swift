@@ -27,7 +27,9 @@ final class ListsLibrary {
         if arguments.contains("--ui-testing-reset-data") {
             try? FileManager.default.removeItem(at: root)
         }
-        if arguments.contains("--linked-document-sample-data") {
+        if arguments.contains("--reminder-sample-data") {
+            samples = { try await SampleData.prepareLinkedSamples(at: root, snoozedAt: .now) }
+        } else if arguments.contains("--linked-document-sample-data") {
             samples = { try await SampleData.prepareLinkedSamples(at: root) }
         } else if arguments.contains("--attachment-sample-data") {
             samples = { try await SampleData.prepareAttachmentSamples(at: root) }
@@ -52,6 +54,14 @@ final class ListsLibrary {
         case .open(let id):
             // The root consumes this only once the live library is visible.
             openings.request(.document(id, heading: nil))
+        case .snooze(let receipt, let delay):
+            do {
+                try await prepare()
+                let scheduled = try await store.snooze(receipt, by: delay)
+                if !scheduled { openings.warn(.snoozeFailed(receipt.itemID)) }
+            } catch {
+                openings.warn(.snoozeFailed(receipt.itemID))
+            }
         case .complete(let receipt):
             do {
                 try await prepare()
@@ -72,11 +82,20 @@ final class LibraryOpenings {
     enum Notice: Hashable, Sendable {
         case unavailable
         case completionFailed(UUID)
+        case snoozeFailed(UUID)
+
+        var itemID: UUID? {
+            switch self {
+            case .unavailable: nil
+            case .completionFailed(let id), .snoozeFailed(let id): id
+            }
+        }
 
         var title: String {
             switch self {
             case .unavailable: "Item Unavailable"
             case .completionFailed: "Couldn’t Mark Complete"
+            case .snoozeFailed: "Couldn’t Confirm the Reminder"
             }
         }
 
@@ -84,6 +103,8 @@ final class LibraryOpenings {
             switch self {
             case .unavailable:
                 "This item is missing or in Recently Deleted."
+            case .snoozeFailed:
+                "The item may have changed, or Lists couldn’t confirm the new alert. Check the reminder before relying on it."
             case .completionFailed:
                 "The item may have changed since the reminder was sent, or the update couldn’t be saved. Check the current item before trying again."
             }
@@ -98,23 +119,29 @@ final class LibraryOpenings {
     private(set) var pending: Request?
     private(set) var notice: Notice?
 
-    // A background completion may be the only reason this process ran.
+    // A background alert action may be the only reason this process ran.
     // Keep the last unresolved failure across termination, without its text.
     private let defaults: UserDefaults?
     private static let failedItemKey = "lists.reminder.unresolved"
 
     init(defaults: UserDefaults? = nil) {
         self.defaults = defaults
-        if let value = defaults?.string(forKey: Self.failedItemKey), let id = UUID(uuidString: value) {
-            notice = .completionFailed(id)
+        if let value = defaults?.string(forKey: Self.failedItemKey) {
+            if let id = UUID(uuidString: value) {
+                notice = .completionFailed(id)
+            } else if value.hasPrefix("later."), let id = UUID(uuidString: String(value.dropFirst(6))) {
+                notice = .snoozeFailed(id)
+            }
         }
     }
 
     func request(_ destination: Destination) { pending = Request(destination: destination) }
 
     func warn(_ notice: Notice) {
-        if case .completionFailed(let id) = notice {
-            defaults?.set(id.uuidString, forKey: Self.failedItemKey)
+        switch notice {
+        case .completionFailed(let id): defaults?.set(id.uuidString, forKey: Self.failedItemKey)
+        case .snoozeFailed(let id): defaults?.set("later." + id.uuidString, forKey: Self.failedItemKey)
+        case .unavailable: break
         }
         self.notice = notice
     }

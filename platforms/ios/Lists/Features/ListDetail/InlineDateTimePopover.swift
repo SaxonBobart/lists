@@ -14,7 +14,7 @@ struct InlineDateTimePopover: View {
     init(item: Item, store: ItemStore) {
         self.itemId = item.id
         self.store = store
-        let initial = QuickCaptureDraft.pasted(item)
+        let initial = QuickCaptureDraft.editingSchedule(of: item)
         _initial = State(initialValue: initial)
         _draft = State(initialValue: initial)
     }

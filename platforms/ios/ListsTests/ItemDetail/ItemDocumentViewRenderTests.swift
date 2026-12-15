@@ -9,6 +9,44 @@ import UIKit
 /// assert the view graph builds without crashing.
 @MainActor
 struct ItemDocumentViewRenderTests {
+    @Test(.serialized, arguments: [true, false])
+    func reminderExpiryWhileVisibleOrReturningFromBackground(background: Bool) async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let fire = Date.now.addingTimeInterval(1.25)
+        var item = Item(type: .task, title: "Call back", listId: ItemList.inboxId,
+                        due: fire.addingTimeInterval(-600), reminder: Reminder(enabled: true))
+        let snooze = Reminder.Snooze(item: item, until: fire)
+        item.reminder?.snooze = snooze
+        let until = try #require(item.snoozedUntil)
+        let original = item
+        var transitions: [Bool] = []
+        func screen(_ phase: ScenePhase) -> some View {
+            ReminderTimeline(fire: until) { now in
+                let summary = ScheduleSummary(original, now: now)
+                let snoozed = summary?.snooze != nil && summary?.isPastReminder == false
+                Text(summary?.additionalReminder ?? "Missing")
+                    .onChange(of: snoozed, initial: true) { _, value in transitions.append(value) }
+            }
+            .environment(\.scenePhase, phase)
+        }
+        let host = UIHostingController(rootView: screen(background ? .background : .active))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil }
+        host.view.layoutIfNeeded()
+        if background {
+            try await Task.sleep(for: .milliseconds(1400))
+            #expect(transitions == [true])
+            host.rootView = screen(.active)
+            host.view.layoutIfNeeded()
+        }
+        for _ in 0..<100 where transitions.count < 2 {
+            try await Task.sleep(for: .milliseconds(40))
+        }
+        #expect(transitions == [true, false])
+    }
+
     @Test func removingLastPersistedTagKeepsTheInputMountedAndUsable() async throws {
         let store = try await TestStore.seeded()
         let item = Item(type: .note, title: "Tag removal regression",

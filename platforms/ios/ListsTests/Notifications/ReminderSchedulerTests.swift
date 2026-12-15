@@ -212,7 +212,10 @@ struct ReminderSchedulerTests {
         let category = ReminderReceipt.notificationCategory()
         #expect(category.identifier == ReminderReceipt.category)
         #expect(category.actions.first?.identifier == ReminderReceipt.action)
-        #expect(category.actions.first?.options.contains(.authenticationRequired) == true)
+        #expect(category.actions.count == 3 && category.actions.allSatisfy { $0.options.contains(.authenticationRequired) })
+        let snoozeOnly = ReminderReceipt.notificationCategory(completable: false)
+        #expect(snoozeOnly.actions.map(\.identifier) == ReminderDelay.allCases.map(\.rawValue))
+        #expect(snoozeOnly.actions.allSatisfy { $0.options.contains(.authenticationRequired) })
         let due = Date.now.addingTimeInterval(3_600)
         var action = Item(type: .task, title: "Test the lights", listId: ItemList.inboxId,
                           due: due, reminder: Reminder(enabled: true))
@@ -234,18 +237,24 @@ struct ReminderSchedulerTests {
 
         action.type = .event
         action.end = due.addingTimeInterval(3_600)
-        #expect(ReminderReceipt(action) == nil)
+        #expect(ReminderReceipt(action)?.canComplete == false)
         action.completable = true
         #expect(ReminderReceipt(action) != nil)
         action.done = true
         #expect(ReminderReceipt(action) == nil)
         action.done = false
         action.type = .note
-        #expect(ReminderReceipt(action) == nil)
+        let noteReceipt = try #require(ReminderReceipt(action))
+        #expect(!noteReceipt.canComplete)
         await scheduler.schedule(action)
         let notes = await center.pendingRequests()
         let note = try #require(notes.first)
-        #expect(note.content.categoryIdentifier.isEmpty)
+        #expect(note.content.categoryIdentifier == snoozeOnly.identifier)
+        for delay in ReminderDelay.allCases {
+            #expect(ReminderResponse(action: delay.rawValue, request: note) == .snooze(noteReceipt, delay))
+            #expect(ReminderResponse(action: delay.rawValue, request: request) == .snooze(receipt, delay))
+            #expect(ReminderResponse(action: delay.rawValue, request: legacy) == nil)
+        }
         #expect(ReminderResponse(action: ReminderReceipt.action, request: note) == nil)
         #expect(ReminderResponse(action: UNNotificationDefaultActionIdentifier, request: note) == .open(action.id))
         action.type = .task
@@ -342,6 +351,185 @@ struct ReminderSchedulerTests {
             try await store.completeFromReminder(latest)
         }
         #expect(store.item(item.id)?.deletedAt != nil)
+    }
+
+    @Test func relativeReminderRetainsTheRequestedSecondAndSnoozeNamesMidnight() async throws {
+        let center = FakeNotificationCenter()
+        let scheduler = NotificationScheduler(center: center)
+        let date = Calendar.current.startOfDay(for: .now).addingTimeInterval(36 * 3_600 + 29)
+        let item = Item(type: .task, title: "Ready", listId: ItemList.inboxId, due: date, reminder: .init(enabled: true))
+        await scheduler.schedule(item)
+        let pending = await center.pendingRequests()
+        let request = try #require(pending.first)
+        let trigger = try #require(request.trigger as? UNCalendarNotificationTrigger)
+        #expect(trigger.dateComponents.second == 29)
+        #expect(trigger.nextTriggerDate() == date)
+        let midnight = Calendar.current.startOfDay(for: date)
+        let night = midnight.addingTimeInterval(-120)
+        let alert = midnight.addingTimeInterval(480)
+        #expect(ScheduleSummary.snoozeDescription(until: alert, now: night)?.hasPrefix("Snoozed until tomorrow at ") == true)
+        #expect(ScheduleSummary.snoozeDescription(until: alert, now: midnight)?.contains("tomorrow") == false)
+        #expect(ScheduleSummary.snoozeDescription(until: alert, now: alert) == nil)
+    }
+
+    @Test func eachReminderChecksThatItsOwnVersionReachedTheQueue() async throws {
+        let center = FakeNotificationCenter()
+        let scheduler = NotificationScheduler(center: center)
+        var item = Item(type: .task, title: "Pack", listId: ItemList.inboxId,
+                        due: .now.addingTimeInterval(7_200), reminder: Reminder(enabled: true))
+        let before = await scheduler.hasCurrentRequest(for: item)
+        #expect(!before)
+        await scheduler.schedule(item)
+        let scheduled = await scheduler.hasCurrentRequest(for: item)
+        #expect(scheduled)
+        item.title = "Pack and leave"
+        let stale = await scheduler.hasCurrentRequest(for: item)
+        #expect(!stale)
+        await scheduler.schedule(item)
+        let updated = await scheduler.hasCurrentRequest(for: item)
+        #expect(updated)
+        await scheduler.cancel(item.id)
+        let cancelled = await scheduler.hasCurrentRequest(for: item)
+        #expect(!cancelled)
+    }
+
+    @Test @MainActor func snoozeKeepsTheOriginalDeadlineOnDiskAndAppliesOnlyOnce() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("Snooze-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = FileStore(root: root)
+        try await files.ensureRoot()
+        try await files.writeList(.makeInbox())
+        let center = FakeNotificationCenter()
+        let scheduler = NotificationScheduler(center: center)
+        let store = ItemStore(store: files, scheduler: scheduler)
+        try await store.bootstrap()
+        let library = ListsLibrary(store: store)
+        let start = Date.now
+        let due = Calendar.current.startOfDay(for: start).addingTimeInterval(-120)
+        let task = Item(type: .task, title: "Check the tyres", body: "Before the trip.", listId: ItemList.inboxId,
+                        due: due, reminder: Reminder(enabled: true), recurrence: Recurrence(rrule: "FREQ=DAILY"))
+        try await store.add(task)
+        let original = try #require(store.item(task.id))
+        let receipt = try #require(ReminderReceipt(original))
+        await library.handle(.snooze(receipt, .tenMinutes))
+        #expect(library.openings.notice == nil)
+        let saved = try #require(store.item(task.id))
+        let delayed = try #require(saved.snoozedUntil)
+        #expect(delayed >= start.addingTimeInterval(599))
+        #expect(delayed <= Date.now.addingTimeInterval(601))
+        #expect(saved.due == original.due && saved.recurrenceOccurrences == original.recurrenceOccurrences)
+        #expect(saved.body == original.body && !saved.done)
+        #expect(saved.isOverdue(now: start))
+        #expect(ScheduleSummary(saved)?.additionalReminder?.hasPrefix("Snoozed until ") == true)
+        let requests = await center.pendingRequests()
+        #expect(requests.count == 1)
+        let request = try #require(requests.first)
+        let trigger = try #require(request.trigger as? UNTimeIntervalNotificationTrigger)
+        #expect(!trigger.repeats && trigger.timeInterval <= 601 && trigger.timeInterval > 540)
+        #expect(ReminderReceipt(request: request) == ReminderReceipt(saved))
+        await library.handle(.snooze(receipt, .oneHour))
+        #expect(library.openings.notice == .snoozeFailed(task.id))
+        #expect(store.item(task.id) == saved && store.pendingSaveFailureCount == 0)
+        await library.handle(.complete(receipt))
+        #expect(store.item(task.id) == saved)
+
+        let restored = ItemStore(store: FileStore(root: root), scheduler: scheduler)
+        try await restored.bootstrap()
+        let previous = try #require(restored.item(task.id))
+        #expect(previous.snoozedUntil == delayed)
+        #expect(NotificationScheduler.singleReminderFireDate(for: previous) == delayed)
+        #expect(NotificationScheduler.singleReminderFireDate(for: previous, now: delayed.addingTimeInterval(1)) == nil)
+        let afterLaunch = await center.pendingRequests()
+        #expect(afterLaunch.count == 1)
+        let pending = try #require(afterLaunch.first)
+        let remaining = try #require(pending.trigger as? UNTimeIntervalNotificationTrigger)
+        #expect(remaining.timeInterval <= trigger.timeInterval)
+        #expect(ReminderReceipt(request: pending) == ReminderReceipt(previous))
+        let change = try await restored.toggleLinkedItem(task.id)
+        let advanced = try #require(restored.item(task.id))
+        #expect(advanced.snoozedUntil == nil && advanced.due != previous.due)
+        #expect(advanced.recurrenceOccurrences.filter { $0.status == .completed }.count == 1)
+        try await restored.undoLinkedCompletion(change)
+        #expect(restored.item(task.id)?.snoozedUntil == delayed)
+        let active = try #require(restored.item(task.id))
+        let current = try #require(ReminderReceipt(active))
+        try await restored.completeFromReminder(current)
+        await #expect(throws: ItemCompletionChange.Unavailable.self) {
+            _ = try await restored.snooze(current, by: .oneHour)
+        }
+        #expect(restored.item(task.id)?.reminder?.snooze == nil)
+        #expect(restored.pendingSaveFailureCount == 0)
+    }
+
+    @Test @MainActor func snoozedEventsKeepTheirSpanAndAScheduleEditOrCopyDropsTheDelay() async throws {
+        let now = Date.now
+        let start = Calendar.current.startOfDay(for: now)
+        let end = try #require(Calendar.current.date(byAdding: .day, value: 3, to: start))
+        var event = Item(type: .event, title: "Festival", listId: ItemList.inboxId,
+                         due: start, dueAllDay: true,
+                         reminder: Reminder(enabled: true, early: .init(value: 1, unit: .day)))
+        event.end = end
+        event.dueTimeZone = "Pacific/Auckland"
+        let snooze = try #require(Reminder.Snooze(item: event, until: ReminderDelay.oneHour.fireDate(after: now)))
+        event.reminder?.snooze = snooze
+        let encoded = try FrontmatterCodec.encode(event)
+        #expect(encoded.contains("snooze:") && encoded.contains("until:"))
+        let saved = try FrontmatterCodec.decode(encoded)
+        #expect(saved.due == start && saved.end == end && saved.dueAllDay)
+        #expect(saved.snoozedUntil == event.snoozedUntil)
+        let initial = QuickCaptureDraft.editingSchedule(of: saved)
+        #expect(initial.makeItem().snoozedUntil == event.snoozedUntil)
+        #expect(QuickCaptureDraft.pasted(saved).makeItem().snoozedUntil == nil)
+        #expect(ItemClipboard.copies([saved], destination: .init()).first?.snoozedUntil == nil)
+        let unchanged = try #require(initial.applyingSchedule(to: saved, from: initial))
+        #expect(unchanged == saved)
+        var draft = initial
+        draft.snooze = nil
+        let cancelled = try #require(draft.applyingSchedule(to: saved, from: initial))
+        #expect(cancelled.reminder?.snooze == nil && cancelled.reminder?.early == saved.reminder?.early)
+        #expect(cancelled.due == start && cancelled.end == end && cancelled.dueAllDay)
+        #expect(cancelled.dueTimeZone == event.dueTimeZone)
+        draft = initial
+        draft.moveStart(to: end)
+        #expect(draft.makeItem().reminder?.snooze == nil)
+        draft = initial
+        draft.earlyPreset = .oneHour
+        #expect(draft.makeItem().reminder?.snooze == nil)
+        draft = initial
+        draft.setReminderEnabled(false)
+        draft.setReminderEnabled(true)
+        #expect(draft.makeItem().reminder?.snooze == nil)
+    }
+
+    @Test @MainActor func failedDelayDoesNotPromiseAnAlertAndCanBeRetried() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("RetrySnooze-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = FileStore(root: root)
+        try await files.ensureRoot()
+        try await files.writeList(.makeInbox())
+        let center = FakeNotificationCenter()
+        let store = ItemStore(store: files, scheduler: NotificationScheduler(center: center))
+        try await store.bootstrap()
+        let task = Item(type: .note, title: "Groceries", listId: ItemList.inboxId,
+                        due: .now.addingTimeInterval(-3_600), reminder: Reminder(enabled: true))
+        try await store.add(task)
+        let library = ListsLibrary(store: store)
+        let item = try #require(store.item(task.id))
+        let receipt = try #require(ReminderReceipt(item))
+        center.failNextAdds(3)
+        await library.handle(.snooze(receipt, .oneHour))
+        #expect(library.openings.notice == .snoozeFailed(item.id))
+        let updated = try #require(store.item(item.id))
+        #expect(updated.snoozedUntil != nil && updated.due == item.due)
+        let queued = await center.pendingRequests()
+        #expect(queued.isEmpty)
+        center.failNextAdds(0)
+        try await store.update(updated)
+        let retried = await center.pendingRequests()
+        #expect(retried.count == 1)
+        try await store.softDelete(task.id)
+        let removed = await center.pendingRequests()
+        #expect(removed.isEmpty)
     }
 
     @Test func recurringReminderIdentifierCarriesCurrentOccurrenceIdentity() async throws {

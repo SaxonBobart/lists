@@ -5,10 +5,44 @@ public struct Reminder: Codable, Equatable, Sendable {
     public var enabled: Bool
     public var early: EarlyReminder?
 
+    /// A one-off alert never moves an appointment, a deadline or a series.
+    /// Tie it to its original day or instant so rescheduling supersedes it.
+    struct Snooze: Codable, Equatable, Sendable {
+        let due: String
+        let until: String
+        let zone: String?
+        let early: EarlyReminder?
+
+        init?(item: Item, until: Date) {
+            guard let date = item.due, item.reminder?.enabled == true else { return nil }
+            due = Self.key(date, allDay: item.dueAllDay)
+            self.until = ISO8601.string(from: until)
+            zone = item.dueTimeZone
+            early = item.reminder?.early
+        }
+
+        private static func key(_ due: Date, allDay: Bool) -> String {
+            allDay ? ISO8601.localDayString(from: due) : ISO8601.string(from: due)
+        }
+
+        func date(for item: Item) -> Date? {
+            guard let current = item.due, Self.key(current, allDay: item.dueAllDay) == due,
+                  item.dueTimeZone == zone, item.reminder?.enabled == true,
+                  item.reminder?.early == early else { return nil }
+            return ISO8601.date(from: until)
+        }
+    }
+
+    var snooze: Snooze?
+
     public init(enabled: Bool, early: EarlyReminder? = nil) {
         self.enabled = enabled
         self.early = early
     }
+}
+
+extension Item {
+    var snoozedUntil: Date? { reminder?.snooze?.date(for: self) }
 }
 
 /// Optional "remind me X before due" offset. See PRODUCT-SPEC.md §4.1.1.

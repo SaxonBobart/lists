@@ -98,7 +98,7 @@ public enum SampleData {
     #if DEBUG
     /// A separate, persistent test library. It is never seeded into an
     /// existing library, including an ordinary first-run sample collection.
-    @MainActor static func prepareLinkedSamples(at root: URL) async throws {
+    @MainActor static func prepareLinkedSamples(at root: URL, snoozedAt: Date? = nil) async throws {
         let files = FileStore(root: root)
         try await files.ensureRoot()
         let loaded = try await files.loadAll()
@@ -153,8 +153,15 @@ public enum SampleData {
             try await files.writeItem(car)
         }
         let nextDay = Calendar.current.startOfDay(for: .now).addingTimeInterval(35 * 3600)
-        let call = Item(type: .task, title: "Call the seller", body: "Ask about the service history.",
+        var call = Item(type: .task, title: "Call the seller", body: "Ask about the service history.",
                         listId: inspections.id, due: nextDay)
+        if let snoozedAt {
+            call.due = snoozedAt.addingTimeInterval(-180)
+            call.reminder = Reminder(enabled: true)
+            let later = ReminderDelay.oneHour.fireDate(after: snoozedAt)
+            let snooze = Reminder.Snooze(item: call, until: later)
+            call.reminder?.snooze = snooze
+        }
         var page = Item(type: .note, title: "Buying a car", listId: research.id, sortIndex: 0)
         let references = [page, call]
         let taskLink = DocumentPreviewTarget.item(call.id).markdown(from: page, items: references, lists: lists) ?? ""
