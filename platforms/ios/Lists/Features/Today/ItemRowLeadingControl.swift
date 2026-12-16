@@ -81,7 +81,7 @@ struct NoteGlyph: View {
     var body: some View {
         Group {
             if let emoji = icon {
-                Text(emoji).font(.system(size: 24)).fixedSize()
+                Text(emoji).font(.system(size: 30)).fixedSize().frame(width: ItemRowMetrics.glyphWidth)
             } else {
                 Image(systemName: "text.document.fill")
                     .font(.system(size: 22))
