@@ -88,6 +88,20 @@ struct MarkdownFolderPicker: ViewModifier {
                     presented = nil
                 }
             }
+            #if DEBUG
+            .task {
+                guard session == nil, ProcessInfo.processInfo.arguments.contains("--open-sample-folder") else { return }
+                do {
+                    if let sample = try await SampleData.sampleMarkdownFolder(arguments: ProcessInfo.processInfo.arguments),
+                       !Task.isCancelled, session == nil {
+                        session = MarkdownFolderSession(folder: sample)
+                        presented = session
+                    }
+                } catch {
+                    if !Task.isCancelled { self.error = error.localizedDescription }
+                }
+            }
+            #endif
             .itemMutationErrorAlert($error, title: "Couldn’t Open Folder")
     }
 

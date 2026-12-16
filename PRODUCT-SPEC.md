@@ -464,7 +464,8 @@ complete snapshot with attachments.
 Home → More → Files → Open Folder shows the chosen folder, its
 subfolders and Markdown files. Each folder loads when opened. New Folder
 creates and opens one subfolder in the current location. It never replaces
-an existing file or directory.
+an existing file or directory. A newly created file opens ready to type.
+Reopening a file keeps the keyboard hidden until editing starts.
 
 Files open as UTF-8 source up to 4 MiB. Save updates only that file. Existing
 comments and unknown YAML remain ordinary text. A changed file opens a
@@ -472,6 +473,16 @@ comparison. You can keep editing, load the other version or save a copy.
 Back returns to the containing folder and offers to save or discard edits.
 Escape on Mac also protects unsaved changes. Restore Previous Text is
 available while the file stays open. Closing the folder ends access.
+
+The file’s ellipsis menu includes Contents. It lists headings and relative
+Markdown links in the current draft. Selecting a heading briefly marks its
+first line and moves the caret without selecting or replacing text.
+Opening a linked file shows a read-only preview with Find. A matching
+fragment scrolls to its heading. Lists reads the target only on request.
+The preview cannot follow aliases or leave the selected folder, and the
+draft stays open with unsaved changes intact. On Mac, Option-Command-O
+opens Contents in the source editor. Command-F searches the visible file,
+including a read-only preview. Closing the folder returns search to Lists.
 
 Home → More → Files → Import Markdown previews one UTF-8 file up to 4 MiB.
 Import into Lists from a saved file uses the same review. Plain

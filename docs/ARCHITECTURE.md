@@ -66,7 +66,9 @@ The ordered writer checks it before changing the open occurrence.
 An optional `reminder.snooze` block records the original due day or instant,
 time zone, early offset and one absolute `until` instant. A launch restores
 only the remaining delay. A copy never inherits it. The isolated DEBUG
-`--reminder-sample-data` library has a snoozed task for UI checks.
+`--reminder-sample-data` library has a snoozed task for UI checks. With
+`--linked-document-sample-data`, add `--open-sample-folder` to browse an
+isolated temporary folder with two linked Markdown files.
 `ContentView` hosts loading/recovery state and the shared `CalendarPreferences`;
 `SidebarView` owns navigation, search and the persistent `ItemMoveSession`.
 The phone uses a navigation stack. On iPad, Mac and visionOS, `SidebarSelection` resolves an
@@ -120,9 +122,12 @@ validates the path, scopes access and coordinates one read or write. Save
 compares the original bytes immediately before replacing the file. New
 files use an exclusive create. `MarkdownSource` keeps the encoding marker
 and line endings separate from TextKit's text. The external source editor
-never resolves library attachments or renders embedded content. The picker
-retains the session through sheet dismissal. A dirty or saving document stays
-in that session until it can be closed safely.
+never resolves library attachments or renders embedded content.
+`MarkdownSourceIndex` scans the current draft with the same parser as the
+library outline. It records relative Markdown links without touching their
+targets. A selected link goes through `MarkdownFolder.read` for one
+read-only preview. The picker retains the session through sheet dismissal.
+A dirty or saving document stays in that session until it can be closed safely.
 
 `AttachmentStore` confines paths to the library, imports original bytes and
 quarantines recoverable orphan files. Document attachments live under

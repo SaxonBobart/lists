@@ -284,6 +284,12 @@ enum DocumentMarkdownIndex {
     }
 
     static func outline(title: String, body: String) -> [DocumentOutlineEntry] {
+        scan(title: title, body: body, onLink: nil)
+    }
+
+    /// Collect an optional set of parsed links during the same GFM walk as
+    /// the headings. Code examples and images are never file destinations.
+    static func scan(title: String, body: String, onLink: ((String, String) -> Void)?) -> [DocumentOutlineEntry] {
         var entries = [DocumentOutlineEntry(id: "title", title: title.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? "Untitled", level: 1, target: .title)]
         let ns = body as NSString
         // Use the same GFM parser as the reader so code/HTML examples cannot
@@ -299,39 +305,76 @@ enum DocumentMarkdownIndex {
         defer { cmark_node_free(document) }
         guard let iterator = cmark_iter_new(document) else { return entries }
         defer { cmark_iter_free(iterator) }
-        var lines: [NSRange] = []
-        var cursor = 0
-        while cursor < ns.length {
-            let range = ns.lineRange(for: NSRange(location: cursor, length: 0))
-            lines.append(range)
-            cursor = NSMaxRange(range)
-        }
-        func inlineText(_ node: UnsafeMutablePointer<cmark_node>) -> String {
-            let type = cmark_node_get_type(node)
-            if type == CMARK_NODE_TEXT || type == CMARK_NODE_CODE { return cmark_node_get_literal(node).map { String(cString: $0) } ?? "" }
-            if type == CMARK_NODE_SOFTBREAK || type == CMARK_NODE_LINEBREAK { return " " }
-            var text = ""
-            var child = cmark_node_first_child(node)
-            while let current = child {
-                text += inlineText(current)
-                child = cmark_node_next(current)
+        // cmark counts CR, LF and CRLF. NSString also breaks on Unicode
+        // separators inside a paragraph, shifting later heading positions.
+        // Build the map only if the document actually contains a heading.
+        lazy var lineStarts: [Int] = {
+            var starts = [0]
+            var wasCR = false
+            for (offset, unit) in body.utf16.enumerated() {
+                if unit == 10 && wasCR {
+                    starts[starts.count - 1] = offset + 1
+                } else if unit == 10 || unit == 13 {
+                    starts.append(offset + 1)
+                }
+                wasCR = unit == 13
             }
-            return text
+            if starts.last != ns.length { starts.append(ns.length) }
+            return starts
+        }()
+        func inlineText(_ node: UnsafeMutablePointer<cmark_node>) -> String {
+            guard let nested = cmark_iter_new(node) else { return "" }
+            defer { cmark_iter_free(nested) }
+            var text = ""
+            while true {
+                let event = cmark_iter_next(nested)
+                if event == CMARK_EVENT_DONE { return text }
+                guard event == CMARK_EVENT_ENTER, let part = cmark_iter_get_node(nested) else { continue }
+                let type = cmark_node_get_type(part)
+                if type == CMARK_NODE_TEXT || type == CMARK_NODE_CODE {
+                    if let literal = cmark_node_get_literal(part) { text += String(cString: literal) }
+                } else if type == CMARK_NODE_SOFTBREAK || type == CMARK_NODE_LINEBREAK {
+                    text += " "
+                }
+            }
         }
+        var imageDepth = 0
         var used: Set<String> = []
+        var suffixes = [String: Int]()
         while true {
             let event = cmark_iter_next(iterator)
             if event == CMARK_EVENT_DONE { break }
-            guard event == CMARK_EVENT_ENTER, let node = cmark_iter_get_node(iterator), cmark_node_get_type(node) == CMARK_NODE_HEADING else { continue }
+            guard let node = cmark_iter_get_node(iterator) else { continue }
+            let type = cmark_node_get_type(node)
+            if type == CMARK_NODE_IMAGE {
+                imageDepth += event == CMARK_EVENT_ENTER ? 1 : -1
+                continue
+            }
+            guard event == CMARK_EVENT_ENTER else { continue }
+            if let onLink, imageDepth == 0, type == CMARK_NODE_LINK, let url = cmark_node_get_url(node) {
+                onLink(inlineText(node), String(cString: url))
+            }
+            guard type == CMARK_NODE_HEADING else { continue }
             let start = Int(cmark_node_get_start_line(node)) - 1
-            let end = Int(cmark_node_get_end_line(node)) - 1
-            guard lines.indices.contains(start), lines.indices.contains(end) else { continue }
-            let range = NSUnionRange(lines[start], lines[end])
+            var end = Int(cmark_node_get_end_line(node)) - 1
+            guard start >= 0, end >= start, end + 1 < lineStarts.count else { continue }
+            // swift-cmark can finalize a Setext heading while processing
+            // the next line. End its range at the underline, including
+            // when cmark saw a quoted heading or the file ends there.
+            if end > start + 1 {
+                let previous = NSRange(location: lineStarts[end - 1], length: lineStarts[end] - lineStarts[end - 1])
+                let line = ns.substring(with: previous).trimmingCharacters(in: CharacterSet(charactersIn: " >\t\r\n"))
+                if !line.isEmpty && (line.allSatisfy({ $0 == "-" }) || line.allSatisfy({ $0 == "=" })) {
+                    end -= 1
+                }
+            }
+            let range = NSRange(location: lineStarts[start], length: lineStarts[end + 1] - lineStarts[start])
             let display = inlineText(node).trimmingCharacters(in: .whitespacesAndNewlines)
             let base = anchorFromPlainText(display)
             var anchor = base
-            var suffix = 0
+            var suffix = suffixes[base, default: 0]
             while used.contains(anchor) { suffix += 1; anchor = base + "-\(suffix)" }
+            suffixes[base] = suffix
             used.insert(anchor)
             entries.append(DocumentOutlineEntry(id: "body-\(range.location)", title: display, level: Int(cmark_node_get_heading_level(node)), target: .body(range), anchor: anchor))
         }

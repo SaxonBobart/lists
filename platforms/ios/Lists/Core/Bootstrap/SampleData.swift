@@ -92,6 +92,55 @@ public enum SampleData {
     }
 
     #if DEBUG
+    /// A temporary folder for exercising real file navigation on Simulator.
+    /// It requires the isolated linked-document library as well as the flag.
+    @concurrent static func sampleMarkdownFolder(arguments: [String]) async throws -> MarkdownFolder? {
+        guard arguments.contains("--linked-document-sample-data"),
+              arguments.contains("--open-sample-folder") else { return nil }
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let url = base.appendingPathComponent("Weekend")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        let folder = MarkdownFolder(url: url)
+        let plans = try await folder.createFolder(in: [], proposedName: "Plans")
+        let itinerary = """
+        ---
+        status: planned
+        ---
+
+        # Saturday
+
+        - [x] Check train times
+        - [ ] Book ferry
+
+        [Packing](Plans/Packing.md#train)
+
+        ## Ferry
+
+        Check in at the terminal.
+
+        # Sunday
+
+        Breakfast by the station.
+        """
+        let packing = """
+        # Packing
+
+        - [x] Water bottle
+        - [ ] Rain jacket
+        - [ ] Sunscreen
+
+        ## Train
+
+        - [ ] Ticket
+        - [ ] Headphones
+
+        [Weekend](../Itinerary.md#saturday)
+        """
+        _ = try await folder.create(in: [], proposedName: "Itinerary", bytes: Data(itinerary.utf8))
+        _ = try await folder.create(in: plans, proposedName: "Packing", bytes: Data(packing.utf8))
+        return folder
+    }
+
     /// A separate, persistent test library. It is never seeded into an
     /// existing library, including a previously generated sample collection.
     @MainActor static func prepareLinkedSamples(at root: URL, snoozedAt: Date? = nil) async throws {

@@ -22,6 +22,7 @@
 		09F838E457620258B108D55E /* ItemFactChips.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41632F9A55FF9745F4823BAB /* ItemFactChips.swift */; };
 		0A11F6DAEBB380E638FCA4F9 /* WindowLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6154F14AF0439629224F46D /* WindowLayoutTests.swift */; };
 		0A1415B235BC37472AF02853 /* RepeatPreset.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7368B9200FAE77AAA7341D5 /* RepeatPreset.swift */; };
+		0B2B09D775D31FCEE170894E /* MarkdownSourceContents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F4F04A7075C9333EEB025FD /* MarkdownSourceContents.swift */; };
 		0BDAE2B3A57CEAAFA9A24D5F /* ListContinuation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27636ED22DF53C8F1EC8D8C9 /* ListContinuation.swift */; };
 		0C406B4C9D1B064F47F16866 /* ItemDocumentViewRenderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F16E6B94FF5B3759D7D5249 /* ItemDocumentViewRenderTests.swift */; };
 		0C4BFBEBA99FF8895CCCBE78 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = AEDA2A9FA9395E08B5174ACA /* PrivacyInfo.xcprivacy */; };
@@ -145,6 +146,7 @@
 		597451380A7307F1DAE34474 /* ListsWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 978E529F47A2AF2B59324A9E /* ListsWatchApp.swift */; };
 		59D53ECC34036E8FA7928027 /* ShortcutsSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D758844EE62FF28D076687FD /* ShortcutsSettingsView.swift */; };
 		5A25C1E1E0952B99EE9D7B80 /* MarkdownCopyExporterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61FE493B363DA5B50D8E2829 /* MarkdownCopyExporterTests.swift */; };
+		5A7573D5F26258E47EC6027B /* MarkdownSourceIndexTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5E7D062EC4AE9ABB71C314 /* MarkdownSourceIndexTests.swift */; };
 		5B0B23477AEE2488DEDE7D68 /* DocumentBreadcrumbSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71A6540F57CE2B23E7494FFD /* DocumentBreadcrumbSheet.swift */; };
 		5C4F12D797CF62D7D846AFBF /* NotesOverview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F75E22A16E5633F9C07BBE2 /* NotesOverview.swift */; };
 		5CF307B95C182965336CCAA3 /* CalendarDateMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E8FD76007D10792622FF156 /* CalendarDateMath.swift */; };
@@ -461,6 +463,7 @@
 		0DF0D5A5A4EBC7EA06A75A66 /* EventDefaultsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventDefaultsTests.swift; sourceTree = "<group>"; };
 		0EDA464ED58F37ADD142901A /* WatchPhoneSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchPhoneSession.swift; sourceTree = "<group>"; };
 		0EE7A6667EF0C742D3A08351 /* SmartListEventTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartListEventTests.swift; sourceTree = "<group>"; };
+		0F5E7D062EC4AE9ABB71C314 /* MarkdownSourceIndexTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownSourceIndexTests.swift; sourceTree = "<group>"; };
 		1045DE9F84D81D9B4C6C2A76 /* TelevisionMessage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelevisionMessage.swift; sourceTree = "<group>"; };
 		1186232AE0254EF6D109E7F2 /* ItemPreviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemPreviewTests.swift; sourceTree = "<group>"; };
 		11EB644810E09B4D14D30C60 /* NavigationIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationIntents.swift; sourceTree = "<group>"; };
@@ -500,6 +503,7 @@
 		2E476611ACD78CF7E4C8F43E /* FloatingAddButtonSnapshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingAddButtonSnapshotTests.swift; sourceTree = "<group>"; };
 		2EF8DC4B8E4EC7D35AC5D2CA /* LibraryExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryExporter.swift; sourceTree = "<group>"; };
 		2F16E6B94FF5B3759D7D5249 /* ItemDocumentViewRenderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemDocumentViewRenderTests.swift; sourceTree = "<group>"; };
+		2F4F04A7075C9333EEB025FD /* MarkdownSourceContents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownSourceContents.swift; sourceTree = "<group>"; };
 		2FF58310720CA378006B1B27 /* MarkdownCalloutEditorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownCalloutEditorTests.swift; sourceTree = "<group>"; };
 		30E1C74D54158E2ACA6F31CC /* ListDetailCollectionSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListDetailCollectionSnapshot.swift; sourceTree = "<group>"; };
 		312874396B87B648CC4AD422 /* ItemPriorityPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemPriorityPresentation.swift; sourceTree = "<group>"; };
@@ -1488,6 +1492,7 @@
 				82520629CB07382E819960E2 /* MarkdownFileActions.swift */,
 				C90D765A9D68ED91F1FB546A /* MarkdownFolderBrowser.swift */,
 				DE5F6B248314D8AAB6CF510B /* MarkdownImportReview.swift */,
+				2F4F04A7075C9333EEB025FD /* MarkdownSourceContents.swift */,
 				97031CF1166C91D0EB61A1F0 /* MarkdownSourceEditor.swift */,
 				BDE9D2A14C91865BA1670459 /* MarkdownSourceTextView.swift */,
 				847C23E5EEE0D93637CF4E54 /* ScheduleDateSection.swift */,
@@ -1657,6 +1662,7 @@
 				4B56D9F11D3D63D9083C0F69 /* LibraryTransferTests.swift */,
 				D1F5AFC17DA1029EFAF42D6D /* ListDeletionTests.swift */,
 				FEC7897B02AA155033F7B1A7 /* MarkdownFolderTests.swift */,
+				0F5E7D062EC4AE9ABB71C314 /* MarkdownSourceIndexTests.swift */,
 				FE862457C42B71B682CC0784 /* OptionalDateDecodingTests.swift */,
 				1F154815A9BCE2015BFA545D /* PortableMarkdownTests.swift */,
 				2C79C09DC634B38333268C82 /* SampleDataTests.swift */,
@@ -2013,6 +2019,7 @@
 				55C54D7463D77A979A385D37 /* MarkdownInteractionOverhaulTests.swift in Sources */,
 				F7FB3D093A78AA147DC3BD30 /* MarkdownInteractionRegressionTests.swift in Sources */,
 				EEEDF8D5D6FC506C35AF5C2F /* MarkdownPasteHandlerTests.swift in Sources */,
+				5A7573D5F26258E47EC6027B /* MarkdownSourceIndexTests.swift in Sources */,
 				A9620E690EC01D287423AF53 /* MarkdownTableEditorTests.swift in Sources */,
 				88A0A59B022032805B67DCD0 /* MinimalDiffTests.swift in Sources */,
 				6CA3903080ADBC73CD26EC2D /* OptionalDateDecodingTests.swift in Sources */,
@@ -2237,6 +2244,7 @@
 				E0875589F19591D9FFDBE5AB /* MarkdownMedia.swift in Sources */,
 				2D36009451CF71D7FF409A3B /* MarkdownReminderToolbar.swift in Sources */,
 				30DC1EA033C6F8D963A4FF56 /* MarkdownSource.swift in Sources */,
+				0B2B09D775D31FCEE170894E /* MarkdownSourceContents.swift in Sources */,
 				6A29FEA06F404EF7F5487853 /* MarkdownSourceEditor.swift in Sources */,
 				D4A04F1424A743690DDDBD51 /* MarkdownSourceTextView.swift in Sources */,
 				4D93C78F21838B65E8E9B34D /* MarkdownStyler.swift in Sources */,

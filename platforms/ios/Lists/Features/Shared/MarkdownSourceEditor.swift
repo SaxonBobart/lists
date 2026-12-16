@@ -21,6 +21,54 @@ import SwiftUI
     var protected: Bool { working || changed }
 }
 
+/// A text view task can run before the navigation push finishes. At that
+/// point the naming alert may still own focus, or the preview may have no
+/// laid-out text. Apply the request once when its destination is visible.
+struct MarkdownSourceActivation: UIViewControllerRepresentable {
+    enum Request {
+        case newFile(MarkdownSourceDraft)
+        case preview(NSRange?)
+    }
+
+    let request: Request
+    let focus: MarkdownSourceTextView.Focus
+
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        controller.activate = { [request, weak focus] window in
+            guard let focus, let text = focus.view, text.window === window else { return }
+            switch request {
+            case .newFile(let draft):
+                guard draft.focusOnOpen, text.isEditable else { return }
+                if text.isFirstResponder || text.becomeFirstResponder() { draft.focusOnOpen = false }
+            case .preview(let heading):
+                guard !text.isEditable else { return }
+                #if targetEnvironment(macCatalyst)
+                // A second modal window disables the app menu. The native
+                // read-only responder still handles Find and Copy.
+                text.becomeFirstResponder()
+                #endif
+                if let heading { await focus.reveal(heading) }
+            }
+        }
+    }
+
+    final class Controller: UIViewController {
+        var activate: ((UIWindow) async -> Void)?
+        private var activated = false
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            Task { @MainActor [weak self] in
+                guard let self, !activated, let window = viewIfLoaded?.window, let activate else { return }
+                activated = true
+                await activate(window)
+            }
+        }
+    }
+}
+
 struct MarkdownSourceEditor: View {
     let folder: MarkdownFolder
     @Bindable var draft: MarkdownSourceDraft
@@ -28,6 +76,9 @@ struct MarkdownSourceEditor: View {
     let onClose: () -> Void
     let onImport: (UUID) -> Void
     @State private var focus = MarkdownSourceTextView.Focus()
+    @State private var showingContents = false
+    @State private var restoreSelectionFocus = false
+    @State private var pendingHeading: NSRange?
     @State private var review: MarkdownImportReview.Request?
     @State private var imported: UUID?
     @State private var export: MarkdownExportDocument?
@@ -48,12 +99,13 @@ struct MarkdownSourceEditor: View {
             }
             .accessibilityAction(.escape, requestClose)
             .toolbar { controls }
-            .task {
-                guard draft.focusOnOpen else { return }
-                await Task.yield()
-                guard !Task.isCancelled, let view = focus.view, view.window != nil else { return }
-                draft.focusOnOpen = false
-                view.becomeFirstResponder()
+            #if targetEnvironment(macCatalyst)
+            .focusedSceneValue(\.markdownFileCommands, MacMarkdownFileCommands(focus: focus, showContents: showContents))
+            #endif
+            .background {
+                if draft.focusOnOpen {
+                    MarkdownSourceActivation(request: .newFile(draft), focus: focus).allowsHitTesting(false)
+                }
             }
             .overlay { if draft.working { ProgressView().padding().floatingSurface(in: .rect(cornerRadius: 18)) } }
             .confirmationDialog("Save changes to \(draft.document.name)?", isPresented: $draft.closing, titleVisibility: .visible) {
@@ -62,6 +114,11 @@ struct MarkdownSourceEditor: View {
                     .accessibilityIdentifier("markdown.source.close.discard")
                 Button("Keep Editing", role: .cancel) {}
                     .accessibilityIdentifier("markdown.source.close.cancel")
+            }
+            .sheet(isPresented: $showingContents, onDismiss: finishContents) {
+                MarkdownSourceContents(folder: folder, file: draft.document, text: draft.text) { range in
+                    pendingHeading = range
+                }
             }
             .sheet(item: $draft.comparing) { current in
                 MarkdownVersionReview(file: current, draft: draft.text) { choice in
@@ -97,7 +154,15 @@ struct MarkdownSourceEditor: View {
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
+                Button("Contents", systemImage: "list.bullet", action: showContents)
+                    #if !targetEnvironment(macCatalyst)
+                    .keyboardShortcut("o", modifiers: [.command, .option])
+                    #endif
+                    .accessibilityIdentifier("markdown.source.contents")
                 Button("Find", systemImage: "magnifyingglass") { focus.find() }
+                    #if !targetEnvironment(macCatalyst)
+                    .keyboardShortcut("f")
+                    #endif
                     .accessibilityIdentifier("markdown.source.find")
                 Button("Reload from Folder", systemImage: "arrow.clockwise") { reload() }
                     .accessibilityIdentifier("markdown.source.reload")
@@ -126,6 +191,21 @@ struct MarkdownSourceEditor: View {
                 .disabled(!draft.protected)
                 .accessibilityIdentifier("markdown.source.save")
         }
+    }
+
+    private func showContents() {
+        guard !draft.working, !showingContents, focus.view?.window != nil else { return }
+        focus.finishComposition()
+        restoreSelectionFocus = focus.view?.isFirstResponder == true
+        showingContents = true
+    }
+
+    private func finishContents() {
+        let range = pendingHeading
+        pendingHeading = nil
+        if restoreSelectionFocus { focus.view?.becomeFirstResponder() }
+        restoreSelectionFocus = false
+        if let range { Task { await focus.reveal(range) } }
     }
 
     private func requestClose() {

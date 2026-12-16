@@ -5,6 +5,7 @@ struct ListsCommands: Commands {
 
     #if targetEnvironment(macCatalyst)
     @FocusedValue(\.libraryMenuActions) private var library
+    @FocusedValue(\.markdownFileCommands) private var markdownFile
     private var input: DocumentFocusBridge? { library?.input }
     private var canUseLibrary: Bool { library != nil && input == nil }
     #endif
@@ -90,12 +91,23 @@ struct ListsCommands: Commands {
         }
         CommandMenu("Go") {
             #if targetEnvironment(macCatalyst)
-            Button(library?.document != nil ? "Find in Document…" : "Search Lists…") {
-                library?.find()
+            if let file = markdownFile {
+                Button("Find in File…") { file.focus.find() }
+                    .keyboardShortcut("f")
+                    .accessibilityIdentifier("command.file.find")
+                if let showContents = file.showContents {
+                    Button("Contents…", action: showContents)
+                        .keyboardShortcut("o", modifiers: [.command, .option])
+                        .accessibilityIdentifier("command.file.contents")
+                }
+            } else {
+                Button(library?.document != nil ? "Find in Document…" : "Search Lists…") {
+                    library?.find()
+                }
+                .keyboardShortcut("f")
+                .disabled(library == nil || library?.capture != nil)
+                .accessibilityIdentifier("command.find")
             }
-            .keyboardShortcut("f")
-            .disabled(library == nil || library?.capture != nil)
-            .accessibilityIdentifier("command.find")
             Divider()
             #endif
             Button("Today", systemImage: "calendar.day.timeline.left") { openings.request(.page(.today)) }
@@ -162,7 +174,15 @@ final class MacMenuRequest {
     }
 }
 
+/// The folder and its nested preview have their own key windows on Mac.
+/// Keep commands local to the visible file, including before the first click.
+struct MacMarkdownFileCommands {
+    let focus: MarkdownSourceTextView.Focus
+    let showContents: (() -> Void)?
+}
+
 extension FocusedValues {
+    @Entry var markdownFileCommands: MacMarkdownFileCommands?
     @Entry var libraryMenuActions: MacMenuRequest?
 }
 

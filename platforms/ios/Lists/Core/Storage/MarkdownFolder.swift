@@ -24,6 +24,49 @@ struct MarkdownFolder: Identifiable, Sendable {
         func hash(into hasher: inout Hasher) { hasher.combine(id) }
     }
 
+    /// Resolve names only. A file in the folder cannot grant permission to
+    /// open a URL, traverse a link on disk or reach above the chosen folder.
+    /// The normal coordinated read rechecks every component at selection.
+    struct Reference: Sendable, Hashable {
+        let directory: [String]
+        let name: String
+        let fragment: String?
+
+        var displayPath: String {
+            let path = (directory + [name]).joined(separator: "/")
+            return fragment.map { path + "#" + $0 } ?? path
+        }
+    }
+
+    static func resolve(_ destination: String, relativeTo file: Document) -> Reference? {
+        guard destination.utf8.count <= 4_096 else { return nil }
+        let parts = destination.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
+        guard let path = parts.first, !path.isEmpty, !path.hasPrefix("/"), !path.contains("?") else { return nil }
+        let names = path.split(separator: "/", omittingEmptySubsequences: false)
+        guard let last = names.last, let name = last.removingPercentEncoding,
+              allowedName(name), isMarkdown(name) else { return nil }
+        var directory = file.directory
+        for part in names.dropLast() {
+            guard let decoded = part.removingPercentEncoding else { return nil }
+            switch decoded {
+            case ".": continue
+            case "..":
+                guard directory.popLast() != nil else { return nil }
+            default:
+                guard allowedName(decoded) else { return nil }
+                directory.append(decoded)
+            }
+        }
+        guard directory != file.directory || name != file.name else { return nil }
+        var fragment: String?
+        if parts.count == 2 && !parts[1].isEmpty {
+            guard let decoded = parts[1].removingPercentEncoding,
+                  decoded.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
+            fragment = decoded
+        }
+        return .init(directory: directory, name: name, fragment: fragment)
+    }
+
     enum Failure: LocalizedError, Equatable {
         case unavailable, invalidName, invalidFolderName, nameInUse, changed, writeFailed
 

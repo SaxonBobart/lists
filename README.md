@@ -98,6 +98,9 @@ ordinary Markdown file as a standalone note.
 To work directly in a folder, choose **Home → More → Files → Open Folder**.
 Create folders and Markdown files, or edit an existing file and choose Save.
 If another editor changed the file, compare both versions before deciding which to keep.
+Choose **Contents** from the file’s ellipsis menu to jump to a heading
+or preview a linked Markdown file in the folder without closing your draft.
+On Mac, press **⌥⌘O** for Contents and **⌘F** to search the current file.
 **Import into Lists** is a separate action.
 
 The Lists library remains inside the app sandbox.
