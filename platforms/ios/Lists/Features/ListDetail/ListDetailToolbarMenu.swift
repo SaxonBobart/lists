@@ -33,17 +33,29 @@ struct ListDetailToolbarMenu: View {
             Divider()
             if let actions = viewActions {
                 if let edit = actions.edit {
-                    Button("New View", systemImage: "plus", action: actions.newView)
-                        .accessibilityIdentifier("list.menu.view.new").disabled(isMoving)
-                    Button("Edit View", systemImage: "pencil", action: edit)
-                        .accessibilityIdentifier("list.menu.view.edit").disabled(isMoving)
-                    Button("Duplicate View", systemImage: "plus.square.on.square", action: actions.duplicate)
-                        .accessibilityIdentifier("list.menu.view.duplicate").disabled(isMoving)
-                    Button("Edit Properties", systemImage: "slider.horizontal.3", action: actions.editProperties)
-                        .accessibilityIdentifier("list.menu.view.properties").disabled(isMoving)
+                    Menu("Views", systemImage: "rectangle.stack") {
+                        Button("New View", systemImage: "plus", action: actions.newView)
+                            .accessibilityIdentifier("list.menu.view.new")
+                        Button("Edit View", systemImage: "pencil", action: edit)
+                            .accessibilityIdentifier("list.menu.view.edit")
+                        Button("Duplicate View", systemImage: "plus.square.on.square", action: actions.duplicate)
+                            .accessibilityIdentifier("list.menu.view.duplicate")
+                        Button("Edit Properties", systemImage: "slider.horizontal.3", action: actions.editProperties)
+                            .accessibilityIdentifier("list.menu.view.properties")
+                    }
+                    .accessibilityIdentifier("list.menu.views")
+                    .disabled(isMoving)
                 } else { viewMenu(actions).disabled(isMoving) }
             }
-            if viewMode != .calendar {
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                Menu("Display Options", systemImage: "eye") {
+                    if viewMode != .calendar { sortMenuSection }
+                    showCompletedButton
+                    if viewMode != .calendar && hasEvents { showPastEventsButton }
+                }
+                .accessibilityIdentifier("list.menu.display")
+                if viewMode != .calendar { manageSectionsMenu.disabled(isMoving) }
+            } else if viewMode != .calendar {
                 sortMenuSection
                 showCompletedButton
                 if hasEvents { showPastEventsButton }

@@ -667,10 +667,6 @@ struct ItemDocumentView: View {
         let opening = !showsPropertyTools
         withAnimation(reduceMotion ? nil : .smooth(duration: 0.2)) {
             showsPropertyTools = opening
-            if opening && phoneProperties && propertyVisibility.collapsed {
-                propertyVisibility.collapsed = false
-                propertyVisibility.save(for: draft.id)
-            }
             touchedFields.removeAll()
         }
         if showsCollapsedTitle, opening {
@@ -739,7 +735,7 @@ struct ItemDocumentView: View {
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
-                if !showsDetailsButton {
+                if !phoneProperties && !showsDetailsButton {
                     Button(showsPropertyTools ? "Hide Details" : "Show Details",
                            systemImage: "slider.horizontal.3", action: toggleDetails)
                         .accessibilityIdentifier("document.menu.details")
@@ -1686,10 +1682,10 @@ struct ItemDocumentView: View {
     }
 
     private var documentDatabaseFields: [DatabaseField] {
-        guard let selectedList, showsPropertyTools || !draft.customProperties.isEmpty || !touchedFields.isEmpty else { return [] }
+        guard let selectedList, phoneProperties || showsPropertyTools || !draft.customProperties.isEmpty || !touchedFields.isEmpty else { return [] }
         var items = store.items.filter { $0.id != draft.id }; items.append(draft)
         let fields = DatabaseSchema.fields(for: selectedList, items: items, knownFields: store.lists.flatMap(\.databaseFields))
-        if showsPropertyTools { return fields }
+        if phoneProperties || showsPropertyTools { return fields }
         return fields.filter { field in
             touchedFields.contains(field.id) || DatabaseSchema.property(field, in: draft)?.value.isEmpty == false
         }
@@ -1927,6 +1923,15 @@ struct ItemDocumentView: View {
                         .accessibilityIdentifier("document.type.\(type.rawValue)")
                 }
             }.accessibilityIdentifier("document.type")
+            if phoneProperties {
+                Button("Edit Properties", systemImage: "slider.horizontal.3") {
+                    focusBridge.endEditing()
+                    applyNow()
+                    showingDatabaseProperties = true
+                }
+                .disabled(draft.hasCustomPropertyStorageConflict)
+                .accessibilityIdentifier("document.custom.add")
+            }
             actions.priority
             if onBeginMove != nil {
                 Button("Move", systemImage: "arrow.up.and.down.and.arrow.left.and.right") {

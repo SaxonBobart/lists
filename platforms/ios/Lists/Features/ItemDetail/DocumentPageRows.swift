@@ -60,7 +60,7 @@ struct DocumentPageContent<Properties: View>: View {
             DocumentTagsRow(tags: $tags, focusToken: tagFocusToken,
                             isVisible: showTagField, alignsToLeadingControl: showsLeadingControl,
                             onEdit: onEditTags, onEndEditing: onEndEditingTags)
-            if showsProperties {
+            if showsProperties && (UIDevice.current.userInterfaceIdiom != .phone || item.type != .note) {
                 Divider()
                 if UIDevice.current.userInterfaceIdiom != .phone { properties }
             }

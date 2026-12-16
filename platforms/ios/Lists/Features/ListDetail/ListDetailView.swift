@@ -119,12 +119,29 @@ struct ListDetailView: View {
     @State private var rowMutationError: String?
     @Environment(\.dismiss) private var dismiss
 
+    // Only the collection view participates in UIKit's collapsing title.
+    // Keep the title with the tabs on surfaces that own their own scrolling.
+    private var usesViewHeader: Bool {
+        phone && editingItemId == nil && (effectiveViewMode != .list || selectedDatabaseView != nil)
+    }
+
     var body: some View {
         calendarScopedContent
             .safeAreaInset(edge: .top, spacing: 0) {
                 // The ordinary UIKit list hosts the tabs as its first row.
                 // Named List views use the database's own SwiftUI surface.
-                if showsSavedViewTabs && (effectiveViewMode != .list || selectedDatabaseView != nil) { savedViewTabs }
+                VStack(alignment: .leading, spacing: 0) {
+                    if usesViewHeader {
+                        Text(list.name)
+                            .font(.largeTitle.bold())
+                            .foregroundStyle(Color(uiColor: NavigationTitleColor.adaptive(UIColor(ListsTokens.listColor(list.color)), large: true)))
+                            .lineLimit(1)
+                            .accessibilityAddTraits(.isHeader)
+                            .padding(.horizontal, 20)
+                            .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+                    }
+                    if showsSavedViewTabs && (effectiveViewMode != .list || selectedDatabaseView != nil) { savedViewTabs }
+                }
             }
             .modifier(CalendarMenuScope())
     }
@@ -295,13 +312,12 @@ struct ListDetailView: View {
             )
         }
         .environment(\.attachmentMoveSession, moveSession)
-        .navigationTitle(list.name)
+        .navigationTitle(usesViewHeader ? "" : list.name)
         // A focused UIKit editor causes the large-title navigation bar to lose
         // its title/back chrome on iOS 27 while retaining the expanded inset.
         // Inline mode keeps navigation visible and returns vertical room to the
-        // editor. Columns and Calendar use compact titles to keep navigation
-        // from reserving large-title space above their content.
-        .navigationBarTitleDisplayMode(editingItemId == nil && effectiveViewMode == .list ? .large : .inline)
+        // editor. Keep the same title above every iPhone view tab otherwise.
+        .navigationBarTitleDisplayMode(editingItemId == nil && !usesViewHeader && effectiveViewMode == .list ? .large : .inline)
         .navigationBarTitleColor(ListsTokens.listColor(list.color))
         .tint(ListsTokens.accent)
         .toolbar {
