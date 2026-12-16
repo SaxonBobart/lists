@@ -181,6 +181,7 @@ struct ItemActionsModifier: ViewModifier {
     var destination: ItemPasteDestination?
     var columnMoves: [ItemActions.Action] = []
     @Environment(\.undoManager) private var undoManager
+    @Environment(LibraryOpenings.self) private var openings: LibraryOpenings?
     @State private var error: String?
     @State private var schedule = false
     @State private var pasteDraft = false
@@ -197,7 +198,11 @@ struct ItemActionsModifier: ViewModifier {
                 undoManager: undoManager, destination: destination, onCut: onCut, onCopy: onCopy,
                 onPaste: { pasteDraft = true }, onDuplicate: onDuplicate, onToggle: onToggle), columnMoves: columnMoves)
         }
-        .sheet(isPresented: $pasteDraft) { QuickCaptureSheet(store: store, defaultListId: item.listId, pasteOnOpen: true) }
+        .sheet(isPresented: $pasteDraft) {
+            QuickCaptureSheet(store: store, defaultListId: item.listId, pasteOnOpen: true) { saved in
+                openings?.request(.document(saved.id, heading: nil))
+            }
+        }
         .sheet(isPresented: $schedule) { InlineDateTimePopover(item: store.item(item.id) ?? item, store: store) }
         .alert("Couldn’t Update Item", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK") { error = nil }
@@ -220,8 +225,9 @@ struct ItemActionsModifier: ViewModifier {
     static func schedule(_ item: Item, store: ItemStore, from view: UIView) {
         presenter(from: view)?.present(UIHostingController(rootView: InlineDateTimePopover(item: item, store: store)), animated: true)
     }
-    static func paste(store: ItemStore, listId: String, from view: UIView) {
-        presenter(from: view)?.present(UIHostingController(rootView: QuickCaptureSheet(store: store, defaultListId: listId, pasteOnOpen: true)), animated: true)
+    static func paste(store: ItemStore, listId: String, from view: UIView, onOpen: @escaping (Item) -> Void) {
+        present(QuickCaptureSheet(store: store, defaultListId: listId, pasteOnOpen: true,
+                                  onOpenCreatedItem: onOpen), from: view)
     }
     static func error(_ message: String, from view: UIView) {
         let alert = UIAlertController(title: "Couldn’t Update Item", message: message, preferredStyle: .alert)

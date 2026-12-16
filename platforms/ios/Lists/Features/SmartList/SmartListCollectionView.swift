@@ -338,7 +338,10 @@ extension SmartListCollectionView {
                     onError: { message in ItemMenuPresentation.error(message, from: collectionView) },
                     onSchedule: { ItemMenuPresentation.schedule(item, store: parent.store, from: collectionView) },
                     onMove: { parent.moveSession.begin(item: item) }, undoManager: collectionView.undoManager,
-                    onPaste: { ItemMenuPresentation.paste(store: parent.store, listId: item.listId, from: collectionView) }).menu()
+                    onPaste: {
+                        ItemMenuPresentation.paste(store: parent.store, listId: item.listId,
+                                                   from: collectionView, onOpen: parent.onShowItemDetail)
+                    }).menu()
             }
         }
 

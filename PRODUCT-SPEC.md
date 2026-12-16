@@ -565,7 +565,9 @@ uses its label as the title. Changing lists rebases relative links.
 
 The list stays visible. On iPhone the list's custom properties can collapse
 independently. Other platforms use Details for additional fields.
-Both **Add** and **Add and Open** save one document. Replacing a changed draft
+On iPhone the checkmark offers **Add** to save and close or **Add and Open**
+to save and open the document. Paste appears for a copied Lists item and
+loads it into the draft without saving. Replacing a changed draft
 with a copied item requires confirmation. Pasted edits preserve custom fields,
 unknown frontmatter, and exclusions for an unchanged recurrence rule.
 

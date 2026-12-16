@@ -257,34 +257,50 @@ struct QuickCaptureSheet: View {
                 .disabled(isBusy)
             }
         }
-        ToolbarItem(placement: .topBarTrailing) {
-            Button {
-                add(openCreatedItem: true)
-            } label: {
-                Image(systemName: "text.document")
-                    .fontWeight(.semibold)
-                    .accessibilityLabel("Add and Open")
+        if !phoneProperties {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    add(openCreatedItem: true)
+                } label: {
+                    Image(systemName: "text.document")
+                        .fontWeight(.semibold)
+                        .accessibilityLabel("Add and Open")
+                }
+                .tint(ListsTokens.documentAccent)
+                .disabled(draft.saveTitle.isEmpty || isBusy)
+                .accessibilityIdentifier("quickcapture.save.and.open.notes")
             }
-            .tint(ListsTokens.documentAccent)
-            .disabled(draft.saveTitle.isEmpty || isBusy)
-            .accessibilityIdentifier("quickcapture.save.and.open.notes")
         }
         #if !os(visionOS)
         ToolbarSpacer(.fixed, placement: .topBarTrailing)
         #endif
         ToolbarItem(placement: .topBarTrailing) {
-            Button {
-                add(openCreatedItem: false)
+            saveControl
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.circle)
+                .tint(ListsTokens.accent)
+                .disabled(draft.saveTitle.isEmpty || isBusy)
+        }
+    }
+
+    @ViewBuilder private var saveControl: some View {
+        let checkmark = Image(systemName: "checkmark")
+            .fontWeight(.semibold)
+            .foregroundStyle(.white)
+        if phoneProperties {
+            Menu {
+                Button("Add", systemImage: "checkmark") { add(openCreatedItem: false) }
+                    .accessibilityIdentifier("quickcapture.save")
+                Button("Add and Open", systemImage: "text.document") { add(openCreatedItem: true) }
+                    .accessibilityIdentifier("quickcapture.save.and.open.notes")
             } label: {
-                Image(systemName: "checkmark")
-                    .fontWeight(.semibold)
-                    .foregroundStyle(.white)
-                    .accessibilityLabel("Add")
+                checkmark.accessibilityLabel("Add Item")
             }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.circle)
-            .tint(ListsTokens.accent)
-            .disabled(draft.saveTitle.isEmpty || isBusy)
+            .accessibilityIdentifier("quickcapture.save.menu")
+        } else {
+            Button { add(openCreatedItem: false) } label: {
+                checkmark.accessibilityLabel("Add")
+            }
             .accessibilityIdentifier("quickcapture.save")
         }
     }
