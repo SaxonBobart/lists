@@ -12,11 +12,19 @@ struct QuickCaptureSheet: View {
     @State private var bridge = DocumentFocusBridge()
     @State private var editingSession = CaptureEditingSession()
     @State private var keyboardVisible = false
-    @State private var sheetHeight: PresentationDetent = .height(294)
+    @State private var fittedHeight: CGFloat = 0
+    @State private var expanded = false
+    private var compactHeight: PresentationDetent {
+        fittedHeight > 0 ? .height(fittedHeight) : .medium
+    }
     private var captureHeights: Set<PresentationDetent> {
         guard phoneProperties else { return [.large] }
-        if keyboardVisible && sheetHeight != .large { return [.height(294)] }
-        return [.height(294), .large]
+        if keyboardVisible && !expanded { return [compactHeight] }
+        return [compactHeight, .large]
+    }
+    private var selectedHeight: Binding<PresentationDetent> {
+        Binding(get: { !phoneProperties || expanded ? .large : compactHeight },
+                set: { expanded = $0 == .large && !keyboardVisible })
     }
     @State private var focusedOnce = false
     @State private var formatSession: MarkdownFormatPanelSession?
@@ -170,7 +178,7 @@ struct QuickCaptureSheet: View {
         .frame(idealWidth: 520, idealHeight: 560)
         .presentationSizing(.fitted)
         #else
-        .presentationDetents(captureHeights, selection: phoneProperties ? $sheetHeight : .constant(.large))
+        .presentationDetents(captureHeights, selection: selectedHeight)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             keyboardVisible = true
         }
@@ -402,6 +410,15 @@ struct QuickCaptureSheet: View {
         }
         .listSectionSpacing(.compact)
         .contentMargins(.top, phoneProperties ? 4 : nil, for: .scrollContent)
+        .contentMargins(.bottom, phoneProperties ? 0 : nil, for: .scrollContent)
+        // The form's top inset includes navigation and the type picker.
+        // The sheet accounts for the home indicator and keyboard separately.
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            ceil(geometry.contentSize.height + geometry.contentInsets.top)
+        } action: { _, height in
+            guard phoneProperties, height > 0 else { return }
+            fittedHeight = height
+        }
         // Resolve legacy fields once per destination, not on every keystroke.
         .onChange(of: draft.listId, initial: true) {
             guard phoneProperties else { return }
