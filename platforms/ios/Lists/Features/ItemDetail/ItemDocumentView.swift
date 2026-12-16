@@ -180,11 +180,6 @@ struct ItemDocumentView: View {
         }
     }
 
-    private var iconHeaderHeight: CGFloat {
-        guard draft.type == .note, UIDevice.current.userInterfaceIdiom == .phone else { return 0 }
-        return NoteIconHeader.height(for: draft.noteEmoji) + (showsProperties ? 12 : 5)
-    }
-
     private var documentContent: some View {
         ScrollViewReader { _ in
             ScrollView {
@@ -224,7 +219,7 @@ struct ItemDocumentView: View {
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { documentWidth = $0 }
             .onScrollGeometryChange(for: Bool.self) { geometry in
-                geometry.contentOffset.y + geometry.contentInsets.top > 46 + iconHeaderHeight
+                geometry.contentOffset.y + geometry.contentInsets.top > 46
             } action: { _, shouldShow in
                 updateCollapsedTitleVisibility(shouldShow)
             }

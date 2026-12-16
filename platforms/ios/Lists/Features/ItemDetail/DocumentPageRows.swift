@@ -38,9 +38,6 @@ struct DocumentPageContent<Properties: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: showsProperties ? 12 : 5) {
-            if item.type == .note && UIDevice.current.userInterfaceIdiom == .phone {
-                NoteIconHeader(icon: item.noteEmoji, onChange: onNoteIconChange)
-            }
             DocumentTitleRow(
                 title: $title,
                 item: item,
@@ -48,7 +45,8 @@ struct DocumentPageContent<Properties: View>: View {
                 monospace: editorMode == .raw,
                 onToggleDone: onToggleDone,
                 onTitleBeginEditing: onTitleBeginEditing,
-                bridge: focusBridge
+                bridge: focusBridge,
+                onNoteIconChange: onNoteIconChange
             )
             DocumentTagsRow(tags: $tags, focusToken: tagFocusToken,
                             isVisible: showTagField, alignsToLeadingControl: showsLeadingControl,
@@ -101,11 +99,14 @@ struct DocumentTitleRow: View {
     let onToggleDone: () -> Void
     let onTitleBeginEditing: () -> Void
     let bridge: DocumentFocusBridge
+    var onNoteIconChange: (String?) -> Void = { _ in }
 
     var body: some View {
         HStack(alignment: .top, spacing: DocumentRailMetrics.leadingControlGap) {
             if showsLeadingControl {
                 doneCheckbox
+            } else if item.type == .note && UIDevice.current.userInterfaceIdiom == .phone {
+                NoteIconButton(icon: item.noteEmoji, onChange: onNoteIconChange)
             }
             DocumentTitleField(
                 text: $title,
@@ -165,39 +166,29 @@ struct DocumentTagsRow: View {
     }
 }
 
-struct NoteIconHeader: View {
+private struct NoteIconButton: View {
     let icon: String?
     let onChange: (String?) -> Void
     @State private var input = ""
     @State private var picking = false
 
-    static func height(for icon: String?) -> CGFloat { icon == nil ? 44 : 64 }
-
     var body: some View {
-        HStack(spacing: 16) {
-            Button { picking.toggle() } label: {
-                if let icon {
-                    Text(icon).font(.system(size: 52))
-                } else {
-                    Label("Add Icon", systemImage: "face.smiling")
-                        .font(.subheadline).foregroundStyle(.secondary)
+        Button { picking.toggle() } label: {
+            NoteGlyph(icon: icon)
+                .frame(width: ItemRowMetrics.hitWidth, height: ItemRowMetrics.hitWidth)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(ItemRowMetrics.hitInset)
+        .accessibilityLabel(icon.map { "Change icon, " + $0 } ?? "Add Icon")
+        .accessibilityIdentifier("document.icon.choose")
+        .contextMenu {
+            if icon != nil {
+                Button("Remove Icon", systemImage: "minus.circle", role: .destructive) {
+                    picking = false
+                    onChange(nil)
                 }
-            }
-            .buttonStyle(.plain)
-            .frame(height: Self.height(for: icon))
-            .accessibilityLabel(icon.map { "Change icon, " + $0 } ?? "Add Icon")
-            .accessibilityIdentifier("document.icon.choose")
-
-            if picking {
-                if icon != nil {
-                    Button("Remove", role: .destructive) {
-                        picking = false
-                        onChange(nil)
-                    }
-                    .accessibilityIdentifier("document.icon.remove")
-                }
-                Button("Cancel") { picking = false }
-                    .accessibilityIdentifier("document.icon.cancel")
+                .accessibilityIdentifier("document.icon.remove")
             }
         }
         .background {

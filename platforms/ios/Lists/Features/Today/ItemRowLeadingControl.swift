@@ -22,17 +22,7 @@ struct ItemRowLeadingControl: View {
 
     private var noteIcon: some View {
         Button { onShowDetail() } label: {
-            Group {
-                if let emoji = item.noteEmoji {
-                    Text(emoji).font(.system(size: 20))
-                } else {
-                    Image(systemName: "text.document.fill")
-                        .font(.system(size: 22))
-                        .foregroundStyle(ListsTokens.Foreground.tertiary)
-                }
-            }
-                .frame(width: ItemRowMetrics.glyphWidth, height: ItemRowMetrics.glyphWidth, alignment: .leading)
-                .contentShape(Rectangle())
+            NoteGlyph(icon: item.noteEmoji)
         }
         .buttonStyle(.plain)
         .frame(width: ItemRowMetrics.hitWidth, height: ItemRowMetrics.hitWidth)
@@ -83,4 +73,22 @@ struct ItemRowLeadingControl: View {
     }
 
 
+}
+
+struct NoteGlyph: View {
+    let icon: String?
+
+    var body: some View {
+        Group {
+            if let emoji = icon {
+                Text(emoji).font(.system(size: 20))
+            } else {
+                Image(systemName: "text.document.fill")
+                    .font(.system(size: 22))
+                    .foregroundStyle(ListsTokens.Foreground.tertiary)
+            }
+        }
+        .frame(width: ItemRowMetrics.glyphWidth, height: ItemRowMetrics.glyphWidth, alignment: .leading)
+        .contentShape(Rectangle())
+    }
 }
