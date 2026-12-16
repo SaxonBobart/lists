@@ -97,11 +97,42 @@ extension DatabaseField {
     }
 }
 
+/// In a phone form the field name and its editable value share a row.
+/// At large text sizes give both the full width.
+struct PropertyFormRow<Content: View>: View {
+    let field: DatabaseField
+    @ViewBuilder let content: Content
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let stacked = typeSize.isAccessibilitySize
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            HStack(spacing: 12) {
+                Image(systemName: field.kind?.symbol ?? "questionmark.square")
+                    .imageScale(.small).foregroundStyle(.secondary)
+                    .frame(width: 24).accessibilityHidden(true)
+                Text(field.name).fixedSize(horizontal: false, vertical: true)
+            }
+            .layoutPriority(1)
+            content.frame(maxWidth: .infinity, alignment: stacked ? .leading : .trailing)
+                .frame(minWidth: stacked ? nil : 84)
+        }
+        .font(.body)
+        .frame(minHeight: 44)
+        .padding(.vertical, stacked ? 6 : 0)
+    }
+}
+
 /// Shared by document rows and table cells. Simple values edit in place.
 struct DatabasePropertyValue: View {
     let field: DatabaseField
     let value: String
     let identifier: String
+    let inForm: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var trailing: Bool { inForm && !typeSize.isAccessibilitySize }
     let onSave: @MainActor (String) async throws -> Void
     var onEdit: (@MainActor (String) -> Bool)?
     var onSaveDefinition: (@MainActor (DatabaseField) async throws -> Void)?
@@ -112,11 +143,12 @@ struct DatabasePropertyValue: View {
     @FocusState private var focused: Bool
     @Environment(\.locale) private var locale
 
-    init(field: DatabaseField, value: String, identifier: String, draft: DatabaseValueDraft? = nil,
+    init(field: DatabaseField, value: String, identifier: String, draft: DatabaseValueDraft? = nil, inForm: Bool = false,
          onSave: @escaping @MainActor (String) async throws -> Void,
          onEdit: (@MainActor (String) -> Bool)? = nil,
          onSaveDefinition: (@MainActor (DatabaseField) async throws -> Void)? = nil,
          onBeginEditing: @escaping () -> Void = {}, onEndEditing: @escaping () -> Void = {}) {
+        self.inForm = inForm
         self.field = field; self.value = value; self.identifier = identifier
         self.onSave = onSave; self.onEdit = onEdit; self.onSaveDefinition = onSaveDefinition; self.onBeginEditing = onBeginEditing
         self.onEndEditing = onEndEditing
@@ -125,7 +157,7 @@ struct DatabasePropertyValue: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            valueControl
+            valueControl.frame(maxWidth: inForm ? .infinity : nil, alignment: trailing ? .trailing : .leading)
             if let error = draft.error {
                 Text(error).font(.caption).foregroundStyle(.red).lineLimit(3)
                 Button("Retry") {
@@ -172,19 +204,21 @@ struct DatabasePropertyValue: View {
         } else if field.kind == .text || field.kind == .number || field.kind == .url {
             let display = field.kind == .number && !focused && draft.error == nil
                 ? DatabaseNumberText.grouped(draft.raw, locale: locale) : nil
-            TextField("Empty", text: Binding(get: { draft.raw }, set: {
+            TextField(inForm ? "—" : "Empty", text: Binding(get: { draft.raw }, set: {
                 if let onEdit { draft.edit($0, field: field, using: onEdit) }
                 else { draft.raw = $0 }
             }), axis: field.kind == .text ? .vertical : .horizontal)
-                .focused($focused).textFieldStyle(.plain).font(.subheadline)
+                .focused($focused).textFieldStyle(.plain).font(inForm ? .body : .subheadline)
+                .multilineTextAlignment(trailing ? .trailing : .leading)
                 .keyboardType(field.kind == .number ? .numbersAndPunctuation : field.kind == .url ? .URL : .default)
                 .textInputAutocapitalization(field.kind == .url ? .never : .sentences)
                 .autocorrectionDisabled(field.kind != .text)
                 .submitLabel(field.kind == .text ? .return : .done).lineLimit(1...2).frame(minHeight: 44)
-                .foregroundStyle(display == nil ? Color.primary : .clear)
-                .overlay(alignment: .leading) {
+                .foregroundStyle(display != nil ? Color.clear : inForm && !focused ? Color.secondary : Color.primary)
+                .overlay(alignment: trailing ? .trailing : .leading) {
                     if let display {
-                        Text(display).font(.subheadline.monospacedDigit())
+                        Text(display).font(inForm ? .body.monospacedDigit() : .subheadline.monospacedDigit())
+                            .foregroundStyle(inForm ? Color.secondary : Color.primary)
                             .lineLimit(1).minimumScaleFactor(0.8)
                             .accessibilityHidden(true).allowsHitTesting(false)
                     }
@@ -195,8 +229,20 @@ struct DatabasePropertyValue: View {
             Button {
                 onBeginEditing(); showingPicker = true
             } label: {
-                DatabaseValueLabel(field: field, raw: draft.raw)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                if inForm {
+                    HStack(spacing: 6) {
+                        Text(draft.raw.isEmpty ? "None" : field.displayValue(draft.raw))
+                            .multilineTextAlignment(trailing ? .trailing : .leading)
+                            .foregroundStyle(.secondary)
+                        Image(systemName: field.kind == .date ? "chevron.right" : "chevron.up.chevron.down")
+                            .font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: trailing ? .trailing : .leading)
+                    .contentShape(Rectangle())
+                } else {
+                    DatabaseValueLabel(field: field, raw: draft.raw)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                }
             }
             .buttonStyle(.plain).accessibilityLabel(field.name)
             .accessibilityValue(field.displayValue(draft.raw))

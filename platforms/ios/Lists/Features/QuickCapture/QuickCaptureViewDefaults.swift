@@ -134,38 +134,29 @@ struct CaptureDestinationProperties: View {
         let visible = expanded ? fields : fields.enumerated().compactMap { index, field in
             index < 5 || !value(field).isEmpty ? field : nil
         }
-        Section {
+        Section("Properties") {
             ForEach(visible) { field in
                 let raw = value(field)
                 let identifier = "quickcapture.property." + field.key
-                let stacked = typeSize.isAccessibilitySize
-                let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-                    : AnyLayout(HStackLayout(spacing: 12))
-                layout {
-                    HStack(spacing: 8) {
-                        Image(systemName: field.kind?.symbol ?? "questionmark.square")
-                            .frame(width: 20).accessibilityHidden(true)
-                        Text(field.name)
-                    }
-                    .font(.subheadline).foregroundStyle(.secondary)
-                    .frame(width: stacked ? nil : 142, alignment: .leading)
+                PropertyFormRow(field: field) {
                     if field.kind == .text || field.kind == .number || field.kind == .url {
-                        TextField("Empty", text: Binding(get: { value(field) }, set: {
+                        TextField("—", text: Binding(get: { value(field) }, set: {
                             draft.editCaptureField(field, raw: $0, destination: destination)
                         }))
                         .keyboardType(field.kind == .number ? .numbersAndPunctuation : field.kind == .url ? .URL : .default)
                         .textInputAutocapitalization(field.kind == .url ? .never : .sentences)
                         .autocorrectionDisabled(field.kind != .text)
-                        .font(.subheadline)
+                        .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
+                        .frame(minHeight: 44)
                         .accessibilityLabel(field.name)
                         .accessibilityIdentifier(identifier)
                     } else {
-                        DatabasePropertyValue(field: field, value: raw, identifier: identifier, onSave: { newValue in
+                        DatabasePropertyValue(field: field, value: raw, identifier: identifier, inForm: true, onSave: { newValue in
                             draft.editCaptureField(field, raw: newValue, destination: destination)
                         }, onBeginEditing: endEditing)
                     }
                 }
-                .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
+                .listRowInsets(EdgeInsets(top: 3, leading: 20, bottom: 3, trailing: 20))
             }
             if visible.count < fields.count {
                 Button("Show All Properties") { expanded = true }

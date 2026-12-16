@@ -312,28 +312,30 @@ struct QuickCaptureSheet: View {
             }
 
             Section {
-                DetailFormListMenuRow(
-                    lists: activeLists,
-                    selectedListId: draft.listId,
-                    selectedList: selectedList
-                ) { list in
-                    guard draft.listId != list.id else { return }
-                    if phoneProperties {
-                        endEditing()
-                        draft.changeCaptureDestination(to: list.id, parked: &parkedProperties,
-                            items: store.items, lists: store.lists, fileNames: store.documentFileNamesById)
-                    } else {
-                        draft.move(to: list.id, items: store.items, lists: store.lists, fileNames: store.documentFileNamesById)
+                if phoneProperties {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 0) {
+                            destinationMenu
+                            if !showsDetails { quickPropertyActions }
+                            phoneDetailsButton
+                        }
+                        VStack(spacing: 0) {
+                            destinationMenu
+                            HStack {
+                                if !showsDetails { quickPropertyActions }
+                                Spacer()
+                                phoneDetailsButton
+                            }
+                        }
                     }
-                }
-                .accessibilityIdentifier("quickcapture.list")
-                if phoneProperties && !showsDetails {
-                    HStack(spacing: 6) {
-                        detailsButton
-                        quickPropertyActions
-                    }
+                    .listRowInsets(EdgeInsets(top: 5, leading: 20, bottom: 5, trailing: 20))
                 } else {
+                    destinationMenu
                     detailsButton
+                }
+            } footer: {
+                if phoneProperties, !showsDetails, let summary {
+                    Text(summary)
                 }
             }
             if showsDetails {
@@ -369,15 +371,52 @@ struct QuickCaptureSheet: View {
         .background(Color(.systemGroupedBackground))
     }
 
-    private var detailsButton: some View {
-        Button {
-            endEditing()
-            withFormAnimation {
-                expandedPicker = .none
-                showsSchedule = false
-                showsDetails.toggle()
+    private var destinationMenu: some View {
+        DetailFormListMenuRow(
+            lists: activeLists,
+            selectedListId: draft.listId,
+            selectedList: selectedList, compact: phoneProperties
+        ) { list in
+            guard draft.listId != list.id else { return }
+            if phoneProperties {
+                endEditing()
+                draft.changeCaptureDestination(to: list.id, parked: &parkedProperties,
+                    items: store.items, lists: store.lists, fileNames: store.documentFileNamesById)
+            } else {
+                draft.move(to: list.id, items: store.items, lists: store.lists, fileNames: store.documentFileNamesById)
             }
-        } label: {
+        }
+        .accessibilityIdentifier("quickcapture.list")
+    }
+
+    private func toggleDetails() {
+        endEditing()
+        withFormAnimation {
+            expandedPicker = .none
+            showsSchedule = false
+            showsDetails.toggle()
+        }
+    }
+
+    private var phoneDetailsButton: some View {
+        Button(action: toggleDetails) {
+            HStack(spacing: 5) {
+                Text("Details")
+                Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+                    .rotationEffect(.degrees(showsDetails ? 180 : 0))
+            }
+            .font(.subheadline.weight(.medium))
+            .frame(minHeight: 44).padding(.leading, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(showsDetails ? Color.accentColor : Color.secondary)
+        .accessibilityValue(showsDetails ? "Expanded" : "Collapsed")
+        .accessibilityIdentifier("quickcapture.details")
+    }
+
+    private var detailsButton: some View {
+        Button(action: toggleDetails) {
             HStack {
                 DetailFormRowLabel(
                     title: "Details",
@@ -484,8 +523,10 @@ struct QuickCaptureSheet: View {
     private var summary: String? {
         var fields: [String] = []
         if let section = draft.section.flatMap(sectionDisplayName) { fields.append(section) }
-        if draft.flagged { fields.append("Flagged") }
-        if draft.priority != .none { fields.append(draft.priority.rawValue.capitalized + " priority") }
+        if !phoneProperties {
+            if draft.flagged { fields.append("Flagged") }
+            if draft.priority != .none { fields.append(draft.priority.rawValue.capitalized + " priority") }
+        }
         if draft.completable && draft.selectedType == .event { fields.append("Completable") }
         fields += draft.tags.map { "#" + $0 }
         return fields.isEmpty ? nil : fields.joined(separator: " · ")

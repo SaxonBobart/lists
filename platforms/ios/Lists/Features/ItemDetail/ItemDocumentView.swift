@@ -1539,7 +1539,8 @@ struct ItemDocumentView: View {
     }
 
     private var inlineProperties: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let fields = documentDatabaseFields
+        return VStack(alignment: .leading, spacing: phoneProperties ? 0 : 8) {
             if let fire = NotificationScheduler.singleReminderFireDate(for: draft) {
                 ReminderTimeline(fire: fire) { now in
                     VStack(alignment: .leading, spacing: 8) { scheduleAndStatus(now: now) }
@@ -1554,40 +1555,28 @@ struct ItemDocumentView: View {
                 Text("Existing custom-property metadata is preserved, but cannot be edited here.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            ForEach(documentDatabaseFields) { field in
-                // At accessibility text sizes a fixed-width name column breaks
-                // the name one letter per line; stack the name above its value.
-                let stacked = documentDynamicTypeSize.isAccessibilitySize
-                let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-                    : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
-                layout {
-                    Label(field.name, systemImage: field.kind?.symbol ?? "questionmark.square")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                        .frame(width: stacked ? nil : min(phoneProperties ? 154 : 140, max(80, documentWidth * (phoneProperties ? 0.39 : 0.30))), alignment: .leading)
-                        .frame(minHeight: stacked ? nil : 44, alignment: .leading)
-                    DatabasePropertyValue(field: field, value: DatabaseSchema.property(field, in: draft)?.value ?? "",
-                        identifier: "document.field.value." + field.key,
-                        onSave: { raw in
-                            try await store.updateDatabaseValue(raw, field: field, itemID: draft.id)
-                            if let live = store.item(draft.id) { draft.customProperties = live.customProperties }
-                        }, onEdit: { raw in
-                            guard store.applyDatabaseValueSync(raw, field: field, itemID: draft.id) else { return false }
-                            if let live = store.item(draft.id) { draft.customProperties = live.customProperties }
-                            return true
-                        }, onSaveDefinition: { updated in
-                            guard let selectedList else { throw DatabaseValueError.invalidValue }
-                            var definitions = store.databaseFields(in: selectedList)
-                            if let index = definitions.firstIndex(where: { $0.id == updated.id }) { definitions[index] = updated }
-                            try await store.saveDatabaseFields(definitions, in: selectedList.id)
-                        }, onBeginEditing: {
-                            if !showsPropertyTools { touchedFields.insert(field.id) }
-                            applyNow()
-                        })
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .disabled(draft.hasCustomPropertyStorageConflict)
+            ForEach(fields) { field in
+                if phoneProperties {
+                    VStack(spacing: 0) {
+                        Divider().padding(.leading, field.id == fields.first?.id ? 0 : 36)
+                        PropertyFormRow(field: field) { propertyEditorValue(field) }
+                    }
+                    .accessibilityIdentifier("document.field.row." + field.key)
+                } else {
+                    let stacked = documentDynamicTypeSize.isAccessibilitySize
+                    let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                        : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                    layout {
+                        Label(field.name, systemImage: field.kind?.symbol ?? "questionmark.square")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                            .frame(width: stacked ? nil : min(140, max(80, documentWidth * 0.30)), alignment: .leading)
+                            .frame(minHeight: stacked ? nil : 44, alignment: .leading)
+                        propertyEditorValue(field).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .accessibilityIdentifier("document.field.row." + field.key)
                 }
-                .accessibilityIdentifier("document.field.row." + field.key)
             }
+            if phoneProperties && !fields.isEmpty { Divider() }
         }.id("document.properties")
         .sheet(isPresented: $showingDatabaseProperties, onDismiss: {
             refreshDocument(from: store.item(draft.id))
@@ -1596,22 +1585,36 @@ struct ItemDocumentView: View {
         }
     }
 
+    private func propertyEditorValue(_ field: DatabaseField) -> some View {
+        DatabasePropertyValue(field: field, value: DatabaseSchema.property(field, in: draft)?.value ?? "",
+            identifier: "document.field.value." + field.key, inForm: phoneProperties,
+            onSave: { raw in
+                try await store.updateDatabaseValue(raw, field: field, itemID: draft.id)
+                if let live = store.item(draft.id) { draft.customProperties = live.customProperties }
+            }, onEdit: { raw in
+                guard store.applyDatabaseValueSync(raw, field: field, itemID: draft.id) else { return false }
+                if let live = store.item(draft.id) { draft.customProperties = live.customProperties }
+                return true
+            }, onSaveDefinition: { updated in
+                guard let selectedList else { throw DatabaseValueError.invalidValue }
+                var definitions = store.databaseFields(in: selectedList)
+                if let index = definitions.firstIndex(where: { $0.id == updated.id }) { definitions[index] = updated }
+                try await store.saveDatabaseFields(definitions, in: selectedList.id)
+            }, onBeginEditing: {
+                if !showsPropertyTools { touchedFields.insert(field.id) }
+                applyNow()
+            })
+            .disabled(draft.hasCustomPropertyStorageConflict)
+    }
+
     private var phonePropertyRow: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 0) {
             Button {
                 focusBridge.endEditing()
                 applyNow()
                 showingListPicker = true
             } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "list.bullet")
-                        .foregroundStyle(ListsTokens.listColor(selectedList?.color ?? .blue))
-                    Text(selectedList?.name ?? "List").lineLimit(1)
-                    Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
-                }
-                .font(.subheadline.weight(.medium))
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .contentShape(Rectangle())
+                PropertyListLabel(list: selectedList)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("document.property.destination")
@@ -1770,14 +1773,14 @@ struct ItemDocumentView: View {
                 Text(draft.priority == .high ? "!!!" : draft.priority == .medium ? "!!" : "!")
                     .font(.body.weight(.semibold))
             } else {
-                Image(systemName: field == .flag && draft.flagged ? "flag.fill" : field.icon)
+                Image(systemName: phoneProperties && field == .priority ? draft.priority.glyph : field == .flag && draft.flagged ? "flag.fill" : field.icon)
                     .symbolVariant(field == .date && active ? .fill : .none)
                     .font(.body)
             }
         }
         .foregroundStyle(color)
         .frame(width: ListsDensity.actionSize, height: ListsDensity.actionSize)
-        .background(Color(.tertiarySystemFill), in: Circle())
+        .background(phoneProperties && !showsPropertyTools ? Color.clear : Color(.tertiarySystemFill), in: Circle())
         .contentShape(Circle())
     }
 

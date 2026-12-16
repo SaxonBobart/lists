@@ -105,6 +105,7 @@ struct DetailFormListMenuRow: View {
     let lists: [ItemList]
     let selectedListId: String
     let selectedList: ItemList?
+    var compact = false
     let onSelect: (ItemList) -> Void
 
     var body: some View {
@@ -121,33 +122,37 @@ struct DetailFormListMenuRow: View {
                 }
             }
         } label: {
-            HStack(spacing: 12) {
-                if let list = selectedList {
-                    IconBadge(
-                        systemName: list.icon,
-                        hue: ListsTokens.listColor(list.color),
-                        size: 24,
-                        glyphSize: 12,
-                        shape: .circle
-                    )
-                } else {
-                    Image(systemName: "tray.fill")
-                        .imageScale(.small)
-                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            if compact {
+                PropertyListLabel(list: selectedList)
+            } else {
+                HStack(spacing: 12) {
+                    if let list = selectedList {
+                        IconBadge(
+                            systemName: list.icon,
+                            hue: ListsTokens.listColor(list.color),
+                            size: 24,
+                            glyphSize: 12,
+                            shape: .circle
+                        )
+                    } else {
+                        Image(systemName: "tray.fill")
+                            .imageScale(.small)
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 24, alignment: .center)
+                    }
+                    Text("List")
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    Text(selectedList?.name ?? "")
                         .foregroundStyle(.secondary)
-                        .frame(width: 24, alignment: .center)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Image(systemName: "chevron.right")
+                        .imageScale(.small)
+                        .foregroundStyle(.tertiary)
+                        .font(.footnote)
                 }
-                Text("List")
-                    .foregroundStyle(.primary)
-                Spacer()
-                Text(selectedList?.name ?? "")
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                Image(systemName: "chevron.right")
-                    .imageScale(.small)
-                    .foregroundStyle(.tertiary)
-                    .font(.footnote)
             }
         }
         .buttonStyle(.plain)
@@ -204,5 +209,25 @@ struct DetailFormSplitToggleRow: View {
                 .tint(.green)
         }
         .padding(.vertical, verticalPadding)
+    }
+}
+
+/// The same destination affordance on a saved page and in New Item.
+struct PropertyListLabel: View {
+    let list: ItemList?
+
+    var body: some View {
+        HStack(spacing: 8) {
+            IconBadge(systemName: list?.icon ?? "tray.fill", hue: ListsTokens.listColor(list?.color ?? .blue),
+                      size: 26, glyphSize: 13, shape: .circle)
+                .accessibilityHidden(true)
+            Text(list?.name ?? "List")
+                .font(.body.weight(.medium)).lineLimit(1)
+            Image(systemName: "chevron.down")
+                .font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+        }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
     }
 }
