@@ -92,3 +92,85 @@ struct QuickCaptureViewDefaults: View {
         }
     }
 }
+
+extension QuickCaptureDraft {
+    mutating func changeCaptureDestination(to id: String, parked: inout [String: [DatabaseInlineEntry.Property]],
+                                           items: [Item], lists: [ItemList], fileNames: [UUID: String]) {
+        guard id != listId else { return }
+        parked[listId] = viewProperties
+        move(to: id, items: items, lists: lists, fileNames: fileNames)
+        viewProperties = parked.removeValue(forKey: id) ?? []
+    }
+
+    var invalidCaptureField: DatabaseField? {
+        viewProperties.first { !$0.raw.isEmpty && DatabaseSchema.decode($0.raw, field: $0.field) == nil }?.field
+    }
+
+    mutating func editCaptureField(_ field: DatabaseField, raw: String, destination: String) {
+        guard listId == destination else { return }
+        if let index = viewProperties.firstIndex(where: { $0.id == field.id }) {
+            viewProperties[index].raw = raw
+        } else {
+            viewProperties.append(.init(field: field, raw: raw))
+        }
+    }
+}
+
+struct CaptureDestinationProperties: View {
+    @Binding var draft: QuickCaptureDraft
+    let fields: [DatabaseField]
+    let source: Item?
+    let endEditing: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var expanded = false
+
+    private func value(_ field: DatabaseField) -> String {
+        draft.viewProperties.first { $0.id == field.id }?.raw
+            ?? source.flatMap { DatabaseSchema.property(field, in: $0)?.value } ?? ""
+    }
+
+    var body: some View {
+        let destination = draft.listId
+        let visible = expanded ? fields : fields.enumerated().compactMap { index, field in
+            index < 5 || !value(field).isEmpty ? field : nil
+        }
+        Section {
+            ForEach(visible) { field in
+                let raw = value(field)
+                let identifier = "quickcapture.property." + field.key
+                let stacked = typeSize.isAccessibilitySize
+                let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                    : AnyLayout(HStackLayout(spacing: 12))
+                layout {
+                    HStack(spacing: 8) {
+                        Image(systemName: field.kind?.symbol ?? "questionmark.square")
+                            .frame(width: 20).accessibilityHidden(true)
+                        Text(field.name)
+                    }
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    .frame(width: stacked ? nil : 142, alignment: .leading)
+                    if field.kind == .text || field.kind == .number || field.kind == .url {
+                        TextField("Empty", text: Binding(get: { value(field) }, set: {
+                            draft.editCaptureField(field, raw: $0, destination: destination)
+                        }))
+                        .keyboardType(field.kind == .number ? .numbersAndPunctuation : field.kind == .url ? .URL : .default)
+                        .textInputAutocapitalization(field.kind == .url ? .never : .sentences)
+                        .autocorrectionDisabled(field.kind != .text)
+                        .font(.subheadline)
+                        .accessibilityLabel(field.name)
+                        .accessibilityIdentifier(identifier)
+                    } else {
+                        DatabasePropertyValue(field: field, value: raw, identifier: identifier, onSave: { newValue in
+                            draft.editCaptureField(field, raw: newValue, destination: destination)
+                        }, onBeginEditing: endEditing)
+                    }
+                }
+                .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
+            }
+            if visible.count < fields.count {
+                Button("Show All Properties") { expanded = true }
+                    .accessibilityIdentifier("quickcapture.properties.expand")
+            }
+        }
+    }
+}

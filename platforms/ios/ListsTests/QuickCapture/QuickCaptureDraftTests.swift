@@ -3,6 +3,23 @@ import Testing
 @testable import Lists
 
 struct QuickCaptureDraftTests {
+    @Test func destinationEditsValidateAndIgnoreLatePickerChanges() {
+        let price = DatabaseField(name: "Price", kind: .number)
+        var draft = QuickCaptureDraft.newItem(type: .note, listID: "cars", section: nil, schedule: nil)
+        draft.editCaptureField(price, raw: "bad", destination: "cars")
+        #expect(draft.invalidCaptureField == price)
+        draft.editCaptureField(price, raw: "12000", destination: "cars")
+        #expect(draft.invalidCaptureField == nil)
+        #expect(DatabaseSchema.property(price, in: draft.makeItem())?.value == "12000")
+        var parked: [String: [DatabaseInlineEntry.Property]] = [:]
+        draft.changeCaptureDestination(to: "other", parked: &parked, items: [], lists: [], fileNames: [:])
+        draft.editCaptureField(price, raw: "99", destination: "cars")
+        #expect(draft.makeItem().customProperties.isEmpty)
+        draft.changeCaptureDestination(to: "cars", parked: &parked, items: [], lists: [], fileNames: [:])
+        #expect(draft.viewProperties.count == 1)
+        #expect(draft.viewProperties.first?.raw == "12000")
+    }
+
     @Test func freshCaptureBelongsToItsStartingQueryWithoutTouchingAnOrdinaryDraft() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         for type in Item.ItemType.allCases {

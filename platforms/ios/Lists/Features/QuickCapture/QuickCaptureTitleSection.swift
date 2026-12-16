@@ -6,6 +6,7 @@ struct QuickCaptureTitleSection: View {
     @Binding var draft: QuickCaptureDraft
     let bridge: DocumentFocusBridge
     let session: CaptureEditingSession
+    var compactNote = false
     let onBeginTitle: () -> Void
     let onFormat: (MarkdownFormatPanelSession) -> Void
     @State private var didOpenBody = false
@@ -55,7 +56,7 @@ struct QuickCaptureTitleSection: View {
                             bridge.endEditing()
                         },
                         onFormatRequested: onFormat,
-                        minHeight: draft.selectedType == .note ? 162 : 74,
+                        minHeight: draft.selectedType == .note && !compactNote ? 162 : 74,
                         leadingInset: bodyInset + handleMargin,
                         identifier: "quickcapture.body",
                         showsDismiss: true

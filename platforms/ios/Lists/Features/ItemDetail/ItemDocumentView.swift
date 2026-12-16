@@ -652,8 +652,10 @@ struct ItemDocumentView: View {
         QuickCaptureDraft.offersFirstReminder(for: draft)
     }
 
+    private var phoneProperties: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+
     private var showsProperties: Bool {
-        showsPropertyTools || isPropertyActive(.date) || offersFirstReminder
+        phoneProperties || showsPropertyTools || isPropertyActive(.date) || offersFirstReminder
             || draft.flagged || draft.priority != .none || !draft.customProperties.isEmpty
             || draft.hasCustomPropertyStorageConflict || !touchedFields.isEmpty
     }
@@ -1516,7 +1518,7 @@ struct ItemDocumentView: View {
 
     @ViewBuilder private func scheduleAndStatus(now: Date) -> some View {
         let schedule = ScheduleSummary(draft, now: now)
-        let hasIndicators = !showsPropertyTools && (draft.flagged || draft.priority != .none)
+        let hasIndicators = !phoneProperties && !showsPropertyTools && (draft.flagged || draft.priority != .none)
         let stack = documentDynamicTypeSize.isAccessibilitySize || documentWidth < 350
         if schedule != nil || offersFirstReminder || hasIndicators {
             HStack(alignment: .top, spacing: 8) {
@@ -1545,6 +1547,7 @@ struct ItemDocumentView: View {
             } else {
                 scheduleAndStatus(now: .now)
             }
+            if phoneProperties { phonePropertyRow }
             if showsPropertyTools { propertyToolbar }
 
             if draft.hasCustomPropertyStorageConflict {
@@ -1560,7 +1563,7 @@ struct ItemDocumentView: View {
                 layout {
                     Label(field.name, systemImage: field.kind?.symbol ?? "questionmark.square")
                         .font(.subheadline).foregroundStyle(.secondary)
-                        .frame(width: stacked ? nil : min(140, max(80, documentWidth * 0.30)), alignment: .leading)
+                        .frame(width: stacked ? nil : min(phoneProperties ? 154 : 140, max(80, documentWidth * (phoneProperties ? 0.39 : 0.30))), alignment: .leading)
                         .frame(minHeight: stacked ? nil : 44, alignment: .leading)
                     DatabasePropertyValue(field: field, value: DatabaseSchema.property(field, in: draft)?.value ?? "",
                         identifier: "document.field.value." + field.key,
@@ -1590,6 +1593,33 @@ struct ItemDocumentView: View {
             refreshDocument(from: store.item(draft.id))
         }) {
             DocumentDatabasePropertiesView(store: store, itemID: draft.id)
+        }
+    }
+
+    private var phonePropertyRow: some View {
+        HStack(spacing: 6) {
+            Button {
+                focusBridge.endEditing()
+                applyNow()
+                showingListPicker = true
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "list.bullet")
+                        .foregroundStyle(ListsTokens.listColor(selectedList?.color ?? .blue))
+                    Text(selectedList?.name ?? "List").lineLimit(1)
+                    Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+                }
+                .font(.subheadline.weight(.medium))
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("document.property.destination")
+            if !showsPropertyTools {
+                ForEach(toolbarPropertyFields) { field in propertyToolbarButton(field) }
+            } else if selectedList?.sections.isEmpty == false {
+                propertyToolbarButton(.section)
+            }
         }
     }
 

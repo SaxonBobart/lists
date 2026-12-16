@@ -22,6 +22,14 @@ struct QuickCaptureSheet: View {
     @State private var draft: QuickCaptureDraft
     @State private var initialDraft: QuickCaptureDraft
     @State private var showsDetails = false
+    @State private var parkedProperties: [String: [DatabaseInlineEntry.Property]] = [:]
+    @State private var pastedRoot: Item?
+    private var phoneProperties: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+
+    @State private var listFields: [DatabaseField] = []
+    private var destinationFields: [DatabaseField] {
+        pastedRoot?.hasCustomPropertyStorageConflict == true ? [] : listFields
+    }
 
     @State private var expandedPicker: SchedulePicker = .none
     @State private var showsSchedule = false
@@ -63,7 +71,9 @@ struct QuickCaptureSheet: View {
     }
 
     private var isBusy: Bool { isSaving || editingSession.transfer != nil }
-    private var isDirty: Bool { draft.hasChanges(from: initialDraft) }
+    private var isDirty: Bool {
+        draft.hasChanges(from: initialDraft) || parkedProperties.values.contains { !$0.isEmpty }
+    }
 
     var body: some View {
         NavigationStack {
@@ -277,11 +287,12 @@ struct QuickCaptureSheet: View {
                 draft: $draft,
                 bridge: bridge,
                 session: editingSession,
+                compactNote: !destinationFields.isEmpty,
                 onBeginTitle: dismissFormatPanel,
                 onFormat: { session in withFormAnimation { formatSession = session } }
             )
 
-            if !draft.viewProperties.isEmpty {
+            if !phoneProperties && !draft.viewProperties.isEmpty {
                 QuickCaptureViewDefaults(values: $draft.viewProperties, endEditing: endEditing)
             }
 
@@ -306,35 +317,24 @@ struct QuickCaptureSheet: View {
                     selectedListId: draft.listId,
                     selectedList: selectedList
                 ) { list in
-                    draft.move(to: list.id, items: store.items, lists: store.lists, fileNames: store.documentFileNamesById)
+                    guard draft.listId != list.id else { return }
+                    if phoneProperties {
+                        endEditing()
+                        draft.changeCaptureDestination(to: list.id, parked: &parkedProperties,
+                            items: store.items, lists: store.lists, fileNames: store.documentFileNamesById)
+                    } else {
+                        draft.move(to: list.id, items: store.items, lists: store.lists, fileNames: store.documentFileNamesById)
+                    }
                 }
                 .accessibilityIdentifier("quickcapture.list")
-                Button {
-                    endEditing()
-                    withFormAnimation {
-                        expandedPicker = .none
-                        showsSchedule = false
-                        showsDetails.toggle()
+                if phoneProperties && !showsDetails {
+                    HStack(spacing: 6) {
+                        detailsButton
+                        quickPropertyActions
                     }
-                } label: {
-                    HStack {
-                        DetailFormRowLabel(
-                            title: "Details",
-                            subtitle: showsDetails ? nil : summary,
-                            systemImage: "slider.horizontal.3"
-                        )
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.footnote.weight(.semibold))
-                            .rotationEffect(.degrees(showsDetails ? 90 : 0))
-                            .foregroundStyle(.tertiary)
-                            .accessibilityHidden(true)
-                    }
-                    .contentShape(Rectangle())
+                } else {
+                    detailsButton
                 }
-                .buttonStyle(.plain)
-                .accessibilityValue(showsDetails ? "Expanded" : "Collapsed")
-                .accessibilityIdentifier("quickcapture.details")
             }
             if showsDetails {
                 QuickCaptureDetailsSection(
@@ -348,13 +348,86 @@ struct QuickCaptureSheet: View {
                     onShowSectionPicker: { showSectionPicker = true }
                 )
             }
+            if phoneProperties, !destinationFields.isEmpty {
+                CaptureDestinationProperties(draft: $draft, fields: destinationFields,
+                    source: pastedRoot, endEditing: endEditing)
+                    .id(editingSession.id.uuidString + draft.listId)
+            }
         }
         .listSectionSpacing(.compact)
+        // Resolve legacy fields once per destination, not on every keystroke.
+        .onChange(of: draft.listId, initial: true) {
+            guard phoneProperties else { return }
+            listFields = selectedList.map { list in
+                store.databaseFields(in: list).filter { $0.kind != nil }
+            } ?? []
+        }
         #if !os(visionOS)
         .scrollDismissesKeyboard(.interactively)
         #endif
         .scrollContentBackground(.hidden)
         .background(Color(.systemGroupedBackground))
+    }
+
+    private var detailsButton: some View {
+        Button {
+            endEditing()
+            withFormAnimation {
+                expandedPicker = .none
+                showsSchedule = false
+                showsDetails.toggle()
+            }
+        } label: {
+            HStack {
+                DetailFormRowLabel(
+                    title: "Details",
+                    subtitle: showsDetails ? nil : summary,
+                    systemImage: "slider.horizontal.3"
+                )
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .rotationEffect(.degrees(showsDetails ? 90 : 0))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(showsDetails ? "Expanded" : "Collapsed")
+        .accessibilityIdentifier("quickcapture.details")
+    }
+
+    @ViewBuilder private var quickPropertyActions: some View {
+        Button {
+            draft.flagged.toggle()
+        } label: {
+            Image(systemName: draft.flagged ? "flag.fill" : "flag")
+                .foregroundStyle(draft.flagged ? Color.orange : Color.secondary)
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Flag")
+        .accessibilityValue(draft.flagged ? "On" : "Off")
+        .accessibilityIdentifier("quickcapture.quick.flag")
+        Menu {
+            Picker("Priority", selection: $draft.priority) {
+                ForEach(Item.Priority.allCases, id: \.self) { priority in
+                    Text(priority.displayName).tag(priority)
+                        .accessibilityIdentifier("quickcapture.quick.priority." + priority.rawValue)
+                }
+            }
+            .pickerStyle(.inline)
+            .accessibilityIdentifier("quickcapture.quick.priority.picker")
+        } label: {
+            Image(systemName: draft.priority.glyph)
+                .foregroundStyle(draft.priority.iconColor)
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Priority")
+        .accessibilityValue(draft.priority.displayName)
+        .accessibilityIdentifier("quickcapture.quick.priority")
     }
 
     private func compactSchedule(_ schedule: ScheduleSummary) -> some View {
@@ -453,6 +526,8 @@ struct QuickCaptureSheet: View {
                 next.move(to: item.listId, items: store.items, lists: store.lists, fileNames: store.documentFileNamesById)
                 next.section = item.section
             }
+            parkedProperties.removeAll()
+            pastedRoot = item
             clipboardPayload = payload
             editingSession = CaptureEditingSession()
             draft = next
@@ -466,6 +541,11 @@ struct QuickCaptureSheet: View {
 
     private func add(openCreatedItem: Bool) {
         guard !isBusy, !draft.saveTitle.isEmpty else { return }
+        if phoneProperties, let invalid = draft.invalidCaptureField {
+            saveErrorMessage = "Check the value for " + invalid.name + " before saving."
+            showSaveError = true
+            return
+        }
         var item = draft.makeItem()
         item.id = editingSession.id
         isSaving = true
