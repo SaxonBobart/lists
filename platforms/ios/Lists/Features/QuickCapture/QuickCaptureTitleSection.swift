@@ -83,7 +83,7 @@ struct QuickCaptureTitleSection: View {
                 }
             }
 
-            if !showsBody {
+            if !showsBody && UIDevice.current.userInterfaceIdiom != .phone {
                 Button {
                     didOpenBody = true
                     pendingCaret = 0
