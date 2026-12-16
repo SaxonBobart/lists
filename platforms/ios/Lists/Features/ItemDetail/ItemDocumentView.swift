@@ -65,6 +65,7 @@ struct ItemDocumentView: View {
     @State private var importProgress = ""
     @State private var showingVideoCamera = false
     @State private var isImportingAttachment = false
+    @State private var showingNoteIcon = false
     @State private var showingAttachmentBrowser = false
     @State private var attachmentFailureMessage: String?
     @State private var unavailableLinkMessage: String?
@@ -406,6 +407,13 @@ struct ItemDocumentView: View {
             })
             }
         }
+        .sheet(isPresented: $showingNoteIcon) {
+            NoteIconPicker(current: draft.noteEmoji) { icon in
+                applyNow(.noteEmoji(icon))
+                showingNoteIcon = false
+            }
+            .presentationDetents([.medium, .large])
+        }
         .sheet(isPresented: $showSectionPicker) {
             SectionPickerSheet(store: store, listId: draft.listId, section: sectionBinding)
                 .tint(ListsTokens.neutralControlTint)
@@ -739,6 +747,9 @@ struct ItemDocumentView: View {
                 let actions = documentItemActions
                 actions.primary
                 actions.secondary
+                if draft.type == .note && UIDevice.current.userInterfaceIdiom == .phone {
+                    noteIconButton
+                }
                 organizationMenu(actions)
                 if hasHierarchyContext {
                     Button("Related Items", systemImage: "point.3.connected.trianglepath.dotted") {
@@ -1715,15 +1726,35 @@ struct ItemDocumentView: View {
         .accessibilityLabel("Move item").accessibilityIdentifier("document.property.move")
     }
 
+    private var noteIconButton: some View {
+        Button(draft.noteEmoji == nil ? "Add Icon" : "Change Icon", systemImage: "face.smiling") {
+            focusBridge.endEditing()
+            showingNoteIcon = true
+        }
+        .accessibilityIdentifier("document.icon.choose")
+    }
+
     private var propertyTypeMenu: some View {
         Menu {
+            if draft.type == .note && UIDevice.current.userInterfaceIdiom == .phone {
+                noteIconButton
+                Divider()
+            }
             ForEach(Item.ItemType.compactMenuOrder, id: \.self) { type in
                 Button { setType(type) } label: {
                     if type == draft.type { Label(type.documentDisplayName, systemImage: "checkmark") }
                     else { Text(type.documentDisplayName) }
                 }.accessibilityIdentifier("document.property.type.\(type.rawValue)")
             }
-        } label: { propertyRailLabel("", symbol: draft.type.documentGlyph, active: false) }
+        } label: {
+            if let emoji = draft.noteEmoji {
+                Text(emoji)
+                    .frame(width: ListsDensity.actionSize, height: ListsDensity.actionSize)
+                    .background(Color(.tertiarySystemFill), in: Circle())
+            } else {
+                propertyRailLabel("", symbol: draft.type.documentGlyph, active: false)
+            }
+        }
         .buttonStyle(.plain)
         .accessibilityLabel("Item type").accessibilityValue(draft.type.documentDisplayName)
         .accessibilityIdentifier("document.property.type")
@@ -2693,5 +2724,55 @@ struct DocumentLinkPickerSheet: View {
 
     private var normalizedURL: URL? {
         DocumentMarkdownLinkBuilder.normalizedURL(from: urlText)
+    }
+}
+
+private struct NoteIconPicker: View {
+    let current: String?
+    let select: (String?) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var input = ""
+    @State private var keyboard = false
+    private let icons = "📄📝📚📌💡⭐️❤️🔥🏠🚗✈️🛒🎯💼💰📷🎵🎨☕️🍎🌱🌊🐾🧠".map(String.init)
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 44))]) {
+                    ForEach(icons, id: \.self) { icon in
+                        Button { select(icon) } label: {
+                            Text(icon).font(.title2).frame(width: 44, height: 44)
+                                .background(current == icon ? Color.accentColor.opacity(0.16) : .clear, in: Circle())
+                        }
+                        .accessibilityIdentifier("document.icon.emoji.\(icon.unicodeScalars.first?.value ?? 0)")
+                        .accessibilityAddTraits(current == icon ? .isSelected : [])
+                    }
+                }
+                Button("More Emoji", systemImage: "face.smiling") { keyboard = true }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("document.icon.keyboard")
+                if current != nil {
+                    Button("Remove Icon", role: .destructive) { select(nil) }
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("document.icon.remove")
+                }
+            }
+            .padding(.horizontal)
+            .background {
+                EmojiInputField(text: $input, isFocused: $keyboard)
+                    .frame(width: 1, height: 1).opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+            }
+            .onChange(of: input) { _, value in
+                if Item.isNoteEmoji(value) { select(value) }
+                input = ""
+            }
+            .navigationTitle("Note Icon")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }.accessibilityIdentifier("document.icon.cancel")
+                }
+            }
+        }
     }
 }

@@ -95,7 +95,23 @@ public struct RecurrenceOccurrence: Equatable, Identifiable, Sendable, Codable {
 public struct Item: Equatable, Identifiable, Sendable {
     // Identity
     public var id: UUID
-    public var type: ItemType
+    public var type: ItemType {
+        didSet { if type != .note { noteEmoji = nil } }
+    }
+    public private(set) var noteEmoji: String?
+
+    static func isNoteEmoji(_ value: String) -> Bool {
+        guard value.count == 1, let first = value.unicodeScalars.first,
+              first.properties.isEmoji, !value.unicodeScalars.contains("\u{FE0E}") else { return false }
+        if first.isASCII { return value.unicodeScalars.last == "\u{20E3}" }
+        return first.properties.isEmojiPresentation || value.unicodeScalars.contains("\u{FE0F}")
+    }
+
+    mutating func setNoteEmoji(_ value: String?) {
+        guard type == .note, value.map(Self.isNoteEmoji) ?? true else { return }
+        noteEmoji = value
+    }
+
     public var title: String
     public var calendarImport: CalendarImport? = nil
     public var body: String
@@ -333,6 +349,7 @@ extension Item: Codable {
         case id
         case type
         case title
+        case noteEmoji = "note_emoji"
         case customProperties = "custom_properties"
         case listId       = "list"
         case section
@@ -367,6 +384,9 @@ extension Item: Codable {
         self.type          = try c.decode(ItemType.self,  forKey: .type)
         self.title         = try c.decode(String.self,    forKey: .title)
         self.body          = ""  // populated by FrontmatterCodec
+        if type == .note, let icon = try? c.decode(String.self, forKey: .noteEmoji), Self.isNoteEmoji(icon) {
+            noteEmoji = icon
+        }
         if c.contains(.customProperties) {
             if let properties = try? c.decode([ItemCustomProperty].self, forKey: .customProperties),
                Set(properties.map(\.id)).count == properties.count,
@@ -411,6 +431,7 @@ extension Item: Codable {
         try c.encode(id, forKey: .id)
         try c.encode(type, forKey: .type)
         try c.encode(title, forKey: .title)
+        try c.encodeIfPresent(noteEmoji, forKey: .noteEmoji)
         if !customProperties.isEmpty && !hasCustomPropertyStorageConflict {
             try c.encode(customProperties, forKey: .customProperties)
         }

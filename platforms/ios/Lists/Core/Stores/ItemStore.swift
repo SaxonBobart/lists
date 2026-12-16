@@ -3376,6 +3376,7 @@ public final class ItemStore {
     }
 
     enum DocumentPropertyEdit: Sendable {
+        case noteEmoji(String?)
         case flag(Bool), priority(Item.Priority), tags([String])
         case list(String), section(String?), type(Item.ItemType), normalizeEvent
 
@@ -3390,6 +3391,7 @@ public final class ItemStore {
                     item.section = nil
                 }
             case .section(let section): item.section = section
+            case .noteEmoji(let value): item.setNoteEmoji(value)
             case .type(let type): ItemTypeTransition.apply(type, to: &item)
             case .normalizeEvent: EventDefaults.normalize(&item)
             }

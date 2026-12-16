@@ -7,6 +7,30 @@ import Testing
 /// can never abort the whole-library load. Known values must still round-trip
 /// exactly.
 struct ItemTypeDecodingTests {
+    @Test func noteIconRoundTripsAndClearsOnConversion() throws {
+        var note = Item(type: .note, title: "Plan", listId: "inbox")
+        for icon in ["🚗", "👩🏽‍💻", "🇦🇺", "❤️", "1️⃣"] {
+            note.setNoteEmoji(icon)
+            let decoded = try FrontmatterCodec.decode(FrontmatterCodec.encode(note))
+            #expect(decoded.noteEmoji == icon)
+            #expect(decoded.title == "Plan")
+        }
+        for type in [Item.ItemType.task, .event] {
+            var other = note
+            ItemTypeTransition.apply(type, to: &other)
+            #expect(other.noteEmoji == nil)
+            other.setNoteEmoji("⭐️")
+            #expect(other.noteEmoji == nil)
+            let encoded = try FrontmatterCodec.encode(other)
+            #expect(!encoded.contains("note_emoji"))
+        }
+        note.setNoteEmoji(nil)
+        for invalid in ["", "1", "#", "abc", "🚗🚗"] {
+            note.setNoteEmoji(invalid)
+            #expect(note.noteEmoji == nil)
+        }
+    }
+
 
     /// A valid frontmatter document with its `type:` value swapped for `typeRaw`.
     /// Encoding a real item first means every other field (esp. the date format)
