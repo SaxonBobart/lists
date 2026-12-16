@@ -259,32 +259,39 @@ struct ItemRow: View {
                     .accessibilityHidden(onPick != nil)
                     .alignmentGuide(.itemTitleCenter) { d in d[VerticalAlignment.center] }
 
-                if onPick == nil {
-                    if isReadOnly {
-                        rowContent
-                            .accessibilityIdentifier("item.row.\(item.type.rawValue).\(item.id.uuidString)")
-                    } else {
-                        Button(action: {
-                            if inSelectMode {
-                                onSelectToggle()
-                            } else if item.type == .note {
-                                showDetail()
-                            } else if let onBeginInlineEdit {
-                                onBeginInlineEdit(item.id)
-                            } else {
-                                showDetail()
-                            }
-                        }) {
+                VStack(alignment: .leading, spacing: 3) {
+                    if onPick == nil {
+                        if isReadOnly {
                             rowContent
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(Rectangle())
+                                .accessibilityIdentifier("item.row.\(item.type.rawValue).\(item.id.uuidString)")
+                        } else {
+                            Button(action: {
+                                if inSelectMode {
+                                    onSelectToggle()
+                                } else if item.type == .note {
+                                    showDetail()
+                                } else if let onBeginInlineEdit {
+                                    onBeginInlineEdit(item.id)
+                                } else {
+                                    showDetail()
+                                }
+                            }) {
+                                rowContent
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityIdentifier("item.row.\(item.type.rawValue).\(item.id.uuidString)")
                         }
-                        .buttonStyle(.plain)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityIdentifier("item.row.\(item.type.rawValue).\(item.id.uuidString)")
+                    } else {
+                        rowContent
                     }
-                } else {
-                    rowContent
+                    if showMetadata {
+                        ForEach(propertyLines ?? supplementalProperties) { property in
+                            propertyControl(property)
+                        }
+                    }
                 }
 
                 if inSelectMode {
@@ -343,6 +350,73 @@ struct ItemRow: View {
         }
     }
 
+    private func propertyLabel(_ property: PropertyLine) -> some View {
+        HStack(spacing: 8) {
+            Text(property.label).foregroundStyle(.secondary)
+            if let field = property.field, [.checkbox, .select, .multiSelect].contains(field.kind) {
+                DatabaseValueLabel(field: field, raw: property.raw, compact: true)
+            } else if property.id == "done" || property.id == "flag" {
+                let active = property.raw == "true"
+                Image(systemName: property.id == "flag" ? (active ? "flag.fill" : "flag")
+                      : (active ? "checkmark.square.fill" : "square"))
+                    .foregroundStyle(active ? Color.primary : Color.secondary)
+                    .accessibilityLabel(property.value)
+            } else {
+                Text(property.value)
+                    .multilineTextAlignment(.leading)
+                    .foregroundStyle(property.overdue ? Color.red : .primary)
+            }
+        }
+        .font(.subheadline)
+        .lineLimit(2)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private func propertyControl(_ property: PropertyLine) -> some View {
+        let id = "item.property." + item.id.uuidString.lowercased() + "." + property.id.lowercased()
+        if let field = property.field, !isReadOnly, !inSelectMode, onPick == nil,
+           !item.hasCustomPropertyStorageConflict, [.checkbox, .select].contains(field.kind) {
+            let label = propertyLabel(property).frame(minHeight: 30).contentShape(Rectangle())
+            if field.kind == .checkbox {
+                Button { writeProperty(property.raw == "true" ? "false" : "true", field: field) } label: { label }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier(id)
+            } else {
+                Menu {
+                    ForEach(field.options) { option in
+                        Button {
+                            writeProperty(option.id.uuidString, field: field)
+                        } label: {
+                            if UUID(uuidString: property.raw) == option.id {
+                                Label(option.name, systemImage: "checkmark")
+                            } else {
+                                Text(option.name)
+                            }
+                        }.accessibilityIdentifier(id + "." + option.id.uuidString.lowercased())
+                    }
+                    Button("Clear", systemImage: "xmark") { writeProperty("", field: field) }
+                        .accessibilityIdentifier(id + ".clear")
+                } label: {
+                    ViewThatFits(in: .horizontal) {
+                        label.fixedSize()
+                        label
+                    }
+                }
+                .menuIndicator(.hidden)
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(id)
+            }
+        } else {
+            propertyLabel(property)
+        }
+    }
+
+    private func writeProperty(_ raw: String, field: DatabaseField) {
+        if !store.applyDatabaseValueSync(raw, field: field, itemID: item.id) {
+            onMutationFailure("Couldn’t update " + field.name + ".")
+        }
+    }
+
     private var rowContent: some View {
         let references = MarkdownMediaReference.distinctReferences(in: item.body)
         let showsAttachments = onPick == nil && !isReadOnly && !inSelectMode && !references.isEmpty
@@ -357,28 +431,6 @@ struct ItemRow: View {
                     if showMetadata {
                         if propertyLines == nil {
                             ItemMetaLine(item: item, isOverdue: isOverdue, todayListName: todayListName)
-                        }
-                        ForEach(propertyLines ?? supplementalProperties) { property in
-                            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                Text(property.label).foregroundStyle(.secondary)
-                                Spacer(minLength: 0)
-                                if let field = property.field, [.checkbox, .select, .multiSelect].contains(field.kind) {
-                                    DatabaseValueLabel(field: field, raw: property.raw)
-                                } else if property.id == "done" || property.id == "flag" {
-                                    let active = property.raw == "true"
-                                    Image(systemName: property.id == "flag" ? (active ? "flag.fill" : "flag")
-                                          : (active ? "checkmark.square.fill" : "square"))
-                                        .foregroundStyle(active ? Color.primary : Color.secondary)
-                                        .accessibilityLabel(property.value)
-                                } else {
-                                    Text(property.value)
-                                        .multilineTextAlignment(.trailing)
-                                        .foregroundStyle(property.overdue ? Color.red : .primary)
-                                }
-                            }
-                            .font(.subheadline)
-                            .lineLimit(2)
-                            .accessibilityElement(children: .combine)
                         }
                         if noteSort != nil { noteOrigin }
                     }

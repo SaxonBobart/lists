@@ -279,6 +279,24 @@ enum OptionColor: String, CaseIterable {
         }
     }
 
+    // A stronger shade of the fill keeps small labels readable in both appearances.
+    func ink(_ scheme: ColorScheme) -> Color {
+        let shades: (Int, Int) = switch self {
+        case .gray: (0x48484A, 0xD1D1D6)
+        case .orange: (0x8B4000, 0xFFBB72)
+        case .green: (0x146431, 0x79E69A)
+        case .purple: (0x77258F, 0xE5A5FF)
+        case .blue: (0x004EAA, 0x92C8FF)
+        case .pink: (0xA70F48, 0xFF9CB9)
+        case .teal: (0x00616B, 0x87E4EB)
+        case .red: (0xAC221F, 0xFF9993)
+        case .yellow: (0x755400, 0xFFE278)
+        case .indigo: (0x4333A0, 0xBFB6FF)
+        }
+        let rgb = scheme == .dark ? shades.1 : shades.0
+        return Color(red: Double(rgb >> 16) / 255, green: Double((rgb >> 8) & 255) / 255, blue: Double(rgb & 255) / 255)
+    }
+
     // Native menu rows template SF Symbols, dropping their individual tints.
     @MainActor var menuSwatch: Image {
         let size = CGSize(width: 16, height: 16)
@@ -333,20 +351,20 @@ private struct OptionColorMenu: View {
 struct DatabaseOptionBadge: View {
     let field: DatabaseField
     let id: UUID
+    @Environment(\.colorScheme) private var scheme
     var removable = false
 
     var body: some View {
         let option = field.options.first { $0.id == id }
-        let color = option.map { OptionColor.resolve($0, in: field).tint } ?? .gray
+        let color = option.map { OptionColor.resolve($0, in: field) } ?? .gray
         HStack(spacing: 5) {
-            Circle().fill(color).frame(width: 7, height: 7).accessibilityHidden(true)
             Text(option?.name ?? "Unavailable option").lineLimit(2)
             if removable { Image(systemName: "xmark").font(.caption2.weight(.semibold)) }
         }
         .font(.subheadline.weight(.medium))
-        .foregroundStyle(.primary)
+        .foregroundStyle(color.ink(scheme))
         .padding(.horizontal, 8).padding(.vertical, 3)
-        .background(color.opacity(0.16), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .background(color.tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
     }
 }
 
@@ -379,7 +397,9 @@ struct DatabaseValueLabel: View {
                 .foregroundStyle(checked ? Color.primary : Color.secondary)
                 .accessibilityLabel(checked ? "Checked" : "Unchecked")
         default:
-            if raw.isEmpty || raw == "[]" && field.kind == .multiSelect {
+            if raw.isEmpty && field.kind == .checkbox {
+                Image(systemName: "square").foregroundStyle(.secondary).accessibilityLabel("Unchecked")
+            } else if raw.isEmpty || raw == "[]" && field.kind == .multiSelect {
                 Text("Empty").foregroundStyle(.tertiary)
             } else if field.kind == .select || field.kind == .multiSelect {
                 Text("Unavailable option").foregroundStyle(.secondary)

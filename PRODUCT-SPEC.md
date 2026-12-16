@@ -337,7 +337,9 @@ keeps existing categories and properties unless explicitly changed.
 The editor summarizes these settings and shows how many items match. In
 Properties people order or hide fields. Title stays first. Saved List and
 Columns rows show the chosen values beneath the title in that order, omitting
-blank values and the grouping property. Filter and Sort have
+blank values and the grouping property except for custom checkboxes and
+single-select fields. Tap these directly in lists and boards to edit them,
+including when the value determines the column. Filter and Sort have
 separate controls. A saved select filter displays its option whether the file
 contains a name or a stable identifier. Calendar shows the date source and
 filters. Switching layouts preserves the other settings. A blank name on a

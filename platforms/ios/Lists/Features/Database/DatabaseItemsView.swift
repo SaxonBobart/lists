@@ -278,6 +278,7 @@ private struct DatabaseItemsContent: View {
                 Section {
                     ForEach(group.rows) { row in
                         itemRow(row)
+                            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                     }
                 } header: { if !group.title.isEmpty { groupLabel(group) } }
             }
@@ -433,13 +434,20 @@ private struct DatabaseItemsContent: View {
     }
 
     private func propertyLines(for item: Item) -> [ItemRow.PropertyLine] {
-        keys.compactMap { key in
-            guard key != "title", key != view.groupBy else { return nil }
+        var visible = keys
+        if let group = view.groupBy, !visible.contains(group),
+           fields.contains(where: { $0.key == group && [.checkbox, .select].contains($0.kind) }) {
+            visible.insert(group, at: 0)
+        }
+        return visible.compactMap { key in
+            let field = fields.first { $0.key == key }
+            let editable = field?.kind == .checkbox || field?.kind == .select
+            guard key != "title", key != view.groupBy || editable else { return nil }
             let raw = DatabaseSchema.raw(key, item: item, list: list, fields: fields)
-            guard !raw.isEmpty else { return nil }
+            guard !raw.isEmpty || (editable && item.parentId == nil) else { return nil }
             return .init(id: key, label: DatabaseSchema.label(key, fields: fields),
                          value: display(key, item: item), overdue: key == "date" && item.isOverdue(),
-                         field: fields.first { $0.key == key }, raw: raw)
+                         field: field, raw: raw)
         }
     }
 

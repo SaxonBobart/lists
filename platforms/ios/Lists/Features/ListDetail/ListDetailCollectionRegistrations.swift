@@ -256,7 +256,8 @@ extension ListDetailCollectionView.Coordinator {
                     showSubItemIndicator: false,
                     showMetadata: !isDestinationMode,
                     supplementalProperties: parent.rowFields.compactMap { field in
-                        guard let value = DatabaseSchema.property(field, in: item)?.value, !value.isEmpty else { return nil }
+                        let value = DatabaseSchema.property(field, in: item)?.value ?? ""
+                        guard !value.isEmpty || (item.parentId == nil && (field.kind == .checkbox || field.kind == .select)) else { return nil }
                         return ItemRow.PropertyLine(id: field.key, label: field.name, value: field.displayValue(value), field: field, raw: value)
                     },
                     inSelectMode: inSelectMode,
