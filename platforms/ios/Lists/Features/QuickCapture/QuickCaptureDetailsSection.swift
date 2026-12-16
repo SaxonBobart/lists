@@ -13,11 +13,7 @@ struct QuickCaptureDetailsSection: View {
     var body: some View {
         Section("Organization") {
             if showsCompletable {
-                Toggle(isOn: $completable) {
-                    DetailFormRowLabel(title: "Completable", systemImage: "checkmark.circle")
-                }
-                .tint(.green)
-                .accessibilityIdentifier("quickcapture.completable")
+                CaptureCompletableToggle(completable: $completable)
             }
 
             Toggle(isOn: $flagged) {
@@ -47,15 +43,37 @@ struct QuickCaptureDetailsSection: View {
             }
             .padding(.vertical, 2)
 
-            Button(action: onShowSectionPicker) {
-                DetailFormDisclosureRowLabel(
-                    title: "Section",
-                    value: section.flatMap(sectionDisplayName) ?? "None",
-                    systemImage: "square.dashed"
-                )
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("quickcapture.section")
+            CaptureSectionButton(name: section.flatMap(sectionDisplayName), onShowSectionPicker: onShowSectionPicker)
         }
+    }
+}
+
+struct CaptureSectionButton: View {
+    let name: String?
+    let onShowSectionPicker: () -> Void
+
+    var body: some View {
+        Button(action: onShowSectionPicker) {
+            DetailFormDisclosureRowLabel(
+                title: "Section",
+                value: name ?? "None",
+                systemImage: "square.dashed"
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("quickcapture.section")
+    }
+}
+
+struct CaptureCompletableToggle: View {
+    @Binding var completable: Bool
+
+    var body: some View {
+        Toggle(isOn: $completable) {
+            DetailFormRowLabel(title: "Completable", systemImage: "checkmark.circle")
+        }
+        .tint(.green)
+        .accessibilityIdentifier("quickcapture.completable")
     }
 }

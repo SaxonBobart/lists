@@ -529,8 +529,10 @@ recovery retry and 30-day retention. Files supports restoring individual files.
 
 ## Quick Capture
 
-Add opens one draft in the chosen list, section and calendar slot. Task starts
-with a title, optional notes and Remind Me. A due date can be silent. Choosing
+Add opens one draft in the chosen list, section and calendar slot. On iPhone
+the title is followed by the destination, quick actions and Section. Date,
+time, reminder and alarm are editable directly in the sheet. Events also
+offer Completable. A due date can be silent. Choosing
 a reminder sets an explicit alert and shows the time after any early offset.
 Past reminder times show a warning. Event starts with its span, All Day and
 Reminder. Moving the start keeps the duration.
@@ -543,8 +545,9 @@ and Notes starts a note. These defaults are editable. They apply only to
 the initial blank draft and never override a copied item's own settings.
 Cancelling an untouched draft needs no confirmation.
 
-Note starts with a title and the live Markdown body. Return moves into the
-visible body. A multiline title paste puts the following paragraphs before
+On iPhone a blank note starts with just a title field. On other platforms
+the live Markdown body starts visible. Return moves into a visible body.
+A multiline title paste reveals the body and puts the following paragraphs before
 existing notes. A body-only note uses up to 72 characters of its first
 nonempty line as its title and keeps the original body. Changing type keeps
 text, destination and chosen dates. Visiting Event alone leaves an undated
@@ -556,8 +559,9 @@ Unsaved files preview from private temporary copies. Saving brings only
 referenced files into the library. A note containing just an attachment
 uses its label as the title. Changing lists rebases relative links.
 
-The list stays visible. Details exposes the remaining schedule and organization
-fields. Both **Add** and **Add and Open** save one document. Replacing a changed draft
+The list stays visible. On iPhone the list's custom properties can collapse
+independently. Other platforms use Details for additional fields.
+Both **Add** and **Add and Open** save one document. Replacing a changed draft
 with a copied item requires confirmation. Pasted edits preserve custom fields,
 unknown frontmatter, and exclusions for an unchanged recurrence rule.
 

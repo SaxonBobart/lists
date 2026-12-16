@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// One draft survives type changes. The common actions for each type are
-/// visible immediately, with the rest of the form behind Details.
+/// One draft survives type changes. On iPhone the destination and schedule
+/// stay directly editable alongside the list’s custom properties.
 struct QuickCaptureSheet: View {
     let store: ItemStore
     let initialSchedule: CalendarCaptureSchedule?
@@ -247,14 +247,6 @@ struct QuickCaptureSheet: View {
                 )
             }
         }
-        if phoneProperties {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button(showsDetails ? "Hide Details" : "Show Details",
-                       systemImage: "slider.horizontal.3", action: toggleDetails)
-                    .tint(showsDetails ? ListsTokens.accent : ListsTokens.neutralControlTint)
-                    .accessibilityIdentifier("quickcapture.details")
-            }
-        }
         if ItemClipboard.shared.canPaste {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Paste", systemImage: "doc.on.clipboard", action: requestPaste)
@@ -308,19 +300,21 @@ struct QuickCaptureSheet: View {
                 QuickCaptureViewDefaults(values: $draft.viewProperties, endEditing: endEditing)
             }
 
-            if draft.selectedType == .event || showsDetails || showsSchedule {
-                ItemScheduleFields(store: store, draft: $draft, expandedPicker: $expandedPicker,
-                                   showsDetails: showsDetails, idPrefix: "quickcapture", endEditing: endEditing)
-            } else if draft.hasDate {
-                let item = draft.makeItem()
-                let fire = draft.hasReminder ? NotificationScheduler.effectiveFireDate(for: item) : nil
-                ReminderTimeline(fire: fire) { now in
-                    if let schedule = ScheduleSummary(item, now: now) {
-                        compactSchedule(schedule)
+            if !phoneProperties {
+                if draft.selectedType == .event || showsDetails || showsSchedule {
+                    ItemScheduleFields(store: store, draft: $draft, expandedPicker: $expandedPicker,
+                                       showsDetails: showsDetails, idPrefix: "quickcapture", endEditing: endEditing)
+                } else if draft.hasDate {
+                    let item = draft.makeItem()
+                    let fire = draft.hasReminder ? NotificationScheduler.effectiveFireDate(for: item) : nil
+                    ReminderTimeline(fire: fire) { now in
+                        if let schedule = ScheduleSummary(item, now: now) {
+                            compactSchedule(schedule)
+                        }
                     }
+                } else if draft.selectedType == .task {
+                    Section { reminderMenu() }
                 }
-            } else if !phoneProperties && draft.selectedType == .task {
-                Section { reminderMenu() }
             }
 
             Section {
@@ -328,30 +322,36 @@ struct QuickCaptureSheet: View {
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 0) {
                             destinationMenu
-                            if !showsDetails { quickPropertyActions }
+                            quickPropertyActions
                         }
                         VStack(alignment: .leading, spacing: 0) {
                             destinationMenu
-                            if !showsDetails { HStack(spacing: 0) { quickPropertyActions } }
+                            HStack(spacing: 0) { quickPropertyActions }
                         }
                     }
                     .listRowInsets(EdgeInsets(top: 5, leading: 20, bottom: 5, trailing: 20))
-                    if !showsDetails && (tagFocusToken > 0 || !draft.tags.isEmpty) {
+                    if tagFocusToken > 0 || !draft.tags.isEmpty {
                         TagInputView(tags: $draft.tags, focusToken: tagFocusToken, onEditingChanged: { editing in
                             if !editing { tagFocusToken = 0 }
                         })
                         .accessibilityIdentifier("quickcapture.tags")
                     }
+                    CaptureSectionButton(name: draft.section.flatMap(sectionDisplayName)) {
+                        endEditing()
+                        showSectionPicker = true
+                    }
+                    if draft.selectedType == .event {
+                        CaptureCompletableToggle(completable: $draft.completable)
+                    }
                 } else {
                     destinationMenu
                     detailsButton
                 }
-            } footer: {
-                if phoneProperties, !showsDetails, let summary {
-                    Text(summary)
-                }
             }
-            if showsDetails {
+            if phoneProperties {
+                ItemScheduleFields(store: store, draft: $draft, expandedPicker: $expandedPicker,
+                                   showsDetails: true, idPrefix: "quickcapture", endEditing: endEditing)
+            } else if showsDetails {
                 QuickCaptureDetailsSection(
                     showsCompletable: draft.selectedType == .event,
                     completable: $draft.completable,
@@ -492,7 +492,7 @@ struct QuickCaptureSheet: View {
 
     private func compactSchedule(_ schedule: ScheduleSummary) -> some View {
         Section {
-            if !phoneProperties && offersSchedulePresets && clipboardPayload == nil && schedule.snooze == nil &&
+            if offersSchedulePresets && clipboardPayload == nil && schedule.snooze == nil &&
                 schedule.repeats == nil && draft.earlyPreset == .none && !schedule.isPastReminder &&
                 draft.hasReminder == draft.hasTime {
                 reminderMenu(summary: schedule)
@@ -544,12 +544,10 @@ struct QuickCaptureSheet: View {
     private var summary: String? {
         var fields: [String] = []
         if let section = draft.section.flatMap(sectionDisplayName) { fields.append(section) }
-        if !phoneProperties {
-            if draft.flagged { fields.append("Flagged") }
-            if draft.priority != .none { fields.append(draft.priority.rawValue.capitalized + " priority") }
-        }
+        if draft.flagged { fields.append("Flagged") }
+        if draft.priority != .none { fields.append(draft.priority.rawValue.capitalized + " priority") }
         if draft.completable && draft.selectedType == .event { fields.append("Completable") }
-        if !phoneProperties { fields += draft.tags.map { "#" + $0 } }
+        fields += draft.tags.map { "#" + $0 }
         return fields.isEmpty ? nil : fields.joined(separator: " · ")
     }
 
