@@ -178,7 +178,7 @@ struct DocumentNavigatorSheet: View {
 
     private var tabBar: some View {
         HStack(spacing: 0) {
-            ForEach(DocumentNavigatorTab.allCases) { tab in
+            ForEach(DocumentNavigatorTab.allCases.filter { UIDevice.current.userInterfaceIdiom != .phone || $0 != .attachments }) { tab in
                 let count = tab.count(outline: outline.count + childItems.count + (parentItem == nil ? 0 : 1), links: links.count + backlinks.count)
                 Button {
                     withAnimation(reduceMotion ? nil : .smooth) { selectedTab = tab }

@@ -23,6 +23,7 @@ public struct ItemList: Equatable, Hashable, Identifiable, Sendable {
     /// had sections defined; old `.list.yml` files decode this as empty.
     public var sections: [ListSection]
     public var databaseFields: [DatabaseField] = []
+    public var defaultViewID: UUID? = nil
     public var databaseViews: [DatabaseView] = []
 
     public enum ListColor: String, Codable, Sendable, CaseIterable {
@@ -89,6 +90,7 @@ extension ItemList: Codable {
         case lamport
         case sections
         case databaseFields = "database_fields"
+        case defaultViewID = "default_view_id"
         case databaseViews = "database_views"
     }
 
@@ -106,6 +108,7 @@ extension ItemList: Codable {
         self.lamport         = try c.decodeIfPresent(Int64.self, forKey: .lamport) ?? 0
         self.sections        = try c.decodeIfPresent([ListSection].self, forKey: .sections) ?? []
         self.databaseFields = try c.decodeIfPresent([DatabaseField].self, forKey: .databaseFields) ?? []
+        defaultViewID = try c.decodeIfPresent(UUID.self, forKey: .defaultViewID)
         self.databaseViews = try c.decodeIfPresent([DatabaseView].self, forKey: .databaseViews) ?? []
         guard Set(databaseFields.map(\.id)).count == databaseFields.count,
               Set(databaseViews.map(\.id)).count == databaseViews.count,
@@ -130,6 +133,7 @@ extension ItemList: Codable {
         try c.encode(lamport, forKey: .lamport)
         if !sections.isEmpty { try c.encode(sections, forKey: .sections) }
         if !databaseFields.isEmpty { try c.encode(databaseFields, forKey: .databaseFields) }
+        try c.encodeIfPresent(defaultViewID, forKey: .defaultViewID)
         if !databaseViews.isEmpty { try c.encode(databaseViews, forKey: .databaseViews) }
     }
 

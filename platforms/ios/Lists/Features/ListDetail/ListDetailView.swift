@@ -105,6 +105,11 @@ struct ListDetailView: View {
     @State private var editingItemId: UUID?
     /// Section key whose header is being renamed inline. Set by "New Section"
     /// (so you name it in place); cleared when the rename finishes.
+    @State private var localListViewID = UUID()
+    @State private var phoneSelection: UUID?
+    private var phone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+    private var viewList: ItemList { phone ? list.includingListView(id: localListViewID) : list }
+
     @State private var editingSectionKey: String?
     /// IDs of just-completed items kept visible during the linger window so
     /// the row can fade out instead of vanishing instantly. Cleared when the
@@ -346,9 +351,13 @@ struct ListDetailView: View {
                             onDeleteList: { showingDeleteConfirm = true },
                             viewMode: effectiveViewMode,
                             hasEvents: store.items.contains { $0.listId == list.id && $0.deletedAt == nil && $0.type == .event },
-                            viewActions: list.databaseViews.isEmpty ? ListViewActions(
+                            viewActions: !showsSavedViewTabs ? ListViewActions(
                                 setLayout: chooseAllLayout, newView: newSavedView,
-                                editProperties: { showingDatabaseManager = true }) : nil,
+                                editProperties: { showingDatabaseManager = true },
+                                edit: phone ? { editingSavedView = preferredDatabaseView } : nil,
+                                duplicate: {
+                                    editingSavedView = preferredDatabaseView?.duplicate(in: viewList.databaseViews)
+                                }) : nil,
                             selectsInList: selectedDatabaseView != nil || effectiveViewMode == .calendar || effectiveViewMode == .table,
                             onPaste: {
                                 Task {
@@ -413,9 +422,10 @@ struct ListDetailView: View {
             DatabaseViewManager(store: store, listID: list.id, showsViews: false) { selectSavedView($0) }
         }
         .sheet(item: $editingSavedView) { view in
-            DatabaseViewEditor(view: view, fields: store.databaseFields(in: list), list: list, items: store.items,
-                               isNew: !list.databaseViews.contains { $0.id == view.id }) { updated in
+            DatabaseViewEditor(view: view, fields: store.databaseFields(in: list), list: viewList, items: store.items,
+                               isNew: !viewList.databaseViews.contains { $0.id == view.id }) { updated in
                 guard var latest = store.lists.first(where: { $0.id == list.id }) else { throw CocoaError(.fileNoSuchFile) }
+                if phone { latest = latest.includingListView(id: localListViewID) }
                 if let index = latest.databaseViews.firstIndex(where: { $0.id == updated.id }) { latest.databaseViews[index] = updated }
                 else { latest.databaseViews.append(updated) }
                 try await store.updateList(latest)
@@ -563,7 +573,7 @@ struct ListDetailView: View {
     }
 
     private var showsSavedViewTabs: Bool {
-        !list.databaseViews.isEmpty && !isDestinationModeActive && !inSelectMode
+        (phone ? viewList.databaseViews.count > 1 : !list.databaseViews.isEmpty) && !isDestinationModeActive && !inSelectMode
     }
 
     private func chooseAllLayout(_ mode: ListViewPreferences.ViewMode) {
@@ -579,9 +589,10 @@ struct ListDetailView: View {
     }
 
     private var savedViewTabs: some View {
-        SavedViewTabs(
-            views: list.databaseViews,
-            selectedID: selectedDatabaseView?.id,
+        let manage: ((DatabaseView, SavedViewTabs.Action) -> Void)? = phone ? { manageView($0, action: $1) } : nil
+        return SavedViewTabs(
+            views: viewList.databaseViews,
+            selectedID: preferredDatabaseView?.id,
             tint: ListsTokens.listColor(list.color),
             allLayout: allLayout,
             availableLayouts: ListViewPreferences.ViewMode.availableForUserList(hasSections: !list.sections.isEmpty),
@@ -594,12 +605,20 @@ struct ListDetailView: View {
                 Task {
                     do {
                         guard var latest = store.lists.first(where: { $0.id == list.id }) else { return }
+                        if phone {
+                            latest = latest.includingListView(id: localListViewID)
+                            guard latest.databaseViews.count > 1 else { return }
+                        }
+                        let wasSelected = preferredDatabaseView?.id == view.id
                         latest.databaseViews.removeAll { $0.id == view.id }
-                        if selectedDatabaseView?.id == view.id { selectSavedView(nil) }
+                        if latest.defaultViewID == view.id { latest.defaultViewID = latest.databaseViews.first?.id }
                         try await store.updateList(latest)
+                        if wasSelected { selectSavedView(nil) }
                     } catch { rowMutationError = error.localizedDescription }
                 }
             },
+            defaultID: viewList.defaultViewID,
+            onManage: manage,
             fields: store.databaseFields(in: list),
             onGroup: { view, key in
                 Task {
@@ -616,11 +635,28 @@ struct ListDetailView: View {
         .background(Color(.systemBackground))
     }
 
-    /// Switching tabs never changes "All": its layout is the list's own
-    /// setting, chosen only from the All tab.
+    private func manageView(_ view: DatabaseView, action: SavedViewTabs.Action) {
+        Task {
+            guard let current = store.lists.first(where: { $0.id == list.id }) else { return }
+            var latest = current.includingListView(id: localListViewID)
+            guard let index = latest.databaseViews.firstIndex(where: { $0.id == view.id }) else { return }
+            switch action {
+            case .makeDefault:
+                latest.defaultViewID = view.id
+            case .moveLeft, .moveRight:
+                let target = index + (action == .moveLeft ? -1 : 1)
+                guard latest.databaseViews.indices.contains(target) else { return }
+                latest.databaseViews.swapAt(index, target)
+            }
+            do { try await store.updateList(latest) }
+            catch { rowMutationError = error.localizedDescription }
+        }
+    }
+
     private func selectSavedView(_ view: DatabaseView?) {
         openingView = nil
-        prefs.selectSavedView(view?.id, for: list.id)
+        if phone { phoneSelection = view?.id }
+        else { prefs.selectSavedView(view?.id, for: list.id) }
     }
 
     /// The custom date property a saved Calendar view places items by.
@@ -630,10 +666,23 @@ struct ListDetailView: View {
     }
 
     private var selectedDatabaseView: DatabaseView? {
-        inSelectMode ? nil : preferredDatabaseView
+        guard !inSelectMode, let view = preferredDatabaseView else { return nil }
+        // Keep inline editing, hierarchy and drag targets for a plain List.
+        if phone, view.layout == "list", view.filters.isEmpty, view.sorts.isEmpty,
+           view.groupBy == nil, view.newItemType == nil { return nil }
+        return view
     }
 
     private var preferredDatabaseView: DatabaseView? {
+        if phone {
+            let model = viewList
+            let linked = openingView?.id == list.id ? openingView?.viewID : nil
+            let legacy = list.defaultViewID == nil ? prefs.savedViewID(for: list.id) : nil
+            for id in [linked, phoneSelection, legacy, model.defaultViewID].compactMap({ $0 }) {
+                if let view = model.databaseViews.first(where: { $0.id == id }) { return view }
+            }
+            return model.databaseViews.first
+        }
         if let openingView, openingView.id == list.id {
             return list.databaseViews.first { $0.id == openingView.viewID }
         }
@@ -655,6 +704,7 @@ struct ListDetailView: View {
     }
     /// The layout of the "All" tab — the list's own setting.
     private var allLayout: ListViewPreferences.ViewMode {
+        if phone { return .list }
         let requested = prefs.viewMode(for: list.id)
         if requested == .columns && list.sections.isEmpty {
             return .list

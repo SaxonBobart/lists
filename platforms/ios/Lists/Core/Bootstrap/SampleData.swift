@@ -4,6 +4,47 @@ import UIKit
 /// Rendering fixtures for tests, isolated debug launches and the explicit
 /// Load Sample Library action. Never inserted into a new personal library.
 public enum SampleData {
+    /// Explicit, additive examples for a personal library. Never replace an existing list.
+    @MainActor static func addWeekendSamples(to store: ItemStore, now: Date = .now) async throws {
+        let position = (store.lists.map(\.position).max() ?? 0) + 1
+        let packing = ItemList(id: UUID().uuidString, name: "Packing list", icon: "suitcase.fill",
+                               color: .orange, createdAt: now, modifiedAt: now, position: position)
+        var trip = ItemList(id: UUID().uuidString, name: "Weekend away", icon: "mountain.2.fill",
+                            color: .teal, createdAt: now, modifiedAt: now, position: position + 1)
+            .includingListView(id: UUID())
+        let status = DatabaseField(name: "Status", kind: .select,
+            options: ["Ideas", "Planned", "Booked"].map { DatabaseOption(name: $0) })
+        trip.databaseFields = [status]
+        var board = DatabaseView()
+        board.layout = "columns"
+        board.name = "Board"
+        board.groupBy = status.key
+        var table = DatabaseView()
+        table.columns = ["title", status.key, "date"]
+        var calendar = DatabaseView()
+        calendar.name = "Calendar"
+        calendar.layout = "calendar"
+        trip.databaseViews += [board, table, calendar]
+        try await store.addList(packing)
+        for (index, title) in ["Walking shoes", "Water bottles", "Rain jackets", "Camera", "Phone charger", "Picnic blanket"].enumerated() {
+            try await store.add(Item(type: .task, title: title, listId: packing.id, sortIndex: index))
+        }
+        try await store.addList(trip)
+        let stops = ["Coastal walk", "Book the ferry", "Beach cabin", "Lighthouse picnic", "Farmers market", "Sunset lookout"]
+        for (index, title) in stops.enumerated() {
+            var item = Item(type: index == 0 ? .note : .task, title: title, listId: trip.id, sortIndex: index)
+            if index == 0 {
+                item.setNoteEmoji("🌊")
+                item.body = "## North headland\nStart at the old boat ramp and follow the cliff track.\n\n## On the way back\n- [ ] Check the tide\n- [ ] Stop at the bakery"
+            } else {
+                item.due = Calendar.current.date(byAdding: .day, value: index, to: now)
+                item.dueAllDay = true
+            }
+            _ = DatabaseSchema.set(status.options[index % 3].id.uuidString, field: status, in: &item)
+            try await store.add(item)
+        }
+    }
+
     /// Local, previewable files for the explicit sample-library loader and isolated UI checks.
     @MainActor
     static func prepareAttachmentSamples(at root: URL) async throws {

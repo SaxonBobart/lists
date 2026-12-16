@@ -311,6 +311,8 @@ struct QuickCaptureSheet: View {
                 draft: $draft,
                 bridge: bridge,
                 session: editingSession,
+                tagFocusToken: $tagFocusToken,
+                onEditSchedule: { endEditing(); quickSchedule = true },
                 onBeginTitle: dismissFormatPanel,
                 onFormat: { session in withFormAnimation { formatSession = session } }
             )
@@ -344,12 +346,6 @@ struct QuickCaptureSheet: View {
                         }
                     }
                     .listRowInsets(EdgeInsets(top: 5, leading: 20, bottom: 5, trailing: 10))
-                    if tagFocusToken > 0 || !draft.tags.isEmpty {
-                        TagInputView(tags: $draft.tags, focusToken: tagFocusToken, onEditingChanged: { editing in
-                            if !editing { tagFocusToken = 0 }
-                        })
-                        .accessibilityIdentifier("quickcapture.tags")
-                    }
                     if draft.selectedType == .event {
                         CaptureCompletableToggle(completable: $draft.completable)
                     }
@@ -363,7 +359,16 @@ struct QuickCaptureSheet: View {
                 }
             }
             if phoneProperties {
-                if draft.hasScheduledDate { scheduleSummary }
+                if draft.hasReminder {
+                    let item = draft.makeItem()
+                    ReminderTimeline(fire: NotificationScheduler.effectiveFireDate(for: item)) { now in
+                        if let schedule = ScheduleSummary(item, now: now) {
+                            ScheduleDeliveryFooter(store: store, isAlarm: schedule.isAlarm,
+                                                   pastReminder: schedule.isPastReminder, idPrefix: "quickcapture")
+                                .font(.footnote).listRowBackground(Color.clear)
+                        }
+                    }
+                }
             } else if showsDetails {
                 QuickCaptureDetailsSection(
                     showsCompletable: draft.selectedType == .event,
@@ -528,15 +533,14 @@ struct QuickCaptureSheet: View {
 
     private func compactSchedule(_ schedule: ScheduleSummary) -> some View {
         Section {
-            if !phoneProperties && offersSchedulePresets && clipboardPayload == nil && schedule.snooze == nil &&
+            if offersSchedulePresets && clipboardPayload == nil && schedule.snooze == nil &&
                 schedule.repeats == nil && draft.earlyPreset == .none && !schedule.isPastReminder &&
                 draft.hasReminder == draft.hasTime {
                 reminderMenu(summary: schedule)
             } else {
                 ScheduleSummaryButton(summary: schedule, identifier: "quickcapture.schedule") {
                     endEditing()
-                    if phoneProperties { quickSchedule = true }
-                    else { withFormAnimation { showsSchedule = true } }
+                    withFormAnimation { showsSchedule = true }
                 }
             }
         } footer: {

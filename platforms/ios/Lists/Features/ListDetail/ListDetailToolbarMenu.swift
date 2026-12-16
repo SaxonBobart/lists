@@ -31,7 +31,18 @@ struct ListDetailToolbarMenu: View {
                     .disabled(isMoving)
             }
             Divider()
-            if let viewActions { viewMenu(viewActions).disabled(isMoving) }
+            if let actions = viewActions {
+                if let edit = actions.edit {
+                    Button("New View", systemImage: "plus", action: actions.newView)
+                        .accessibilityIdentifier("list.menu.view.new").disabled(isMoving)
+                    Button("Edit View", systemImage: "pencil", action: edit)
+                        .accessibilityIdentifier("list.menu.view.edit").disabled(isMoving)
+                    Button("Duplicate View", systemImage: "plus.square.on.square", action: actions.duplicate)
+                        .accessibilityIdentifier("list.menu.view.duplicate").disabled(isMoving)
+                    Button("Edit Properties", systemImage: "slider.horizontal.3", action: actions.editProperties)
+                        .accessibilityIdentifier("list.menu.view.properties").disabled(isMoving)
+                } else { viewMenu(actions).disabled(isMoving) }
+            }
             if viewMode != .calendar {
                 sortMenuSection
                 showCompletedButton
@@ -201,4 +212,6 @@ struct ListViewActions {
     let setLayout: (ListViewPreferences.ViewMode) -> Void
     let newView: () -> Void
     let editProperties: () -> Void
+    var edit: (() -> Void)? = nil
+    var duplicate: () -> Void = {}
 }

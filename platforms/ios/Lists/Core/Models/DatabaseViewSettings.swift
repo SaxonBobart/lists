@@ -120,3 +120,19 @@ extension DatabaseFilter {
         needsValue && fields.contains { $0.key == field && $0.kind == .number } && DatabaseSchema.number(value) == nil
     }
 }
+
+extension ItemList {
+    /// A legacy list has a native List in addition to its saved views.
+    /// Materialize it only as part of an explicit view change.
+    func includingListView(id: UUID) -> ItemList {
+        guard defaultViewID == nil || databaseViews.isEmpty else { return self }
+        var copy = self
+        var base = DatabaseView()
+        base.id = id
+        base.layout = "list"
+        base.name = base.suggestedName(layoutName: "List", existing: databaseViews)
+        copy.databaseViews.insert(base, at: 0)
+        copy.defaultViewID = id
+        return copy
+    }
+}

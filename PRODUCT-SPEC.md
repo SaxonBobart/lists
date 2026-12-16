@@ -74,7 +74,8 @@ This is the single behavior standard for the app. iOS is the source of truth for
   source in Recently Deleted, independently of child-item hierarchy. Move
   Up/Down menus are absent. Repeated imports retain both copies without
   replacing the source. Export retains bytes and ordering metadata.
-- Settings → Data → Load Sample Library includes an Attachment samples list
+- On iPhone, Settings → Data → Add Sample Lists creates fresh Packing list and Weekend away examples alongside existing lists.
+- Replace Library (Debug) includes an Attachment samples list
   with previewable local PDF/image attachments, child note/task rows, a note
   with attachments and no children, and an unlinked PDF between normal items.
   File moves demonstrates a real file moved between collections. Files are generated offline in the existing
@@ -337,7 +338,16 @@ separate controls. A saved select filter displays its option whether the file
 contains a name or a stable identifier. Calendar shows the date source and
 filters. Switching layouts preserves the other settings. A blank name on a
 new view uses the layout name with a number when needed.
-The selected view is device-local. A list without saved views begins with its
+On iPhone each list starts with one List view. More offers New View,
+Edit View, Duplicate View and Edit Properties. Tabs appear with a second
+view. Tap the current tab or hold a tab to edit, duplicate, move, set the
+default or delete it. The views share items and keep their own filters,
+sorts and grouping. A plain List keeps inline editing and dragging.
+Opening an older list does not rewrite it. Its first view edit saves the
+base List alongside the existing named views. The default opens on return
+unless a link requests another view.
+
+On other platforms, the selected view is device-local. A list without saved views begins with its
 contents. More → View As offers the layout, Edit Properties and New View.
 Once a list has a saved view, tabs under the title show All, the saved views
 and a plus. Tap the current tab or hold any tab for options. All controls the
@@ -534,8 +544,8 @@ New Item opens at half height where space allows. Tap the title to type.
 Swiping up expands the sheet before scrolling its contents.
 The destination and quick actions share a row when space allows. The Section
 icon opens the picker and the chosen section name appears below the row.
-The calendar button edits date, time, reminders and alarms. Scheduled items
-show a compact summary that opens the same editor. Events also offer
+The calendar button edits date, time, reminders and alarms. The date, alert, priority and flag use the same compact line as list rows,
+with tags directly below. Tap a scheduled date to edit it. Events also offer
 Completable. A due date can be silent. Choosing
 a reminder sets an explicit alert and shows the time after any early offset.
 Past reminder times show a warning. Event starts with its span, All Day and
@@ -704,7 +714,10 @@ Behavior worth preserving:
   task or a completable event, using the same geometry as a list row's checkbox.
   A note or plain event hides its decorative glyph (the type is available in
   Organization) so the title sits flush at the margin.
-- A plain note starts with the title and writing area. An empty task or
+- On iPhone, list and section controls sit above the title. Dividers separate
+  properties, title and body. Dates and status use the list row presentation
+  above tags. More contains Details. The paperclip handles attachments.
+- On other platforms a plain note starts with the title and writing area. An empty task or
   event body invites the user to Add Notes. Show Details reveals the same
   tools for all three. Keep schedules, active flags and priorities, saved
   tags and custom values visible and editable when the tools are hidden.
@@ -759,7 +772,7 @@ Behavior worth preserving:
   mode the reference is an editable relative Markdown link.
 - Contents is one tap away on longer pages, pages with headings and
   documents with a parent or children. More → Contents also opens the
-  outline, links, find and attachments navigator. The outline shows the
+  outline, links and find. Outside iPhone it also includes attachments. The outline shows the
   parent above the title and direct sub-items below the headings.
   Related Items shows the full chain of parents. Choosing an open parent
   or child returns to its nearest page on this document path. A link to

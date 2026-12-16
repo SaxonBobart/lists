@@ -1,10 +1,7 @@
 import SwiftUI
 
-/// A list with saved views keeps them one tap away.
-/// "All" is the list itself in its own layout; each saved view is one tap
-/// away; "+" starts a new view. Tapping the tab you're already on (or
-/// pressing and holding any tab) opens its options: the layout for "All",
-/// Edit / Delete for a saved view, and the list's properties.
+/// The phone supplies every tab, including List. Other platforms keep
+/// their leading All tab with its own layout picker.
 struct SavedViewTabs: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let views: [DatabaseView]
@@ -20,6 +17,9 @@ struct SavedViewTabs: View {
     let onEditProperties: () -> Void
     let onDelete: (DatabaseView) -> Void
 
+    enum Action { case makeDefault, moveLeft, moveRight }
+    var defaultID: UUID?
+    var onManage: ((DatabaseView, Action) -> Void)?
     var fields: [DatabaseField] = []
     var onGroup: ((DatabaseView, String?) -> Void)?
 
@@ -65,19 +65,21 @@ struct SavedViewTabs: View {
 
     private func row(compact: Bool) -> some View {
         HStack(spacing: compact ? 4 : 8) {
-            tab(compact: compact, title: "All", symbol: allLayout.systemImage, isSelected: selectedID == nil, id: "all",
-                action: { onSelect(nil) }) {
-                Picker("Show As", selection: Binding(get: { allLayout }, set: { onSetAllLayout($0) })) {
-                    ForEach(availableLayouts, id: \.self) { mode in
-                        Label(mode.label, systemImage: mode.systemImage).tag(mode)
-                            .accessibilityIdentifier("list.viewtabs.all.layout.\(mode.rawValue)")
+            if onManage == nil {
+                tab(compact: compact, title: "All", symbol: allLayout.systemImage, isSelected: selectedID == nil, id: "all",
+                    action: { onSelect(nil) }) {
+                    Picker("Show As", selection: Binding(get: { allLayout }, set: { onSetAllLayout($0) })) {
+                        ForEach(availableLayouts, id: \.self) { mode in
+                            Label(mode.label, systemImage: mode.systemImage).tag(mode)
+                                .accessibilityIdentifier("list.viewtabs.all.layout.\(mode.rawValue)")
+                        }
                     }
+                    .pickerStyle(.inline)
+                    .accessibilityIdentifier("list.viewtabs.all.layout")
+                    propertiesButton
                 }
-                .pickerStyle(.inline)
-                .accessibilityIdentifier("list.viewtabs.all.layout")
-                propertiesButton
+                .id("all")
             }
-            .id("all")
             ForEach(views) { view in
                 let id = view.id.uuidString.lowercased()
                 tab(compact: compact, title: view.name,
@@ -97,6 +99,17 @@ struct SavedViewTabs: View {
                         onEdit(view.duplicate(in: views))
                     }
                     .accessibilityIdentifier("list.viewtabs.duplicate.\(id)")
+                    if let onManage {
+                        Button("Make Default", systemImage: "star") { onManage(view, .makeDefault) }
+                            .disabled(defaultID == view.id)
+                            .accessibilityIdentifier("list.viewtabs.default.\(id)")
+                        Button("Move Left", systemImage: "arrow.left") { onManage(view, .moveLeft) }
+                            .disabled(views.first?.id == view.id)
+                            .accessibilityIdentifier("list.viewtabs.left.\(id)")
+                        Button("Move Right", systemImage: "arrow.right") { onManage(view, .moveRight) }
+                            .disabled(views.last?.id == view.id)
+                            .accessibilityIdentifier("list.viewtabs.right.\(id)")
+                    }
                     propertiesButton
                     Button("Delete View", systemImage: "trash", role: .destructive) { onDelete(view) }
                         .accessibilityIdentifier("list.viewtabs.delete.\(id)")

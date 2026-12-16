@@ -21,6 +21,7 @@ struct DocumentPageContent<Properties: View>: View {
     let focusBridge: DocumentFocusBridge
     let onToggleDone: () -> Void
     let onTitleBeginEditing: () -> Void
+    var onEditSchedule: () -> Void = {}
     let onRequestDocumentLink: (DocumentLinkEditorSelection) -> Void
     let onRequestAttachment: (DocumentLinkEditorSelection, Data?) -> Void
     let onOpenAttachment: (String) -> Void
@@ -38,6 +39,10 @@ struct DocumentPageContent<Properties: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: showsProperties ? 12 : 5) {
+            if showsProperties && UIDevice.current.userInterfaceIdiom == .phone {
+                properties
+                Divider()
+            }
             DocumentTitleRow(
                 title: $title,
                 item: item,
@@ -48,12 +53,16 @@ struct DocumentPageContent<Properties: View>: View {
                 bridge: focusBridge,
                 onNoteIconChange: onNoteIconChange
             )
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                PhoneItemFacts(item: item, identifier: "document.schedule", onEdit: onEditSchedule)
+                    .padding(.leading, showsLeadingControl ? DocumentRailMetrics.textRailOffset : 0)
+            }
             DocumentTagsRow(tags: $tags, focusToken: tagFocusToken,
                             isVisible: showTagField, alignsToLeadingControl: showsLeadingControl,
                             onEdit: onEditTags, onEndEditing: onEndEditingTags)
             if showsProperties {
                 Divider()
-                properties
+                if UIDevice.current.userInterfaceIdiom != .phone { properties }
             }
             DocumentBodyEditor(
                 text: $bodyText,
@@ -140,11 +149,34 @@ struct DocumentTitleRow: View {
     }
 }
 
+struct PhoneItemFacts: View {
+    let item: Item
+    let identifier: String
+    let onEdit: () -> Void
+
+    var body: some View {
+        if ItemFactChips.hasFacts(for: item) {
+            let facts = ItemFactChips(item: item, isOverdue: item.isOverdue())
+            if item.due != nil {
+                Button(action: onEdit) {
+                    facts.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Edit date and time")
+                .accessibilityIdentifier(identifier)
+            } else {
+                facts
+            }
+        }
+    }
+}
+
 struct DocumentTagsRow: View {
     @Binding var tags: [String]
     let focusToken: Int
     let isVisible: Bool
     let alignsToLeadingControl: Bool
+    var identifier = "document.tags"
     var onEdit: () -> Void = {}
     var onEndEditing: () -> Void = {}
 
@@ -153,7 +185,7 @@ struct DocumentTagsRow: View {
             TagInputView(tags: $tags, focusToken: focusToken, onEditingChanged: { editing in
                 if !editing { onEndEditing() }
             })
-                .accessibilityIdentifier("document.tags")
+                .accessibilityIdentifier(identifier)
                 .padding(.leading, alignsToLeadingControl ? DocumentRailMetrics.textRailOffset : 0)
         } else if !tags.isEmpty {
             Button(action: onEdit) {
@@ -164,7 +196,7 @@ struct DocumentTagsRow: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Edit tags")
             .accessibilityValue(tags.joined(separator: ", "))
-            .accessibilityIdentifier("document.tags.edit")
+            .accessibilityIdentifier(identifier + ".edit")
             .padding(.leading, alignsToLeadingControl ? DocumentRailMetrics.textRailOffset : 0)
         }
     }

@@ -335,6 +335,7 @@ struct ItemDocumentViewRenderTests {
         let draft = Binding(get: { model.value }, set: { model.value = $0 })
         let form = Form {
             QuickCaptureTitleSection(draft: draft, bridge: bridge, session: session,
+                                     tagFocusToken: .constant(0), onEditSchedule: {},
                                      onBeginTitle: {}, onFormat: { _ in })
         }
         .modifier(CaptureEditingTools(draft: draft, session: session, bridge: bridge, store: store))

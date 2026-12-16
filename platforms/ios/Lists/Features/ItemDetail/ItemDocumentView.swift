@@ -196,6 +196,7 @@ struct ItemDocumentView: View {
                     focusBridge: focusBridge,
                     onToggleDone: toggleDone,
                     onTitleBeginEditing: titleWillBeginEditing,
+                    onEditSchedule: openDetails,
                     onRequestDocumentLink: requestDocumentLink,
                     onRequestAttachment: requestAttachment,
                     onOpenAttachment: openAttachment,
@@ -645,7 +646,7 @@ struct ItemDocumentView: View {
     // MARK: - Toolbar
 
     private var showsDetailsButton: Bool {
-        !showsCollapsedTitle && (!showsKeyboardAction || documentWidth >= 390)
+        !phoneProperties && !showsCollapsedTitle && (!showsKeyboardAction || documentWidth >= 390)
     }
 
     private var offersFirstReminder: Bool {
@@ -686,7 +687,7 @@ struct ItemDocumentView: View {
     private var documentToolbarActions: some ToolbarContent {
         if hasRoomForContents || showsContentsInspector || (offersContents && (!showsKeyboardAction || !showsCollapsedTitle && documentWidth >= 390)) {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Contents", systemImage: "list.bullet", action: openNavigator)
+                Button("Contents", systemImage: phoneProperties ? "list.bullet.rectangle" : "list.bullet", action: openNavigator)
                     .labelStyle(.iconOnly)
                     .tint(showsContentsInspector ? ListsTokens.accent : ListsTokens.neutralControlTint)
                     .accessibilityAddTraits(showsContentsInspector ? .isSelected : [])
@@ -1483,7 +1484,7 @@ struct ItemDocumentView: View {
     private var toolbarPropertyFields: [DocumentPropertyKind] {
         // When a date or a Remind Me menu is on the page, that row is
         // already the way into Date & Time. Don't offer the same action twice.
-        draft.due != nil || offersFirstReminder
+        !phoneProperties && (draft.due != nil || offersFirstReminder)
             ? [.flag, .priority, .tags] : [.date, .flag, .priority, .tags]
     }
 
@@ -1524,7 +1525,9 @@ struct ItemDocumentView: View {
         let schedule = ScheduleSummary(draft, now: now)
         let hasIndicators = !phoneProperties && !showsPropertyTools && (draft.flagged || draft.priority != .none)
         let stack = documentDynamicTypeSize.isAccessibilitySize || documentWidth < 350
-        if schedule != nil || offersFirstReminder || hasIndicators {
+        if phoneProperties {
+            if let schedule, schedule.reminder != nil, !schedule.isPastReminder { ReminderDeliveryNotice(store: store) }
+        } else if schedule != nil || offersFirstReminder || hasIndicators {
             HStack(alignment: .top, spacing: 8) {
                 if let schedule {
                     ScheduleSummaryButton(summary: schedule, identifier: "document.schedule", onEdit: openDetails)
@@ -1587,7 +1590,6 @@ struct ItemDocumentView: View {
                     .accessibilityIdentifier("document.field.row." + field.key)
                 }
             }
-            if phoneProperties && !fields.isEmpty { Divider() }
         }.id("document.properties")
         .sheet(isPresented: $showingDatabaseProperties, onDismiss: {
             refreshDocument(from: store.item(draft.id))
@@ -1619,21 +1621,31 @@ struct ItemDocumentView: View {
     }
 
     private var phonePropertyRow: some View {
-        HStack(spacing: 0) {
+        let destination = Button {
+            focusBridge.endEditing()
+            applyNow()
+            showingListPicker = true
+        } label: { PropertyListLabel(list: selectedList) }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("document.property.destination")
+
+        let actions = HStack(spacing: 0) {
             Button {
                 focusBridge.endEditing()
                 applyNow()
-                showingListPicker = true
-            } label: {
-                PropertyListLabel(list: selectedList)
-            }
+                showSectionPicker = true
+            } label: { propertyToolbarIcon(.section) }
             .buttonStyle(.plain)
-            .accessibilityIdentifier("document.property.destination")
+            .accessibilityLabel("Section")
+            .accessibilityValue(propertyToolbarValue(.section))
+            .accessibilityIdentifier("document.property.control.section")
             if !showsPropertyTools {
                 ForEach(toolbarPropertyFields) { field in propertyToolbarButton(field) }
-            } else if selectedList?.sections.isEmpty == false {
-                propertyToolbarButton(.section)
             }
+        }
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 0) { destination; actions }
+            VStack(alignment: .leading, spacing: 0) { destination; actions }
         }
     }
 

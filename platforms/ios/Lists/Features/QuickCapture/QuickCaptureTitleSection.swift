@@ -6,6 +6,8 @@ struct QuickCaptureTitleSection: View {
     @Binding var draft: QuickCaptureDraft
     let bridge: DocumentFocusBridge
     let session: CaptureEditingSession
+    @Binding var tagFocusToken: Int
+    let onEditSchedule: () -> Void
     let onBeginTitle: () -> Void
     let onFormat: (MarkdownFormatPanelSession) -> Void
     @State private var didOpenBody = false
@@ -44,6 +46,15 @@ struct QuickCaptureTitleSection: View {
                 }
                 .padding(.vertical, 4)
 
+                if isPhone {
+                    PhoneItemFacts(item: draft.makeItem(), identifier: "quickcapture.schedule", onEdit: onEditSchedule)
+                        .padding(.leading, bodyInset)
+                    DocumentTagsRow(tags: $draft.tags, focusToken: tagFocusToken, isVisible: tagFocusToken > 0,
+                                    alignsToLeadingControl: false, identifier: "quickcapture.tags",
+                                    onEdit: { bridge.endEditing(); tagFocusToken += 1 },
+                                    onEndEditing: { tagFocusToken = 0 })
+                        .padding(.leading, bodyInset)
+                }
                 if showsBody {
                     DocumentBodyEditor(
                         text: $draft.notes,

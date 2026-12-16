@@ -19,6 +19,7 @@ struct SettingsView: View {
     @State private var notificationStatus: NotificationDeliveryStatus = .notDetermined
     @State private var isRebuildingLibrary = false
     @State private var isLoadingSampleLibrary = false
+    @State private var showingWeekendConfirmation = false
     @State private var showingSampleLibraryConfirmation = false
     @State private var sampleLibraryError: String?
 
@@ -94,6 +95,21 @@ struct SettingsView: View {
                 if phase == .active {
                     Task { await refreshNotificationStatus() }
                 }
+            }
+            .alert("Add Sample Lists?", isPresented: $showingWeekendConfirmation) {
+                Button("Add Lists") {
+                    isLoadingSampleLibrary = true
+                    Task {
+                        defer { isLoadingSampleLibrary = false }
+                        do {
+                            try await SampleData.addWeekendSamples(to: store)
+                            dismiss()
+                        } catch { sampleLibraryError = error.localizedDescription }
+                    }
+                }.accessibilityIdentifier("settings.samples.confirm")
+                Button("Cancel", role: .cancel) {}.accessibilityIdentifier("settings.samples.cancel")
+            } message: {
+                Text("Adds fresh copies of Packing list and Weekend away. Your existing lists stay in place.")
             }
             .alert("Replace Library with Sample Data?", isPresented: $showingSampleLibraryConfirmation) {
                 Button("Replace Library", role: .destructive) {
@@ -216,12 +232,19 @@ struct SettingsView: View {
                                   icon: "arrow.clockwise",
                                   label: "Repair library")
                 .accessibilityIdentifier("settings.rebuildCache")
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                SettingsActionValueRow(icon: "suitcase.fill", label: "Add Sample Lists",
+                                       value: isLoadingSampleLibrary ? "Adding…" : "Add",
+                                       isAction: !isMaintenanceRunning) { showingWeekendConfirmation = true }
+                    .disabled(isMaintenanceRunning)
+                    .accessibilityIdentifier("settings.samples.add")
+            }
             // Developer tool: replaces the whole library, so it stays out of
             // release builds.
             #if DEBUG
             SettingsActionValueRow(
                 icon: "shippingbox.fill",
-                label: "Load Sample Library",
+                label: "Replace Library (Debug)",
                 value: isLoadingSampleLibrary ? "Loading…" : "Load",
                 isAction: !isMaintenanceRunning
             ) {

@@ -243,7 +243,7 @@ public final class ItemStore {
 
     private enum ListField: CaseIterable, Hashable {
         case name, icon, color, createdAt
-        case position, parentId, deletedAt, lamport, sections, databaseFields, databaseViews
+        case position, parentId, deletedAt, lamport, sections, databaseFields, databaseViews, defaultViewID
     }
 
     private struct FieldIntent {
@@ -650,6 +650,7 @@ public final class ItemStore {
         note(.parentId, \.parentId); note(.deletedAt, \.deletedAt)
         note(.lamport, \.lamport); note(.sections, \.sections)
         note(.databaseFields, \.databaseFields); note(.databaseViews, \.databaseViews)
+        note(.defaultViewID, \.defaultViewID)
         return fields
     }
 
@@ -720,6 +721,7 @@ public final class ItemStore {
         apply(.parentId, \.parentId); apply(.deletedAt, \.deletedAt)
         apply(.lamport, \.lamport); apply(.sections, \.sections)
         apply(.databaseFields, \.databaseFields); apply(.databaseViews, \.databaseViews)
+        apply(.defaultViewID, \.defaultViewID)
         return merged
     }
 

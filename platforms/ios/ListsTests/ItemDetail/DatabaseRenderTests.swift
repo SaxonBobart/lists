@@ -128,6 +128,34 @@ struct DatabaseRenderTests: HostedViewTests {
         }, name: "database-sorts", scheme: .light)
     }
 
+    @Test func phoneViewsAndSamplesSurviveReload() async throws {
+        let (store, original, note, root) = try await fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let baseID = UUID()
+        var edited = original.includingListView(id: baseID)
+        #expect(original.databaseViews.isEmpty)
+        #expect(edited.databaseViews.map(\.layout) == ["list"])
+        var filtered = edited.databaseViews[0].duplicate(in: edited.databaseViews)
+        filtered.filters = [DatabaseFilter(field: "title", operation: "contains", value: "Design")]
+        filtered.sorts = [DatabaseSort(field: "title")]
+        filtered.groupBy = "type"
+        edited.databaseViews.insert(filtered, at: 0)
+        edited.defaultViewID = filtered.id
+        try await store.updateList(edited)
+        try await SampleData.addWeekendSamples(to: store)
+        try await store.flushPendingWrites()
+        let reopened = ItemStore(store: FileStore(root: root))
+        try await reopened.bootstrap()
+        let restored = try #require(reopened.lists.first { $0.id == original.id })
+        #expect(restored.defaultViewID == filtered.id)
+        #expect(restored.includingListView(id: UUID()).databaseViews == edited.databaseViews)
+        #expect(reopened.item(note.id)?.title == note.title)
+        let trip = try #require(reopened.lists.first { $0.name == "Weekend away" })
+        #expect(trip.databaseViews.map(\.layout) == ["list", "columns", "table", "calendar"])
+        #expect(reopened.items.filter { $0.listId == trip.id }.count == 6)
+        #expect(reopened.lists.contains { $0.name == "Packing list" && $0.databaseViews.isEmpty })
+    }
+
     @Test func ordinaryListsBeginWithTheirItemsAndSavedListsKeepTheirTabs() async throws {
         let (store, _, _, root) = try await fixture()
         defer { try? FileManager.default.removeItem(at: root) }
