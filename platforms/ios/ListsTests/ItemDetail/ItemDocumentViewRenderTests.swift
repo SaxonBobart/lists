@@ -463,7 +463,10 @@ struct ItemDocumentViewRenderTests {
     }
 
     @Test func openingAnOldEventAndTypingPreservesLiveChangesWithoutLosingTheCaret() async throws {
-        let store = try await TestStore.seeded()
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("OpenEvent-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = ItemStore(store: FileStore(root: root), scheduler: TestStore.SilentScheduler())
+        try await store.bootstrap()
         let start = Date(timeIntervalSince1970: 1_800_000_000)
         let snapshot = Item(type: .event, title: "Plan", body: "Map",
                             listId: ItemList.inboxId, due: start, end: start.addingTimeInterval(3600))
@@ -513,24 +516,35 @@ struct ItemDocumentViewRenderTests {
         // Before the debounced body write, a different surface changes the title.
         #expect(store.applyDocumentTextSync(snapshot.id, title: "Morning ferry"))
         store.applyDocumentEditSync(snapshot.id, changing: .priority(.high))
-        try await Task.sleep(for: .milliseconds(300))
+        for _ in 0..<50 where title.text != "Morning ferry" {
+            try await Task.sleep(for: .milliseconds(20))
+        }
         #expect(title.text == "Morning ferry")
         #expect(body.text == "Packing list")
         #expect(body.isFirstResponder && body.selectedRange == selection)
-        try await Task.sleep(for: .milliseconds(650))
+        // The debounce task can start after first keyboard presentation.
+        // Wait for the actual promotion, then inspect a fresh disk read
+        // without replacing the live editor's store in the middle of typing.
+        for _ in 0..<150 {
+            if store.item(snapshot.id)?.body != latest.body { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
         try await store.flushPendingWrites()
         let saved = try #require(store.item(snapshot.id))
         #expect(saved.title == "Morning ferry")
         #expect(saved.body == "Packing list")
         #expect(saved.flagged && saved.priority == .high && saved.due == latest.due)
-        try await store.reloadFromDisk()
-        #expect(store.item(snapshot.id)?.body == "Packing list\n")
+        let disk = try await FileStore(root: root).loadAll()
+        let entry = try #require(disk.lists.flatMap(\.items).first { $0.id == snapshot.id })
+        #expect(entry.body == "Packing list\n")
+        #expect(entry.title == "Morning ferry" && entry.priority == .high && entry.flagged)
         #expect(store.applyDocumentTextSync(snapshot.id, body: "Revised packing list"))
         for _ in 0..<50 where body.text != "Revised packing list" {
             try await Task.sleep(for: .milliseconds(20))
         }
         #expect(body.text == "Revised packing list")
         #expect(body.isFirstResponder)
+        try await store.flushPendingWrites()
     }
 
     @Test func taskDocumentRouteRenders() async throws {
