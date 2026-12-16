@@ -81,14 +81,14 @@ struct NoteGlyph: View {
     var body: some View {
         Group {
             if let emoji = icon {
-                Text(emoji).font(.system(size: 30)).fixedSize().frame(width: ItemRowMetrics.glyphWidth)
+                Text(emoji).font(.system(size: 30)).fixedSize()
             } else {
                 Image(systemName: "text.document.fill")
                     .font(.system(size: 22))
                     .foregroundStyle(ListsTokens.Foreground.tertiary)
             }
         }
-        .frame(width: ItemRowMetrics.glyphWidth, height: ItemRowMetrics.glyphWidth, alignment: .leading)
+        .frame(width: ItemRowMetrics.glyphWidth, height: ItemRowMetrics.glyphWidth)
         .contentShape(Rectangle())
     }
 }

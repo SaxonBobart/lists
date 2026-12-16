@@ -106,7 +106,11 @@ struct DocumentTitleRow: View {
             if showsLeadingControl {
                 doneCheckbox
             } else if item.type == .note && UIDevice.current.userInterfaceIdiom == .phone {
+                // Match the first line of the inset-free title, even when it wraps.
+                let font = DocumentTitleField.titleFont(monospace: monospace)
+                let textCenter = font.ascender - font.capHeight / 2
                 NoteIconButton(icon: item.noteEmoji, onChange: onNoteIconChange)
+                    .offset(y: textCenter - ItemRowMetrics.glyphWidth / 2)
             }
             DocumentTitleField(
                 text: $title,

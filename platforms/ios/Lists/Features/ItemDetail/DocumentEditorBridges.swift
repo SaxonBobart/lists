@@ -17,7 +17,7 @@ struct DocumentTitleField: UIViewRepresentable {
     var submitsTitle = false
     var onMultilinePaste: ((String, NSRange) -> Bool)?
 
-    private func titleFont() -> UIFont {
+    static func titleFont(monospace: Bool) -> UIFont {
         let base = monospace
             ? UIFont.monospacedSystemFont(ofSize: 22, weight: .semibold)
             : UIFont.systemFont(ofSize: 22, weight: .semibold)
@@ -28,7 +28,7 @@ struct DocumentTitleField: UIViewRepresentable {
 
     func makeUIView(context: Context) -> PlaceholderTextView {
         let tv = PlaceholderTextView()
-        tv.configureAsInlineField(font: titleFont(), textColor: textColor, placeholder: placeholder)
+        tv.configureAsInlineField(font: Self.titleFont(monospace: monospace), textColor: textColor, placeholder: placeholder)
         tv.text = text
         tv.delegate = context.coordinator
         tv.handleLineBreaks = { [weak coordinator = context.coordinator] view, insertion in
@@ -52,7 +52,7 @@ struct DocumentTitleField: UIViewRepresentable {
         }
         uiView.textColor = textColor
         uiView.setPlaceholder(placeholder)
-        let wantedFont = titleFont()
+        let wantedFont = Self.titleFont(monospace: monospace)
         if uiView.font != wantedFont {
             uiView.font = wantedFont
         }
