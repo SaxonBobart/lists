@@ -370,6 +370,7 @@ struct QuickCaptureSheet: View {
             }
         }
         .listSectionSpacing(.compact)
+        .contentMargins(.top, phoneProperties ? 4 : nil, for: .scrollContent)
         // Resolve legacy fields once per destination, not on every keystroke.
         .onChange(of: draft.listId, initial: true) {
             guard phoneProperties else { return }
