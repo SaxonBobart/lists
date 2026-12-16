@@ -196,9 +196,9 @@ struct DatabasePropertyValue: View {
                 draft.save(draft.raw == "true" ? "false" : "true", field: field, using: onSave)
             } label: {
                 Image(systemName: draft.raw == "true" ? "checkmark.square.fill" : "square")
-                    .font(.body).frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                    .font(.body).frame(minWidth: 44, minHeight: 44, alignment: trailing ? .trailing : .leading)
             }
-            .buttonStyle(.plain).foregroundStyle(draft.raw == "true" ? Color.blue : Color.secondary)
+            .buttonStyle(.plain).foregroundStyle(draft.raw == "true" ? Color.primary : Color.secondary)
             .accessibilityLabel(field.name).accessibilityValue(draft.raw == "true" ? "Checked" : "Unchecked")
             .accessibilityIdentifier(identifier)
         } else if field.kind == .text || field.kind == .number || field.kind == .url {
@@ -231,16 +231,20 @@ struct DatabasePropertyValue: View {
             } label: {
                 if inForm {
                     HStack(spacing: 6) {
-                        Text(draft.raw.isEmpty ? "None" : field.displayValue(draft.raw))
-                            .multilineTextAlignment(trailing ? .trailing : .leading)
-                            .foregroundStyle(.secondary)
+                        if draft.raw.isEmpty {
+                            Text("None").foregroundStyle(.secondary)
+                        } else if field.kind == .date {
+                            Text(field.displayValue(draft.raw)).foregroundStyle(.secondary)
+                        } else {
+                            DatabaseValueLabel(field: field, raw: draft.raw)
+                        }
                         Image(systemName: field.kind == .date ? "chevron.right" : "chevron.up.chevron.down")
                             .font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
                     }
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: trailing ? .trailing : .leading)
                     .contentShape(Rectangle())
                 } else {
-                    DatabaseValueLabel(field: field, raw: draft.raw)
+                    DatabaseValueLabel(field: field, raw: draft.raw, compact: true)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                 }
             }
@@ -257,24 +261,132 @@ struct DatabasePropertyValue: View {
     }
 }
 
+enum OptionColor: String, CaseIterable {
+    case gray, orange, green, purple, blue, pink, teal, red, yellow, indigo
+
+    var tint: Color {
+        switch self {
+        case .gray: .gray
+        case .orange: .orange
+        case .green: .green
+        case .purple: .purple
+        case .blue: .blue
+        case .pink: .pink
+        case .teal: .teal
+        case .red: .red
+        case .yellow: .yellow
+        case .indigo: .indigo
+        }
+    }
+
+    // Native menu rows template SF Symbols, dropping their individual tints.
+    @MainActor var menuSwatch: Image {
+        let size = CGSize(width: 16, height: 16)
+        let image = UIGraphicsImageRenderer(size: size).image { context in
+            context.cgContext.setFillColor(UIColor(tint).cgColor)
+            context.cgContext.fillEllipse(in: CGRect(origin: .zero, size: size))
+        }
+        return Image(uiImage: image.withRenderingMode(.alwaysOriginal)).renderingMode(.original)
+    }
+
+    static func resolve(_ option: DatabaseOption, in field: DatabaseField) -> Self {
+        if let color = option.color { return Self(rawValue: color) ?? .gray }
+        let index = field.options.firstIndex { $0.id == option.id } ?? 0
+        return allCases[index % allCases.count]
+    }
+}
+
+private struct OptionColorMenu: View {
+    let option: DatabaseOption
+    let field: DatabaseField
+    let change: @MainActor (String?) -> Void
+
+    var body: some View {
+        let selected = OptionColor.resolve(option, in: field)
+        let id = "database.option.color." + option.id.uuidString.lowercased()
+        Menu {
+            Picker("Color", selection: Binding(get: { option.color }, set: { change($0) })) {
+                Text("Automatic").tag(String?.none).accessibilityIdentifier(id + ".automatic")
+                ForEach(OptionColor.allCases, id: \.self) { color in
+                    Label {
+                        Text(color.rawValue.capitalized)
+                    } icon: {
+                        color.menuSwatch
+                    }
+                    .tag(Optional(color.rawValue))
+                    .accessibilityIdentifier(id + "." + color.rawValue)
+                }
+            }.pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 4) {
+                Circle().fill(selected.tint).frame(width: 15, height: 15)
+                Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(.secondary)
+            }.frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("Color for \(option.name)")
+        .accessibilityValue(selected.rawValue.capitalized)
+        .accessibilityIdentifier(id)
+    }
+}
+
+struct DatabaseOptionBadge: View {
+    let field: DatabaseField
+    let id: UUID
+    var removable = false
+
+    var body: some View {
+        let option = field.options.first { $0.id == id }
+        let color = option.map { OptionColor.resolve($0, in: field).tint } ?? .gray
+        HStack(spacing: 5) {
+            Circle().fill(color).frame(width: 7, height: 7).accessibilityHidden(true)
+            Text(option?.name ?? "Unavailable option").lineLimit(2)
+            if removable { Image(systemName: "xmark").font(.caption2.weight(.semibold)) }
+        }
+        .font(.subheadline.weight(.medium))
+        .foregroundStyle(.primary)
+        .padding(.horizontal, 8).padding(.vertical, 3)
+        .background(color.opacity(0.16), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+    }
+}
+
 struct DatabaseValueLabel: View {
     let field: DatabaseField
     let raw: String
+    var compact = false
     var body: some View {
-        if field.kind == .select || field.kind == .multiSelect {
-            let selected: [UUID] = field.kind == .select ? UUID(uuidString: raw).map { [$0] } ?? []
-                : (try? JSONDecoder().decode([UUID].self, from: Data(raw.utf8))) ?? []
-            if selected.isEmpty { Text("Empty").foregroundStyle(.tertiary) }
-            else {
-                WrapLayout(horizontalSpacing: 4, verticalSpacing: 4) {
-                    ForEach(selected, id: \.self) { id in
-                        Text(field.options.first { $0.id == id }?.name ?? "Unavailable option")
-                            .font(.subheadline).padding(.horizontal, 7).padding(.vertical, 3)
-                            .background(Color.blue.opacity(0.14), in: RoundedRectangle(cornerRadius: 5))
+        switch DatabaseSchema.decode(raw, field: field) {
+        case .select(let id):
+            DatabaseOptionBadge(field: field, id: id)
+        case .multiSelect(let ids) where compact && !ids.isEmpty:
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4) {
+                    ForEach(ids, id: \.self) { id in DatabaseOptionBadge(field: field, id: id) }
+                }.fixedSize()
+                HStack(spacing: 4) {
+                    if let first = ids.first { DatabaseOptionBadge(field: field, id: first) }
+                    if ids.count > 1 {
+                        Text("+\(ids.count - 1)").font(.caption).foregroundStyle(.secondary).fixedSize()
                     }
                 }
             }
-        } else { Text(raw.isEmpty ? "Empty" : field.displayValue(raw)).font(.subheadline).foregroundStyle(.secondary) }
+        case .multiSelect(let ids) where !ids.isEmpty:
+            WrapLayout(horizontalSpacing: 4, verticalSpacing: 4, constrainItems: true) {
+                ForEach(ids, id: \.self) { id in DatabaseOptionBadge(field: field, id: id) }
+            }
+        case .checkbox(let checked):
+            Image(systemName: checked ? "checkmark.square.fill" : "square")
+                .foregroundStyle(checked ? Color.primary : Color.secondary)
+                .accessibilityLabel(checked ? "Checked" : "Unchecked")
+        default:
+            if raw.isEmpty || raw == "[]" && field.kind == .multiSelect {
+                Text("Empty").foregroundStyle(.tertiary)
+            } else if field.kind == .select || field.kind == .multiSelect {
+                Text("Unavailable option").foregroundStyle(.secondary)
+            } else {
+                Text(field.displayValue(raw)).font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
     }
 }
 
@@ -285,6 +397,7 @@ struct DatabaseValueEditor: View {
     @State private var newOption = ""
     @State private var addingOption = false
     @State private var optionError: String?
+    @State private var colorError: String?
     let onSave: @MainActor (String) async throws -> Void
     var onSaveDefinition: (@MainActor (DatabaseField) async throws -> Void)?
     @Environment(\.dismiss) private var dismiss
@@ -304,17 +417,13 @@ struct DatabaseValueEditor: View {
                 if field.kind == .select || field.kind == .multiSelect {
                     if !selectedIDs.isEmpty {
                         Section {
-                            WrapLayout(horizontalSpacing: 6, verticalSpacing: 6) {
+                            WrapLayout(horizontalSpacing: 6, verticalSpacing: 6, constrainItems: true) {
                                 ForEach(selectedIDs, id: \.self) { id in
                                     Button { toggle(id) } label: {
-                                        HStack(spacing: 6) {
-                                            Text(field.options.first { $0.id == id }?.name ?? "Unavailable option")
-                                            Image(systemName: "xmark").font(.caption)
-                                        }
-                                        .fixedSize().padding(.horizontal, 8).padding(.vertical, 6)
-                                        .background(Color.blue.opacity(0.14), in: RoundedRectangle(cornerRadius: 6))
-                                        .frame(minHeight: 44)
-                                    }.buttonStyle(.plain).accessibilityLabel("Remove selected option")
+                                        DatabaseOptionBadge(field: field, id: id, removable: true)
+                                            .frame(minHeight: 44)
+                                    }.buttonStyle(.plain)
+                                        .accessibilityLabel("Remove " + (field.options.first { $0.id == id }?.name ?? "option"))
                                         .accessibilityIdentifier("database.value.selected." + id.uuidString.lowercased())
                                 }
                             }
@@ -322,13 +431,19 @@ struct DatabaseValueEditor: View {
                     }
                     Section("Options") {
                         ForEach(field.options) { option in
-                            Button { toggle(option.id) } label: {
-                                HStack {
-                                    Text(option.name).foregroundStyle(.primary)
-                                    Spacer()
-                                    if selectedIDs.contains(option.id) { Image(systemName: "checkmark").foregroundStyle(.blue) }
-                                }.frame(minHeight: 36).contentShape(Rectangle())
-                            }.accessibilityIdentifier("database.value.option." + option.id.uuidString.lowercased())
+                            HStack {
+                                Button { toggle(option.id) } label: {
+                                    HStack {
+                                        DatabaseOptionBadge(field: field, id: option.id)
+                                        Spacer()
+                                        if selectedIDs.contains(option.id) { Image(systemName: "checkmark") }
+                                    }.frame(minHeight: 44).contentShape(Rectangle())
+                                }.buttonStyle(.plain)
+                                    .accessibilityIdentifier("database.value.option." + option.id.uuidString.lowercased())
+                                if onSaveDefinition != nil {
+                                    OptionColorMenu(option: option, field: field) { setColor($0, for: option.id) }
+                                }
+                            }
                         }
                         if onSaveDefinition != nil {
                             HStack {
@@ -349,6 +464,7 @@ struct DatabaseValueEditor: View {
                     }), displayedComponents: .date)
                     .datePickerStyle(.graphical).accessibilityIdentifier("database.value.date")
                 }
+                if let colorError { Text(colorError).foregroundStyle(.red) }
                 if let optionError {
                     Section {
                         Text(optionError).foregroundStyle(.red)
@@ -366,13 +482,14 @@ struct DatabaseValueEditor: View {
                     draft.save("", field: field, using: onSave, onSuccess: { dismiss() })
                 }.accessibilityIdentifier("database.value.clear")
             }
+            .disabled(addingOption)
             .navigationTitle(field.name).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) {
                 Button("Done", systemImage: "checkmark") { dismiss() }.labelStyle(.iconOnly)
                     .disabled(draft.pendingSaves > 0 || addingOption).accessibilityIdentifier("database.value.done")
             } }
         }
-        .tint(.blue).presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+        .tint(ListsTokens.neutralControlTint).presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
         .interactiveDismissDisabled(draft.pendingSaves > 0 || addingOption)
     }
     private func toggle(_ id: UUID) {
@@ -386,6 +503,21 @@ struct DatabaseValueEditor: View {
             draft.save(raw, field: field, using: onSave)
         }
     }
+    private func setColor(_ color: String?, for id: UUID) {
+        guard let onSaveDefinition, let index = field.options.firstIndex(where: { $0.id == id }) else { return }
+        var updated = field
+        updated.options[index].color = color
+        addingOption = true
+        colorError = nil
+        Task {
+            defer { addingOption = false }
+            do {
+                try await onSaveDefinition(updated)
+                field = updated
+            } catch { colorError = error.localizedDescription }
+        }
+    }
+
     private func addOption() {
         guard let onSaveDefinition else { return }
         let name = newOption.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -438,21 +570,30 @@ struct DatabaseFieldEditor: View {
             Form {
                 Section {
                     HStack {
-                        Image(systemName: field.kind?.symbol ?? "questionmark.square").foregroundStyle(.secondary)
-                        TextField("Property name", text: $field.name).accessibilityIdentifier("database.field.name")
+                        Image(systemName: field.kind?.symbol ?? "questionmark.square")
+                            .foregroundStyle(.secondary)
+                            .frame(width: 38, height: 38)
+                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+                        TextField("Property name", text: $field.name)
+                            .font(.headline)
+                            .accessibilityIdentifier("database.field.name")
                     }
-                    Picker("Type", selection: $field.type) {
-                        ForEach(DatabaseField.Kind.allCases) { Label($0.label, systemImage: $0.symbol).tag($0.rawValue) }
-                    }.pickerStyle(.menu).disabled(isExisting).accessibilityIdentifier("database.field.type")
-                    if isExisting { Text("Existing values keep their property type.").font(.caption).foregroundStyle(.secondary) }
+                    if isExisting {
+                        LabeledContent("Type", value: field.kind?.label ?? field.type)
+                    } else {
+                        Picker("Type", selection: $field.type) {
+                            ForEach(DatabaseField.Kind.allCases) { Label($0.label, systemImage: $0.symbol).tag($0.rawValue) }
+                        }.pickerStyle(.menu).accessibilityIdentifier("database.field.type")
+                    }
                 }
                 if field.kind == .select || field.kind == .multiSelect {
                     Section("Options") {
                         ForEach($field.options) { $option in
                             HStack {
+                                OptionColorMenu(option: option, field: field) { option.color = $0 }
                                 TextField("Option", text: $option.name).accessibilityIdentifier("database.field.option." + option.id.uuidString.lowercased())
                                 Button("Remove option", systemImage: "minus.circle", role: .destructive) { removeOption(option.id) }
-                                    .labelStyle(.iconOnly).accessibilityIdentifier("database.field.option.remove." + option.id.uuidString.lowercased())
+                                    .buttonStyle(.borderless).labelStyle(.iconOnly).accessibilityIdentifier("database.field.option.remove." + option.id.uuidString.lowercased())
                             }
                         }
                         Button("Add Option", systemImage: "plus") { field.options.append(.init(name: "")) }
@@ -473,7 +614,7 @@ struct DatabaseFieldEditor: View {
                 }
             }.disabled(saving).interactiveDismissDisabled(saving)
         }
-        .tint(.blue).presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+        .tint(ListsTokens.neutralControlTint).presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
     }
     @ViewBuilder private var initialValueControl: some View {
         if field.kind == .checkbox {
@@ -496,7 +637,7 @@ struct DatabaseFieldEditor: View {
                         raw = String(decoding: (try? JSONEncoder().encode(selected)) ?? Data(), as: UTF8.self)
                     }
                 } label: {
-                    HStack { Text(option.name); Spacer(); if raw.contains(option.id.uuidString) { Image(systemName: "checkmark") } }
+                    HStack { DatabaseOptionBadge(field: field, id: option.id); Spacer(); if raw.contains(option.id.uuidString) { Image(systemName: "checkmark") } }
                 }.accessibilityIdentifier("database.field.initial.option." + option.id.uuidString.lowercased())
             }
         } else {

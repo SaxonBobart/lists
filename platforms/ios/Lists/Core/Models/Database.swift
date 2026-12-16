@@ -3,7 +3,13 @@ import Foundation
 public struct DatabaseOption: Codable, Equatable, Hashable, Identifiable, Sendable {
     public var id: UUID = UUID()
     public var name: String
-    public init(id: UUID = UUID(), name: String) { self.id = id; self.name = name }
+    /// Optional so existing documents and unknown future palette names round-trip.
+    public var color: String?
+    public init(id: UUID = UUID(), name: String, color: String? = nil) {
+        self.id = id
+        self.name = name
+        self.color = color
+    }
 }
 
 /// Definitions belong to a list. Values retain the existing portable property

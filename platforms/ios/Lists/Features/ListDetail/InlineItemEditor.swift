@@ -79,13 +79,6 @@ struct InlineItemEditor: View {
                     }
                 }
                 #endif
-                let preview = NotesOverview.preview(liveItem)
-                if !preview.isEmpty {
-                    Text(preview)
-                        .font(ListsTypography.subheadline)
-                        .foregroundStyle(ListsTokens.Foreground.secondary)
-                        .lineLimit(2)
-                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 

@@ -238,13 +238,6 @@ struct RecentlyDeletedView: View {
                     .lineLimit(2)
                     .alignmentGuide(.titleCenterDeleted) { d in d[VerticalAlignment.center] }
 
-                let preview = NotesOverview.preview(item, lines: 1)
-                if !preview.isEmpty {
-                    Text(preview)
-                        .font(ListsTypography.subheadline)
-                        .foregroundStyle(ListsTokens.Foreground.secondary)
-                        .lineLimit(1)
-                }
 
                 metaRow(date: item.deletedAt, tags: item.tags, prefix: "Deleted")
             }

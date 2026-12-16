@@ -5,6 +5,7 @@ struct DatabaseViewManager: View {
     let listID: String
     /// False opens straight to properties: views are managed from the tab strip.
     var showsViews = true
+    var itemID: UUID?
     let onSelect: (DatabaseView) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var editingView: DatabaseView?
@@ -51,13 +52,35 @@ struct DatabaseViewManager: View {
                     Section {
                         ForEach(fields) { field in
                             Button { editingField = field } label: {
-                                Label(field.name, systemImage: field.kind?.symbol ?? "questionmark.square")
+                                HStack(spacing: 12) {
+                                    Image(systemName: field.kind?.symbol ?? "questionmark.square")
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 32, height: 32)
+                                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 9))
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(field.name).foregroundStyle(.primary)
+                                        Text(field.kind?.label ?? field.type).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer(minLength: 4)
+                                    if field.kind == .select || field.kind == .multiSelect {
+                                        HStack(spacing: 3) {
+                                            ForEach(field.options.prefix(4)) { option in
+                                                Circle().fill(OptionColor.resolve(option, in: field).tint)
+                                                    .frame(width: 9, height: 9)
+                                            }
+                                        }.accessibilityHidden(true)
+                                    }
+                                    Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                                        .foregroundStyle(.tertiary)
+                                }
+                                .padding(.vertical, 3)
+                                .contentShape(Rectangle())
                             }.accessibilityIdentifier("database.field.edit.\(field.key)")
                         }
                         Button("New Property", systemImage: "plus") { editingField = .init(name: "") }
                             .accessibilityIdentifier("database.field.add")
                     } header: { if showsViews { Text("Properties") } } footer: {
-                        if !showsViews { Text("Properties are extra details every item in this list can have, like a status or a due date. Show them as columns in the Table.") }
+                        if !showsViews { Text("Choose which properties appear in each view under Edit View.") }
                     }
                 }
                 if let error { Text(error).foregroundStyle(.red) }
@@ -78,13 +101,17 @@ struct DatabaseViewManager: View {
                 }
             }
             .sheet(item: $editingField) { field in
-                DatabaseFieldEditor(field: field, existingFields: fields) { updated in
-                    var definitions = fields
-                    if let index = definitions.firstIndex(where: { $0.id == updated.id }) { definitions[index] = updated }
-                    else { definitions.append(updated) }
-                    try await store.saveDatabaseFields(definitions, in: listID)
+                if let itemID, !fields.contains(where: { $0.id == field.id }) {
+                    DocumentDatabasePropertiesView(store: store, itemID: itemID)
+                } else {
+                    DatabaseFieldEditor(field: field, existingFields: fields) { updated in
+                        var definitions = fields
+                        if let index = definitions.firstIndex(where: { $0.id == updated.id }) { definitions[index] = updated }
+                        else { definitions.append(updated) }
+                        try await store.saveDatabaseFields(definitions, in: listID)
+                    }
                 }
             }
-        }.tint(ListsTokens.accent)
+        }.tint(ListsTokens.neutralControlTint)
     }
 }

@@ -4,6 +4,26 @@ import Yams
 @testable import Lists
 
 struct DatabaseTests {
+    @Test func optionColorsRoundTripWithoutChangingValues() throws {
+        let decoder = JSONDecoder()
+        let encoder = JSONEncoder()
+        let id = UUID()
+        let legacy = Data(#"{"id":"\#(id.uuidString)","name":"Booked"}"#.utf8)
+        var option = try decoder.decode(DatabaseOption.self, from: legacy)
+        #expect(option.color == nil)
+        option.color = "green"
+        let field = DatabaseField(name: "Status", kind: .select, options: [option])
+        let copy = try decoder.decode(DatabaseField.self, from: encoder.encode(field))
+        #expect(copy.options.first?.color == "green")
+        #expect(DatabaseSchema.display(id.uuidString, field: copy) == "Booked")
+        option.color = "future-color"
+        let tags = DatabaseField(name: "Tags", kind: .multiSelect, options: [option])
+        let saved = try decoder.decode(DatabaseField.self, from: encoder.encode(tags))
+        #expect(saved.options.first?.color == "future-color")
+        let raw = String(decoding: try encoder.encode([id]), as: UTF8.self)
+        #expect(DatabaseSchema.decode(raw, field: saved) == .multiSelect([id]))
+    }
+
     @Test func editorAcceptsOptionNamesAndIDsWithoutSilentlyChangingTheFile() {
         let option = DatabaseOption(name: "Shortlist")
         let status = DatabaseField(name: "Status", kind: .select, options: [option])

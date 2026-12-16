@@ -8,6 +8,13 @@ import SwiftUI
 struct WrapLayout: Layout {
     var horizontalSpacing: CGFloat = 6
     var verticalSpacing: CGFloat = 4
+    var constrainItems = false
+
+    private func measure(_ view: LayoutSubview, width: CGFloat) -> CGSize {
+        let ideal = view.sizeThatFits(.unspecified)
+        guard constrainItems, ideal.width > width else { return ideal }
+        return view.sizeThatFits(ProposedViewSize(width: width, height: nil))
+    }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
         let maxWidth = proposal.width ?? .infinity
@@ -17,7 +24,7 @@ struct WrapLayout: Layout {
         var totalWidth: CGFloat = 0
 
         for view in subviews {
-            let size = view.sizeThatFits(.unspecified)
+            let size = measure(view, width: maxWidth)
             if rowWidth > 0, rowWidth + horizontalSpacing + size.width > maxWidth {
                 totalHeight += rowHeight + verticalSpacing
                 totalWidth = max(totalWidth, rowWidth)
@@ -30,7 +37,9 @@ struct WrapLayout: Layout {
         }
         totalHeight += rowHeight
         totalWidth = max(totalWidth, rowWidth)
-        return CGSize(width: totalWidth, height: totalHeight)
+        // Hosting cells can round the proposed width down to a display pixel.
+        // Keep the same line breaks during measurement and placement.
+        return CGSize(width: constrainItems ? min(maxWidth, ceil(totalWidth)) : totalWidth, height: totalHeight)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
@@ -47,10 +56,10 @@ struct WrapLayout: Layout {
             var rowHeight: CGFloat = 0
 
             while index < subviews.count {
-                let size = subviews[index].sizeThatFits(.unspecified)
+                let size = measure(subviews[index], width: bounds.width)
                 let isFirst = row.isEmpty
                 let nextX = isFirst ? x + size.width : x + horizontalSpacing + size.width
-                if !isFirst, nextX > bounds.maxX { break }
+                if !isFirst, nextX > bounds.maxX + (constrainItems ? 0.5 : 0) { break }
                 row.append((index, size))
                 x = nextX
                 rowHeight = max(rowHeight, size.height)

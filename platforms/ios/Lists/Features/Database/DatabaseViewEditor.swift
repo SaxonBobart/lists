@@ -7,6 +7,7 @@ struct DatabaseViewEditor: View {
     let isNew: Bool
     let onSave: (DatabaseView) async throws -> Void
     @State private var view: DatabaseView
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var saving = false
     @State private var error: String?
     @Environment(\.dismiss) private var dismiss
@@ -33,28 +34,31 @@ struct DatabaseViewEditor: View {
         NavigationStack {
             Form {
                 Section {
-                    LabeledContent("Name") {
+                    HStack(spacing: 12) {
+                        Image(systemName: ListViewPreferences.ViewMode(rawValue: view.layout)?.systemImage ?? "tablecells")
+                            .font(.title3.weight(.medium))
+                            .foregroundStyle(ListsTokens.listColor(list.color))
+                            .frame(width: 42, height: 42)
+                            .background(ListsTokens.listColor(list.color).opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+                            .accessibilityHidden(true)
                         TextField(suggestedName, text: $view.name)
-                            .multilineTextAlignment(.trailing)
+                            .font(.title3.weight(.semibold))
                             .accessibilityLabel("View name")
                             .accessibilityIdentifier("database.view.name")
-                    }
-                    Picker("Layout", selection: $view.layout) {
-                        ForEach(ListViewPreferences.ViewMode.allCases, id: \.rawValue) { mode in
-                            Label(mode.label, systemImage: mode.systemImage).tag(mode.rawValue)
+                    }.padding(.vertical, 4)
+                    layoutChoices
+                        .onChange(of: view.layout) { _, layout in
+                            guard layout == "columns", view.groupBy == nil else { return }
+                            view.groupBy = fields.first { $0.kind == .select }?.key ?? (list.sections.isEmpty ? "type" : "section")
                         }
-                    }
-                    .accessibilityIdentifier("database.view.layout")
-                    .onChange(of: view.layout) { _, layout in
-                        guard layout == "columns", view.groupBy == nil else { return }
-                        view.groupBy = fields.first { $0.kind == .select }?.key ?? (list.sections.isEmpty ? "type" : "section")
-                    }
+                }
+                Section {
                     if !calendar || view.calendarDate != nil {
                         if let type = view.requiredEntryType {
                             LabeledContent("New Items", value: type.documentDisplayName)
                                 .accessibilityHint("Set by the Type filter")
                         } else {
-                            Picker("New Items", selection: $view.newItemType) {
+                            Picker(selection: $view.newItemType) {
                                 Text("Use Settings").tag(String?.none)
                                 ForEach(Item.ItemType.allCases, id: \.self) { type in
                                     Label(type.documentDisplayName, systemImage: type.documentGlyph).tag(Optional(type.rawValue))
@@ -62,12 +66,10 @@ struct DatabaseViewEditor: View {
                                 if let raw = view.newItemType, Item.ItemType(rawValue: raw) == nil {
                                     Text(raw).tag(Optional(raw))
                                 }
-                            }
+                            } label: { Label("New Items", systemImage: "plus.circle") }
                             .accessibilityIdentifier("database.view.new.type")
                         }
                     }
-                }
-                Section {
                     if calendar {
                         datePicker
                     } else {
@@ -75,23 +77,25 @@ struct DatabaseViewEditor: View {
                             DatabaseColumnEditor(view: $view, fields: fields)
                         } label: {
                             let count = view.visibleColumns(fields: fields).count - 1
-                            LabeledContent("Properties", value: count == 0 ? "Title only" : "\(count) shown")
+                            LabeledContent { Text(count == 0 ? "Title only" : "\(count) shown") } label: { Label("Properties", systemImage: "slider.horizontal.3") }
                         }
                         .accessibilityIdentifier("database.view.properties")
                         DatabaseGroupPicker(view: view, fields: fields) { view.groupBy = $0 }
                             .accessibilityIdentifier("database.view.group")
                     }
+                }
+                Section {
                     NavigationLink {
                         DatabaseFilterEditor(view: $view, fields: fields, list: list, items: items)
                     } label: {
-                        LabeledContent("Filter", value: filterLabel)
+                        LabeledContent { Text(filterLabel) } label: { Label("Filter", systemImage: "line.3.horizontal.decrease.circle") }
                     }
                     .accessibilityIdentifier("database.view.filters")
                     if !calendar {
                         NavigationLink {
                             DatabaseSortEditor(sorts: $view.sorts, fields: fields)
                         } label: {
-                            LabeledContent("Sort", value: sortLabel)
+                            LabeledContent { Text(sortLabel) } label: { Label("Sort", systemImage: "arrow.up.arrow.down") }
                         }
                         .accessibilityIdentifier("database.view.sorts")
                     }
@@ -124,7 +128,37 @@ struct DatabaseViewEditor: View {
             }
             .disabled(saving)
             .interactiveDismissDisabled(saving)
-        }.tint(ListsTokens.accent)
+        }.tint(ListsTokens.neutralControlTint)
+    }
+
+    private var layoutChoices: some View {
+        let modes = ListViewPreferences.ViewMode.allCases
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6),
+                                        count: typeSize.isAccessibilitySize ? 1 : typeSize > .large ? 2 : 4), spacing: 6) {
+            ForEach(modes, id: \.rawValue) { mode in
+                let active = mode.rawValue == view.layout
+                Button {
+                    view.layout = mode.rawValue
+                } label: {
+                    VStack(spacing: 6) {
+                        Image(systemName: mode.systemImage).font(.title3).frame(minHeight: 24)
+                        Text(mode == .columns ? "Board" : mode.label)
+                            .font(.caption.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                    .padding(.vertical, typeSize.isAccessibilitySize ? 10 : 0)
+                    .foregroundStyle(active ? Color.primary : Color.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 64)
+                    .background(.primary.opacity(active ? 0.09 : 0), in: RoundedRectangle(cornerRadius: 12))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(active ? .isSelected : [])
+                .accessibilityIdentifier("database.view.layout." + mode.rawValue)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Layout")
+        .accessibilityIdentifier("database.view.layout")
     }
 
     private func save() {
@@ -182,7 +216,7 @@ struct DatabaseGroupPicker: View {
         let choices = ["section", "type", "priority", "done", "flag"] + fields.filter {
             $0.supportsGrouping(in: view) && ($0.kind != .text || Self.isPhone || view.groupBy == $0.key)
         }.map(\.key)
-        Picker("Group By", selection: Binding(get: { view.groupBy ?? "" },
+        Picker(selection: Binding(get: { view.groupBy ?? "" },
                                               set: { onChange($0.isEmpty ? nil : $0) })) {
             Text("None").tag("").accessibilityIdentifier("database.group.none")
             ForEach(choices, id: \.self) { key in
@@ -192,6 +226,6 @@ struct DatabaseGroupPicker: View {
             if let key = view.groupBy, !choices.contains(key) {
                 Text("Unavailable property").tag(key).accessibilityIdentifier("database.group.unavailable")
             }
-        }
+        } label: { Label("Group By", systemImage: "rectangle.3.group") }
     }
 }

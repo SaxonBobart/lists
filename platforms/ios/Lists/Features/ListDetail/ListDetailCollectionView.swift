@@ -192,6 +192,7 @@ extension ListDetailCollectionView {
         /// across content edits, so the data source won't re-run its cell
         /// registration on its own — this lets `applySnapshot` detect which
         /// still-present rows changed content and reload just those.
+        var renderedRowFields: [DatabaseField] = []
         var renderedItemState: [RowItem: ItemRenderState] = [:]
         /// A diffable section header keeps the same row identity when its title
         /// changes or its section moves. Retain the visible state so those changes

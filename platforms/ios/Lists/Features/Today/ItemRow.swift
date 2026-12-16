@@ -43,7 +43,7 @@ struct ItemRow: View {
     /// frame as the parent.
     var showSubItemIndicator: Bool = true
     /// When false, the row shows only its title + leading control + collapse
-    /// chevron — no meta line, no notes preview. Move-destination rows use
+    /// chevron without metadata. Move-destination rows use
     /// this so pick targets stay compact; rich metadata would crowd and, at
     /// deep indent, collapse into a one-character-per-line sliver.
     var showMetadata: Bool = true
@@ -51,12 +51,14 @@ struct ItemRow: View {
     var noteQuery = ""
     var todayListName: String?
     /// A saved list or board can choose the values underneath a title.
-    /// Ordinary rows continue to show the system metadata and body preview.
+    /// Ordinary rows continue to show the system metadata.
     struct PropertyLine: Identifiable {
         let id: String
         let label: String
         let value: String
         var overdue = false
+        var field: DatabaseField?
+        var raw: String = ""
     }
     var propertyLines: [PropertyLine]? = nil
     var supplementalProperties: [PropertyLine] = []
@@ -309,18 +311,6 @@ struct ItemRow: View {
         .contentShape(Rectangle())
     }
 
-    private var rowBodyPreview: String {
-        if noteSort != nil && !noteQuery.isEmpty {
-            var searchable = item
-            searchable.body = MarkdownMediaReference.listPreviewSource(in: item.body)
-            if let match = NotesOverview.matchedExcerpt(in: item, plainText: searchable.plainTextBody, query: noteQuery,
-                                                        list: store.lists.first { $0.id == item.listId }) {
-                return match
-            }
-        }
-        return NotesOverview.preview(item, compact: noteSort != nil)
-    }
-
     private func highlightedText(_ text: String) -> Text {
         guard let range = NotesOverview.match(noteQuery, in: text) else { return Text(text) }
         var value = AttributedString(text)
@@ -359,7 +349,6 @@ struct ItemRow: View {
         return HStack(alignment: .itemTitleCenter, spacing: ListsSpacing.s3) {
             HStack(alignment: .itemTitleCenter, spacing: ListsSpacing.s3) {
                 VStack(alignment: .leading, spacing: 4) {
-                    let bodyPreview = propertyLines?.isEmpty == false ? "" : rowBodyPreview
                     decoratedTitle
                         .font(ListsTypography.body)
                         .lineLimit(showMetadata ? 2 : 1)
@@ -373,27 +362,31 @@ struct ItemRow: View {
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
                                 Text(property.label).foregroundStyle(.secondary)
                                 Spacer(minLength: 0)
-                                Text(property.value)
-                                    .multilineTextAlignment(.trailing)
-                                    .foregroundStyle(property.overdue ? Color.red : .primary)
+                                if let field = property.field, [.checkbox, .select, .multiSelect].contains(field.kind) {
+                                    DatabaseValueLabel(field: field, raw: property.raw)
+                                } else if property.id == "done" || property.id == "flag" {
+                                    let active = property.raw == "true"
+                                    Image(systemName: property.id == "flag" ? (active ? "flag.fill" : "flag")
+                                          : (active ? "checkmark.square.fill" : "square"))
+                                        .foregroundStyle(active ? Color.primary : Color.secondary)
+                                        .accessibilityLabel(property.value)
+                                } else {
+                                    Text(property.value)
+                                        .multilineTextAlignment(.trailing)
+                                        .foregroundStyle(property.overdue ? Color.red : .primary)
+                                }
                             }
                             .font(.subheadline)
                             .lineLimit(2)
                             .accessibilityElement(children: .combine)
-                        }
-                        if propertyLines?.isEmpty != false && !bodyPreview.isEmpty {
-                            highlightedText(bodyPreview)
-                                .font(ListsTypography.subheadline)
-                                .foregroundStyle(ListsTokens.Foreground.secondary)
-                                .lineLimit(noteSort == nil || !noteQuery.isEmpty ? 2 : 1)
                         }
                         if noteSort != nil { noteOrigin }
                     }
                 }
                 // Fill the row's width (up to the trailing glyphs) so the title
                 // wraps across the full width instead of truncating at its ideal
-                // one-line width, and the note preview runs all the way to the
-                // right. Replaces a greedy `Spacer`, which had sized the text block
+                // one-line width, even on narrow screens.
+                // Replaces a greedy `Spacer`, which had sized the text block
                 // to the title's natural width and squeezed everything narrow.
                 .frame(maxWidth: .infinity, alignment: .leading)
 

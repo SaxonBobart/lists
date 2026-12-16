@@ -257,7 +257,7 @@ extension ListDetailCollectionView.Coordinator {
                     showMetadata: !isDestinationMode,
                     supplementalProperties: parent.rowFields.compactMap { field in
                         guard let value = DatabaseSchema.property(field, in: item)?.value, !value.isEmpty else { return nil }
-                        return ItemRow.PropertyLine(id: field.key, label: field.name, value: field.displayValue(value))
+                        return ItemRow.PropertyLine(id: field.key, label: field.name, value: field.displayValue(value), field: field, raw: value)
                     },
                     inSelectMode: inSelectMode,
                     isSelected: isSelected,

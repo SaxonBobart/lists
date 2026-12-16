@@ -8,7 +8,7 @@ struct DatabaseColumnEditor: View {
     var body: some View {
         List {
             Section {
-                LabeledContent("Title", value: "Always shown")
+                LabeledContent { Text("Always shown") } label: { Label("Title", systemImage: "textformat") }
             }
             Section {
                 ForEach(visible, id: \.self) { key in
@@ -34,6 +34,7 @@ struct DatabaseColumnEditor: View {
                 }
             }
         }
+        .tint(ListsTokens.neutralControlTint)
         .navigationTitle("Properties")
         .navigationBarTitleDisplayMode(.inline)
         .environment(\.editMode, .constant(.active))
@@ -47,15 +48,34 @@ struct DatabaseColumnEditor: View {
             withAnimation { view.setVisibleColumns(updated, fields: fields) }
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: selected ? "minus.circle.fill" : "plus.circle.fill")
-                    .font(.title3).foregroundStyle(selected ? .red : .green)
-                Text(label).foregroundStyle(.primary)
+                Label(label, systemImage: DatabaseField.symbol(for: key, fields: fields))
+                    .foregroundStyle(.primary)
                 Spacer(minLength: 0)
+                Image(systemName: selected ? "eye" : "eye.slash")
+                    .foregroundStyle(selected ? Color.primary : Color.secondary)
+                    .accessibilityHidden(true)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(selected ? "Hide \(label)" : "Show \(label)")
         .accessibilityIdentifier("database.view.column.\(key)")
+    }
+}
+
+extension DatabaseField {
+    static func symbol(for key: String, fields: [DatabaseField]) -> String {
+        if let field = fields.first(where: { $0.key == key }) { return field.kind?.symbol ?? "questionmark.square" }
+        switch key {
+        case "title": return "textformat"
+        case "type": return "square.stack"
+        case "date": return "calendar"
+        case "done": return "checkmark.circle"
+        case "flag": return "flag"
+        case "priority": return "exclamationmark"
+        case "tags": return "number"
+        case "section": return "rectangle.3.group"
+        default: return "text.alignleft"
+        }
     }
 }

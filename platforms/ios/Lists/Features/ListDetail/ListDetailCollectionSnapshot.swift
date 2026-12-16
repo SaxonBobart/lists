@@ -179,6 +179,9 @@ extension ListDetailCollectionView.Coordinator {
             let parentsWithChildren = Set(
                 parent.store.items.compactMap { $0.deletedAt == nil ? $0.parentId : nil }
             )
+            // An option can change color or name without changing any item.
+            let fieldsChanged = renderedRowFields != parent.rowFields
+            renderedRowFields = parent.rowFields
             var nextRendered: [RowItem: ListDetailCollectionView.ItemRenderState] = [:]
             for row in snapshot.itemIdentifiers {
                 guard case .item(let id, let indent) = row,
@@ -196,7 +199,7 @@ extension ListDetailCollectionView.Coordinator {
                 )
                 nextRendered[row] = state
                 if previousItems.contains(row),
-                   renderedItemState[row] != state,
+                   fieldsChanged || renderedItemState[row] != state,
                    !lingerRows.contains(row) {
                     changedContentRows.append(row)
                 }

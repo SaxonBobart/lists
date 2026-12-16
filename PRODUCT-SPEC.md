@@ -58,8 +58,8 @@ This is the single behavior standard for the app. iOS is the source of truth for
   left of the child-item chevron, or in its trailing slot for leaf items.
   Repeated links share one browser row; imports append body links without
   creating top-level rows or changing child expansion.
-  Standalone attachment blocks do not reserve text-preview height in list
-  rows; inline links and code examples remain visible in the preview.
+  Browsing rows omit document body previews. Titles, tags, item metadata,
+  custom properties and attachment controls remain available.
 - Attachment Delete offers Remove from this document (keep a standalone file
   in the list) or Move to Recently Deleted (recoverable copy). Shared links in
   other documents keep their original bytes and paths. Undo restores the body
@@ -323,6 +323,10 @@ without coercion. Shared field identity, not a display name, binds typed values.
 Legacy text names unify only when unambiguous; the original property id and
 unknown YAML survive binding and renaming. Cross-list moves carry type/options
 so a destination can reconstruct fields without changing values.
+
+Select and multi-select options may carry a color name. Uncolored options use
+the automatic palette. Changing colors leaves option IDs and stored values
+intact. Rows display selected options as badges and boolean values as checkboxes.
 
 Named views retain visible columns, All/Any filters, ordered sorts and grouping.
 New Items lets each view start with a note, task or event, or follow Settings.

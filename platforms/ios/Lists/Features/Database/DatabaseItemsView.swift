@@ -230,7 +230,14 @@ private struct DatabaseItemsContent: View {
                         .background(Color(.systemBackground))
                         .overlay(alignment: .bottom) { Divider() }
                 } else {
-                    Text(line.title ?? "").font(.headline).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    Group {
+                        if let group = groups.first(where: { "group." + $0.id == line.id }) {
+                            groupLabel(group)
+                        } else {
+                            Text(line.title ?? "")
+                        }
+                    }
+                    .font(.headline).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                         .padding(.horizontal, 12).background(Color(.secondarySystemBackground))
                 }
             }
@@ -254,7 +261,7 @@ private struct DatabaseItemsContent: View {
 
     private func columnHeading(_ key: String, width: CGFloat) -> some View {
         HStack(spacing: 5) {
-            Image(systemName: headerSymbol(key)).font(.caption.weight(.semibold))
+            Image(systemName: DatabaseField.symbol(for: key, fields: fields)).font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary).accessibilityHidden(true)
             Text(DatabaseSchema.label(key, fields: fields))
                 .font(.subheadline.weight(.semibold)).lineLimit(2)
@@ -265,20 +272,6 @@ private struct DatabaseItemsContent: View {
         .accessibilityIdentifier("database.header." + key.lowercased())
     }
 
-    private func headerSymbol(_ key: String) -> String {
-        if let field = fields.first(where: { $0.key == key }) { return field.kind?.symbol ?? "questionmark.square" }
-        switch key {
-        case "title": return "textformat"
-        case "type": return "square.stack"
-        case "date": return "calendar"
-        case "done": return "checkmark.circle"
-        case "flag": return "flag"
-        case "priority": return "exclamationmark"
-        case "tags": return "number"
-        case "section": return "rectangle.3.group"
-        default: return "text.alignleft"
-        }
-    }
     private func listContent(_ groups: [DatabaseQuery.Group]) -> some View {
         List {
             ForEach(groups) { group in
@@ -286,7 +279,7 @@ private struct DatabaseItemsContent: View {
                     ForEach(group.rows) { row in
                         itemRow(row)
                     }
-                } header: { if !group.title.isEmpty { Text(group.title) } }
+                } header: { if !group.title.isEmpty { groupLabel(group) } }
             }
         }.listStyle(.plain)
         .accessibilityIdentifier("database.list")
@@ -300,8 +293,7 @@ private struct DatabaseItemsContent: View {
                     ForEach(groups) { group in
                         VStack(alignment: .leading, spacing: 0) {
                             HStack(alignment: .firstTextBaseline) {
-                                Text(group.title.isEmpty ? list.name : group.title)
-                                    .font(.headline).accessibilityAddTraits(.isHeader)
+                                groupLabel(group).font(.headline).accessibilityAddTraits(.isHeader)
                                 Spacer(minLength: 6)
                                 Text("\(group.rows.lazy.filter { !$0.isContext }.count)")
                                     .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
@@ -427,13 +419,27 @@ private struct DatabaseItemsContent: View {
         if !collapsed.insert(id).inserted { collapsed.remove(id) }
     }
 
+    @ViewBuilder private func groupLabel(_ group: DatabaseQuery.Group) -> some View {
+        if let field = fields.first(where: { $0.key == view.groupBy }),
+           !group.id.isEmpty, field.kind == .select || field.kind == .checkbox {
+            HStack(spacing: 6) {
+                DatabaseValueLabel(field: field, raw: group.id)
+                if field.kind == .checkbox { Text(field.name) }
+            }
+            .textCase(nil)
+        } else {
+            Text(group.title.isEmpty ? list.name : group.title)
+        }
+    }
+
     private func propertyLines(for item: Item) -> [ItemRow.PropertyLine] {
         keys.compactMap { key in
             guard key != "title", key != view.groupBy else { return nil }
             let raw = DatabaseSchema.raw(key, item: item, list: list, fields: fields)
             guard !raw.isEmpty else { return nil }
             return .init(id: key, label: DatabaseSchema.label(key, fields: fields),
-                         value: display(key, item: item), overdue: key == "date" && item.isOverdue())
+                         value: display(key, item: item), overdue: key == "date" && item.isOverdue(),
+                         field: fields.first { $0.key == key }, raw: raw)
         }
     }
 

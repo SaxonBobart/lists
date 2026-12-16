@@ -100,6 +100,40 @@ struct DatabaseRenderTests: HostedViewTests {
             name: "capture-property-day", scheme: .dark)
     }
 
+    @Test func coloredPropertiesAcrossViews() async throws {
+        let (store, original, _, root) = try await fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        var status = original.databaseFields[0]
+        status.options[0].color = "green"
+        status.options[1].color = "orange"
+        let tags = DatabaseField(name: "Teams", kind: .multiSelect, options: [
+            .init(name: "Design", color: "purple"), .init(name: "Web", color: "teal")
+        ])
+        let approved = DatabaseField(name: "Approved", kind: .checkbox)
+        try await store.saveDatabaseFields([status, tags, approved], in: original.id)
+        let list = try #require(store.lists.first { $0.id == original.id })
+        for var item in store.items where item.parentId == nil {
+            let raw = String(decoding: try JSONEncoder().encode(tags.options.map(\.id)), as: UTF8.self)
+            #expect(DatabaseSchema.set(raw, field: tags, in: &item))
+            #expect(DatabaseSchema.set(item.type == .note ? "false" : "true", field: approved, in: &item))
+            try await store.update(item)
+        }
+        for layout in ["list", "columns"] {
+            var view = DatabaseView()
+            view.layout = layout
+            view.columns = ["title", status.key, tags.key, approved.key]
+            if layout == "columns" { view.groupBy = status.key }
+            try await render(DatabaseItemsView(store: store, list: list, view: view,
+                onOpen: { _ in }, onMove: { _ in }, onAdd: {}),
+                name: "options-" + layout, scheme: layout == "columns" ? .dark : .light)
+        }
+        try await render(DatabaseFieldEditor(field: status, existingFields: list.databaseFields,
+                                             onSave: { _ in }), name: "options-editor", scheme: .light)
+        try await store.reloadFromDisk()
+        let loaded = try #require(store.lists.first { $0.id == original.id })
+        #expect(loaded.databaseFields.first?.options == status.options)
+    }
+
     @Test func savedViewSettingsWorkInLightDarkAndLargeText() async throws {
         let (store, list, _, root) = try await fixture()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -698,7 +732,7 @@ struct DatabaseRenderTests: HostedViewTests {
         #expect(cold.items.filter { $0.title == title }.count == 1)
     }
 
-    @Test func noteShowsOnlyFilledValuesAndClearingOneDoesNotTearDownItsEditor() async throws {
+    @Test func noteShowsAvailablePhoneFieldsAndClearingOneKeepsItsEditor() async throws {
         let (store, list, note, root) = try await fixture()
         defer { try? FileManager.default.removeItem(at: root) }
         let field = list.databaseFields[1]
@@ -706,7 +740,9 @@ struct DatabaseRenderTests: HostedViewTests {
             (view as? UITextField).map { [$0] } ?? view.subviews.flatMap(inputs)
         }
         try await render(ItemDocumentView(item: note, store: store), name: "note-filled-only", scheme: .light) { host in
-            #expect(inputs(host.view).allSatisfy { $0.keyboardType != .numbersAndPunctuation })
+            // iPhone exposes unfilled fields inline because it has no Show Details button.
+            let hasEstimate = inputs(host.view).contains { $0.keyboardType == .numbersAndPunctuation }
+            #expect(hasEstimate == (UIDevice.current.userInterfaceIdiom == .phone))
         }
         try await store.updateDatabaseValue("", field: list.databaseFields[0], itemID: note.id)
         try await store.updateDatabaseValue("500", field: field, itemID: note.id)

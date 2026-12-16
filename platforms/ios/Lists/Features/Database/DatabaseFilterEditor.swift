@@ -43,7 +43,7 @@ struct DatabaseFilterEditor: View {
             Section {
                 Menu {
                     ForEach(keys, id: \.self) { key in
-                        Button(DatabaseSchema.label(key, fields: fields)) {
+                        Button(DatabaseSchema.label(key, fields: fields), systemImage: DatabaseField.symbol(for: key, fields: fields)) {
                             view.filters.append(.starting(field: key, fields: fields, sections: list.sections))
                         }
                         .accessibilityIdentifier("database.view.filter.add.\(key)")
@@ -59,6 +59,7 @@ struct DatabaseFilterEditor: View {
         }
         .navigationTitle("Filter")
         .navigationBarTitleDisplayMode(.inline)
+        .tint(ListsTokens.neutralControlTint)
     }
 }
 
@@ -95,7 +96,7 @@ private struct DatabaseFilterFields: View {
             new.id = filter.id
             filter = new
         })) {
-            ForEach(keys, id: \.self) { key in Text(DatabaseSchema.label(key, fields: fields)).tag(key) }
+            ForEach(keys, id: \.self) { key in Label(DatabaseSchema.label(key, fields: fields), systemImage: DatabaseField.symbol(for: key, fields: fields)).tag(key) }
             if !keys.contains(filter.field) { Text("Unavailable property").tag(filter.field) }
         }
         .accessibilityIdentifier("database.view.filter.field.\(id)")

@@ -1590,7 +1590,11 @@ struct ItemDocumentView: View {
         .sheet(isPresented: $showingDatabaseProperties, onDismiss: {
             refreshDocument(from: store.item(draft.id))
         }) {
-            DocumentDatabasePropertiesView(store: store, itemID: draft.id)
+            if phoneProperties {
+                DatabaseViewManager(store: store, listID: draft.listId, showsViews: false, itemID: draft.id) { _ in }
+            } else {
+                DocumentDatabasePropertiesView(store: store, itemID: draft.id)
+            }
         }
     }
 

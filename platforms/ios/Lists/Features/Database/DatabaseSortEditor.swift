@@ -13,7 +13,7 @@ struct DatabaseSortEditor: View {
                     VStack(spacing: 0) {
                         Picker("Property", selection: $sort.field) {
                             ForEach(keys, id: \.self) { key in
-                                Text(DatabaseSchema.label(key, fields: fields)).tag(key)
+                                Label(DatabaseSchema.label(key, fields: fields), systemImage: DatabaseField.symbol(for: key, fields: fields)).tag(key)
                             }
                             if !keys.contains(sort.field) { Text("Unavailable property").tag(sort.field) }
                         }
@@ -40,7 +40,7 @@ struct DatabaseSortEditor: View {
                 Section {
                     Menu {
                         ForEach(available, id: \.self) { key in
-                            Button(DatabaseSchema.label(key, fields: fields)) {
+                            Button(DatabaseSchema.label(key, fields: fields), systemImage: DatabaseField.symbol(for: key, fields: fields)) {
                                 sorts.append(DatabaseSort(field: key))
                             }
                             .accessibilityIdentifier("database.view.sort.add.\(key)")
@@ -56,6 +56,7 @@ struct DatabaseSortEditor: View {
         }
         .navigationTitle("Sort")
         .navigationBarTitleDisplayMode(.inline)
+        .tint(ListsTokens.neutralControlTint)
         .toolbar {
             if !sorts.isEmpty {
                 EditButton().accessibilityIdentifier("database.view.sort.edit")
