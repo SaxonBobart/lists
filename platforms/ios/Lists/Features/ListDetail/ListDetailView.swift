@@ -122,28 +122,39 @@ struct ListDetailView: View {
     // Only the collection view participates in UIKit's collapsing title.
     // Keep the title with the tabs on surfaces that own their own scrolling.
     private var usesViewHeader: Bool {
-        phone && editingItemId == nil && (effectiveViewMode != .list || selectedDatabaseView != nil)
+        phone && editingItemId == nil && (showsSavedViewTabs || effectiveViewMode != .list || selectedDatabaseView != nil)
     }
 
     var body: some View {
         calendarScopedContent
             .safeAreaInset(edge: .top, spacing: 0) {
-                // The ordinary UIKit list hosts the tabs as its first row.
-                // Named List views use the database's own SwiftUI surface.
-                VStack(alignment: .leading, spacing: 0) {
-                    if usesViewHeader {
-                        Text(list.name)
-                            .font(.largeTitle.bold())
-                            .foregroundStyle(Color(uiColor: NavigationTitleColor.adaptive(UIColor(ListsTokens.listColor(list.color)), large: true)))
-                            .lineLimit(1)
-                            .accessibilityAddTraits(.isHeader)
-                            .padding(.horizontal, 20)
-                            .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
-                    }
-                    if showsSavedViewTabs && (effectiveViewMode != .list || selectedDatabaseView != nil) { savedViewTabs }
-                }
+                if !embedsCalendarHeader && (effectiveViewMode != .list || selectedDatabaseView != nil) { viewHeader }
             }
             .modifier(CalendarMenuScope())
+    }
+
+    // The year grid scrolls to an anchored year and can draw through a
+    // safe-area inset. Give the planner its own viewport below the tabs.
+    private var embedsCalendarHeader: Bool {
+        phone && effectiveViewMode == .calendar &&
+            (selectedDatabaseView?.calendarDate == nil || calendarDateField != nil)
+    }
+
+    private var viewHeader: some View {
+        // The ordinary UIKit list hosts the tabs as its first row.
+        // Named List views use the database's own SwiftUI surface.
+        VStack(alignment: .leading, spacing: 0) {
+            if usesViewHeader {
+                Text(list.name)
+                    .font(.largeTitle.bold())
+                    .foregroundStyle(Color(uiColor: NavigationTitleColor.adaptive(UIColor(ListsTokens.listColor(list.color)), large: true)))
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.horizontal, 20)
+                    .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+            }
+            if showsSavedViewTabs { savedViewTabs }
+        }
     }
 
     private func expandLargeTitle(attempt: Int) {
@@ -199,6 +210,7 @@ struct ListDetailView: View {
                     }
                 } else if effectiveViewMode == .calendar {
                     VStack(spacing: 0) {
+                        if embedsCalendarHeader { viewHeader }
                         CalendarPlannerView(
                             store: store,
                             items: selectedDatabaseView.map { view in
@@ -218,6 +230,7 @@ struct ListDetailView: View {
                             dateProperty: calendarDateField,
                             captureView: selectedDatabaseView
                         )
+                        .clipped()
                     }
                 } else {
                     // Keep the collection view mounted even when the list is
@@ -269,7 +282,8 @@ struct ListDetailView: View {
                         },
                         onEndEditSection: { editingSectionKey = nil },
                         onOpenFile: openManagedFile,
-                        topAccessory: showsSavedViewTabs ? AnyView(savedViewTabs) : nil
+                        topAccessory: showsSavedViewTabs ? AnyView(viewHeader) : nil,
+                        rowFields: phone ? listRowFields : []
                     )
                     .id(effectiveViewMode)
                     .ignoresSafeArea()
@@ -319,7 +333,6 @@ struct ListDetailView: View {
         // editor. Keep the same title above every iPhone view tab otherwise.
         .navigationBarTitleDisplayMode(editingItemId == nil && !usesViewHeader && effectiveViewMode == .list ? .large : .inline)
         .navigationBarTitleColor(ListsTokens.listColor(list.color))
-        .tint(ListsTokens.accent)
         .toolbar {
             // List options are unrelated to the active field edit. Hiding the
             // menu during that edit leaves enough compact-bar space for the
@@ -332,17 +345,20 @@ struct ListDetailView: View {
                             .help("Add Files")
                             .disabled(moveSession.isActive || isImportingFiles)
                             .accessibilityIdentifier("list.files.import")
+                        .tint(ListsTokens.neutralControlTint)
                     }
                 }
                 if !inSelectMode && !childLists.isEmpty {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { revealHierarchy() } label: {
                             Image(systemName: hierarchyReveal?.isRevealed == true ? "chevron.up" : "chevron.down")
+                                .foregroundStyle(.primary)
                                 .frame(minWidth: 44, minHeight: 44)
                         }
                         .accessibilityLabel("Browse sub-lists")
                         .accessibilityValue(hierarchyReveal?.isRevealed == true ? "Expanded" : "Collapsed")
                         .accessibilityIdentifier("list.sublists.browse")
+                        .tint(ListsTokens.neutralControlTint)
                         .accessibilityHint("Pull down at the top to reveal sub-lists")
                     }
                 }
@@ -382,6 +398,7 @@ struct ListDetailView: View {
                                 }
                             }
                         )
+                        .tint(ListsTokens.neutralControlTint)
                     }
                 }
             }
@@ -636,6 +653,7 @@ struct ListDetailView: View {
             defaultID: viewList.defaultViewID,
             onManage: manage,
             fields: store.databaseFields(in: list),
+            sortMenu: phone ? ListSortMenu(listId: list.id, prefs: prefs) : nil,
             onGroup: { view, key in
                 Task {
                     guard var latest = store.lists.first(where: { $0.id == list.id }),
@@ -679,6 +697,12 @@ struct ListDetailView: View {
     private var calendarDateField: DatabaseField? {
         guard let key = selectedDatabaseView?.calendarDate else { return nil }
         return store.databaseFields(in: list).first { $0.key == key && $0.kind == .date }
+    }
+
+    private var listRowFields: [DatabaseField] {
+        let fields = store.databaseFields(in: list)
+        guard let view = preferredDatabaseView, view.columns != DatabaseView().columns else { return fields }
+        return view.columns.compactMap { key in fields.first { $0.key == key } }
     }
 
     private var selectedDatabaseView: DatabaseView? {

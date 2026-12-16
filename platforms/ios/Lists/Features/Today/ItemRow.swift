@@ -59,6 +59,7 @@ struct ItemRow: View {
         var overdue = false
     }
     var propertyLines: [PropertyLine]? = nil
+    var supplementalProperties: [PropertyLine] = []
     /// When the parent view is in multi-select mode, the row swaps
     /// its tap gesture from "open detail" to "toggle selection" and shows
     /// a trailing selection circle. Drag handles are supplied by SwiftUI
@@ -365,21 +366,20 @@ struct ItemRow: View {
                         .alignmentGuide(.itemTitleCenter) { d in d[VerticalAlignment.center] }
 
                     if showMetadata {
-                        if let propertyLines {
-                            ForEach(propertyLines) { property in
-                                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                    Text(property.label).foregroundStyle(.secondary)
-                                    Spacer(minLength: 0)
-                                    Text(property.value)
-                                        .multilineTextAlignment(.trailing)
-                                        .foregroundStyle(property.overdue ? Color.red : .primary)
-                                }
-                                .font(.subheadline)
-                                .lineLimit(2)
-                                .accessibilityElement(children: .combine)
-                            }
-                        } else {
+                        if propertyLines == nil {
                             ItemMetaLine(item: item, isOverdue: isOverdue, todayListName: todayListName)
+                        }
+                        ForEach(propertyLines ?? supplementalProperties) { property in
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text(property.label).foregroundStyle(.secondary)
+                                Spacer(minLength: 0)
+                                Text(property.value)
+                                    .multilineTextAlignment(.trailing)
+                                    .foregroundStyle(property.overdue ? Color.red : .primary)
+                            }
+                            .font(.subheadline)
+                            .lineLimit(2)
+                            .accessibilityElement(children: .combine)
                         }
                         if propertyLines?.isEmpty != false && !bodyPreview.isEmpty {
                             highlightedText(bodyPreview)

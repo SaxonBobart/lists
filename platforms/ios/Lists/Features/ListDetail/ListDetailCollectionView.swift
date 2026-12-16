@@ -75,6 +75,7 @@ struct ListDetailCollectionView: UIViewControllerRepresentable {
     /// List presentation only: content hosted as the first row (the view
     /// tabs), so it scrolls under the large title instead of covering it.
     var topAccessory: AnyView? = nil
+    var rowFields: [DatabaseField] = []
 
     var list: ItemList? {
         store.lists.first(where: { $0.id == listId })

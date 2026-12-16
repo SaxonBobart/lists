@@ -255,6 +255,10 @@ extension ListDetailCollectionView.Coordinator {
                     indent: indent,
                     showSubItemIndicator: false,
                     showMetadata: !isDestinationMode,
+                    supplementalProperties: parent.rowFields.compactMap { field in
+                        guard let value = DatabaseSchema.property(field, in: item)?.value, !value.isEmpty else { return nil }
+                        return ItemRow.PropertyLine(id: field.key, label: field.name, value: field.displayValue(value))
+                    },
                     inSelectMode: inSelectMode,
                     isSelected: isSelected,
                     onSelectToggle: { onSelectToggle(id) },

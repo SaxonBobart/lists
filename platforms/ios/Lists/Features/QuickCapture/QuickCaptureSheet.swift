@@ -11,6 +11,13 @@ struct QuickCaptureSheet: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var bridge = DocumentFocusBridge()
     @State private var editingSession = CaptureEditingSession()
+    @State private var keyboardVisible = false
+    @State private var sheetHeight: PresentationDetent = .height(294)
+    private var captureHeights: Set<PresentationDetent> {
+        guard phoneProperties else { return [.large] }
+        if keyboardVisible && sheetHeight != .large { return [.height(294)] }
+        return [.height(294), .large]
+    }
     @State private var focusedOnce = false
     @State private var formatSession: MarkdownFormatPanelSession?
 
@@ -163,7 +170,13 @@ struct QuickCaptureSheet: View {
         .frame(idealWidth: 520, idealHeight: 560)
         .presentationSizing(.fitted)
         #else
-        .presentationDetents(phoneProperties ? [.medium, .large] : [.large])
+        .presentationDetents(captureHeights, selection: phoneProperties ? $sheetHeight : .constant(.large))
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            keyboardVisible = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            keyboardVisible = false
+        }
         .presentationDragIndicator(phoneProperties ? .visible : .hidden)
         #endif
         .alert("Replace this draft?", isPresented: $confirmReplacement) {

@@ -1967,7 +1967,7 @@ public final class ItemStore {
     /// Replace the current library with the built-in sample data.
     /// This is an explicit maintenance action used by the on-device testing
     /// control; ordinary bootstrap never overwrites an existing library.
-    public func replaceWithSampleData(now: Date = .now) async throws {
+    public func replaceWithSampleData(now: Date = .now, everyday: Bool = false) async throws {
         if isReloadingFromDisk {
             try await waitForCurrentReload()
         }
@@ -1979,10 +1979,15 @@ public final class ItemStore {
         do {
             try await Self.$bypassesMutationGate.withValue(true) {
                 try await flushPendingWritesUngated()
-                let inbox = ItemList.makeInbox()
-                let lists = [inbox] + SampleData.seedLists(now: now)
-                let items = SampleData.seedItems(inboxId: inbox.id, now: now)
-                try await store.replaceContents(lists: lists, items: items, includeAttachmentSamples: true)
+                if everyday {
+                    let sample = SampleData.everyday(now: now)
+                    try await store.replaceContents(lists: sample.lists, items: sample.items)
+                } else {
+                    let inbox = ItemList.makeInbox()
+                    let lists = [inbox] + SampleData.seedLists(now: now)
+                    let items = SampleData.seedItems(inboxId: inbox.id, now: now)
+                    try await store.replaceContents(lists: lists, items: items, includeAttachmentSamples: true)
+                }
                 try await performReloadFromDisk()
             }
             outcome = .success(())

@@ -34,6 +34,9 @@ struct ListDetailToolbarMenu: View {
             if let actions = viewActions {
                 if let edit = actions.edit {
                     Menu("Views", systemImage: "rectangle.stack") {
+                        if viewMode != .calendar {
+                            ListSortMenu(listId: listId, prefs: prefs)
+                        }
                         Button("New View", systemImage: "plus", action: actions.newView)
                             .accessibilityIdentifier("list.menu.view.new")
                         Button("Edit View", systemImage: "pencil", action: edit)
@@ -49,14 +52,13 @@ struct ListDetailToolbarMenu: View {
             }
             if UIDevice.current.userInterfaceIdiom == .phone {
                 Menu("Display Options", systemImage: "eye") {
-                    if viewMode != .calendar { sortMenuSection }
                     showCompletedButton
                     if viewMode != .calendar && hasEvents { showPastEventsButton }
                 }
                 .accessibilityIdentifier("list.menu.display")
                 if viewMode != .calendar { manageSectionsMenu.disabled(isMoving) }
             } else if viewMode != .calendar {
-                sortMenuSection
+                ListSortMenu(listId: listId, prefs: prefs)
                 showCompletedButton
                 if hasEvents { showPastEventsButton }
                 manageSectionsMenu.disabled(isMoving)
@@ -87,6 +89,7 @@ struct ListDetailToolbarMenu: View {
             .disabled(isMoving)
         } label: {
             Label("List Options", systemImage: "ellipsis")
+                .foregroundStyle(.primary)
                 .labelStyle(.iconOnly)
         }
         .accessibilityIdentifier("list.menu")
@@ -133,7 +136,59 @@ struct ListDetailToolbarMenu: View {
     }
 
     @ViewBuilder
-    private var sortMenuSection: some View {
+    private var showCompletedButton: some View {
+        Button {
+            showCompletedBinding.wrappedValue.toggle()
+        } label: {
+            Label(
+                showCompletedBinding.wrappedValue ? "Hide Completed Items" : "Show Completed Items",
+                systemImage: showCompletedBinding.wrappedValue ? "eye.slash" : "eye"
+            )
+        }
+        .accessibilityIdentifier("list.menu.showCompleted")
+    }
+
+    private var showPastEventsButton: some View {
+        Button {
+            showPastEventsBinding.wrappedValue.toggle()
+        } label: {
+            Label(
+                showPastEventsBinding.wrappedValue ? "Hide Past Events" : "Show Past Events",
+                systemImage: showPastEventsBinding.wrappedValue ? "calendar.badge.minus" : "calendar.badge.clock"
+            )
+        }
+        .accessibilityIdentifier("list.menu.showPastEvents")
+    }
+
+    private var showCompletedBinding: Binding<Bool> {
+        Binding(
+            get: { prefs.showCompleted(for: listId) },
+            set: { prefs.setShowCompleted($0, for: listId) }
+        )
+    }
+
+    private var showPastEventsBinding: Binding<Bool> {
+        Binding(
+            get: { prefs.showPastEvents(for: listId) },
+            set: { prefs.setShowPastEvents($0, for: listId) }
+        )
+    }
+}
+
+@MainActor
+struct ListViewActions {
+    let setLayout: (ListViewPreferences.ViewMode) -> Void
+    let newView: () -> Void
+    let editProperties: () -> Void
+    var edit: (() -> Void)? = nil
+    var duplicate: () -> Void = {}
+}
+
+struct ListSortMenu: View {
+    let listId: String
+    let prefs: ListViewPreferences
+
+    var body: some View {
         let currentMode = prefs.sort(for: listId)
         Menu {
             Picker(selection: sortBinding) {
@@ -166,30 +221,6 @@ struct ListDetailToolbarMenu: View {
         }
     }
 
-    private var showCompletedButton: some View {
-        Button {
-            showCompletedBinding.wrappedValue.toggle()
-        } label: {
-            Label(
-                showCompletedBinding.wrappedValue ? "Hide Completed Items" : "Show Completed Items",
-                systemImage: showCompletedBinding.wrappedValue ? "eye.slash" : "eye"
-            )
-        }
-        .accessibilityIdentifier("list.menu.showCompleted")
-    }
-
-    private var showPastEventsButton: some View {
-        Button {
-            showPastEventsBinding.wrappedValue.toggle()
-        } label: {
-            Label(
-                showPastEventsBinding.wrappedValue ? "Hide Past Events" : "Show Past Events",
-                systemImage: showPastEventsBinding.wrappedValue ? "calendar.badge.minus" : "calendar.badge.clock"
-            )
-        }
-        .accessibilityIdentifier("list.menu.showPastEvents")
-    }
-
     private var sortBinding: Binding<ListViewPreferences.SortMode> {
         Binding(
             get: { prefs.sort(for: listId) },
@@ -203,27 +234,4 @@ struct ListDetailToolbarMenu: View {
             set: { prefs.setSortDirection($0, for: listId) }
         )
     }
-
-    private var showCompletedBinding: Binding<Bool> {
-        Binding(
-            get: { prefs.showCompleted(for: listId) },
-            set: { prefs.setShowCompleted($0, for: listId) }
-        )
-    }
-
-    private var showPastEventsBinding: Binding<Bool> {
-        Binding(
-            get: { prefs.showPastEvents(for: listId) },
-            set: { prefs.setShowPastEvents($0, for: listId) }
-        )
-    }
-}
-
-@MainActor
-struct ListViewActions {
-    let setLayout: (ListViewPreferences.ViewMode) -> Void
-    let newView: () -> Void
-    let editProperties: () -> Void
-    var edit: (() -> Void)? = nil
-    var duplicate: () -> Void = {}
 }

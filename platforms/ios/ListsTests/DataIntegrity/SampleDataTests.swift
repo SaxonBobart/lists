@@ -8,6 +8,23 @@ struct SampleDataTests {
         func cancel(_ id: UUID) async {}
     }
 
+    @MainActor
+    @Test func everydayLibraryReloadsWithoutDebugLists() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = ItemStore(store: FileStore(root: root), scheduler: NoopNotificationScheduler())
+        try await store.bootstrap()
+        try await store.replaceWithSampleData(everyday: true)
+        #expect(Set(store.lists.map(\.name)) == ["Inbox", "Groceries", "Home"])
+        #expect(store.items.count == 9)
+        #expect(store.items.contains { $0.type == .event && $0.end != nil })
+        #expect(store.items.contains { $0.type == .note })
+        let home = try #require(store.lists.first { $0.name == "Home" })
+        let status = try #require(home.databaseFields.first)
+        #expect(home.databaseViews.last?.groupBy == status.key)
+        #expect(store.items.filter { DatabaseSchema.property(status, in: $0) != nil }.count == 2)
+    }
+
     @Test func samplesContainOnlySupportedItemTypes() {
         let items = SampleData.seedItems(
             inboxId: ItemList.inboxId,

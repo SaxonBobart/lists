@@ -4,6 +4,46 @@ import UIKit
 /// Rendering fixtures for tests, isolated debug launches and the explicit
 /// Load Sample Library action. Never inserted into a new personal library.
 public enum SampleData {
+    /// A small everyday library without demo instructions or test attachments.
+    static func everyday(now: Date) -> (lists: [ItemList], items: [Item]) {
+        let inbox = ItemList.makeInbox()
+        let groceries = ItemList(id: UUID().uuidString, name: "Groceries", icon: "cart.fill",
+                                 color: .orange, createdAt: now, modifiedAt: now, position: 1)
+        var home = ItemList(id: UUID().uuidString, name: "Home", icon: "house.fill",
+                            color: .teal, createdAt: now, modifiedAt: now, position: 2)
+            .includingListView(id: UUID())
+        let status = DatabaseField(name: "Status", kind: .select,
+            options: ["To do", "In progress", "Done"].map { DatabaseOption(name: $0) })
+        home.databaseFields = [status]
+        var board = DatabaseView()
+        board.name = "Board"
+        board.layout = "columns"
+        board.groupBy = status.key
+        board.columns = ["title", "date"]
+        home.databaseViews.append(board)
+        let calendar = Calendar.current
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
+        let start = calendar.date(bySettingHour: 12, minute: 30, second: 0, of: tomorrow) ?? tomorrow
+        var call = Item(type: .task, title: "Call the dentist", listId: inbox.id, due: tomorrow, dueAllDay: true)
+        call.flagged = true
+        let lunch = Item(type: .event, title: "Lunch with Alex", listId: inbox.id, due: start,
+                         dueAllDay: false, end: start.addingTimeInterval(3600), sortIndex: 1)
+        var items = [call, lunch]
+        for (index, title) in ["Sourdough", "Eggs", "Tomatoes", "Basil"].enumerated() {
+            items.append(Item(type: .task, title: title, listId: groceries.id, sortIndex: index))
+        }
+        var note = Item(type: .note, title: "Kitchen ideas", body: "## Open shelves\nMeasure the wall above the bench before buying timber.",
+                        listId: home.id, sortIndex: 0)
+        note.setNoteEmoji("🪴")
+        items.append(note)
+        for (index, title) in ["Pick up paint samples", "Organise the pantry"].enumerated() {
+            var task = Item(type: .task, title: title, listId: home.id, sortIndex: index + 1)
+            _ = DatabaseSchema.set(status.options[index].id.uuidString, field: status, in: &task)
+            items.append(task)
+        }
+        return ([inbox, groceries, home], items)
+    }
+
     /// Explicit, additive examples for a personal library. Never replace an existing list.
     @MainActor static func addWeekendSamples(to store: ItemStore, now: Date = .now) async throws {
         let position = (store.lists.map(\.position).max() ?? 0) + 1

@@ -21,6 +21,7 @@ struct SavedViewTabs: View {
     var defaultID: UUID?
     var onManage: ((DatabaseView, Action) -> Void)?
     var fields: [DatabaseField] = []
+    var sortMenu: ListSortMenu? = nil
     var onGroup: ((DatabaseView, String?) -> Void)?
 
     private var labelFont: Font {
@@ -86,6 +87,7 @@ struct SavedViewTabs: View {
                     symbol: ListViewPreferences.ViewMode(rawValue: view.layout)?.systemImage ?? "tablecells",
                     isSelected: selectedID == view.id, id: id,
                     action: { onSelect(view) }) {
+                    if view.layout != "calendar", let sortMenu { sortMenu }
                     if view.layout == "columns", DatabaseGroupPicker.isPhone, let onGroup {
                         Menu("Group By", systemImage: "rectangle.3.group") {
                             DatabaseGroupPicker(view: view, fields: fields) { onGroup(view, $0) }

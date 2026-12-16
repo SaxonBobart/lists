@@ -112,12 +112,15 @@ struct SettingsView: View {
                 Text("Adds fresh copies of Packing list and Weekend away. Your existing lists stay in place.")
             }
             .alert("Replace Library with Sample Data?", isPresented: $showingSampleLibraryConfirmation) {
-                Button("Replace Library", role: .destructive) {
+                Button("Replace with Everyday", role: .destructive) {
+                    loadSampleLibrary(everyday: true)
+                }.accessibilityIdentifier("settings.samples.everyday")
+                Button("Replace with Full Demo", role: .destructive) {
                     loadSampleLibrary()
                 }
                 Button("Cancel", role: .cancel) { }
             } message: {
-                Text("This permanently replaces every list and item on this device with the built-in List, Columns, Calendar, and Attachment demos.")
+                Text("Both options permanently replace every list and item on this device. Everyday includes only Inbox, Groceries and Home. Export your library first to keep a copy.")
             }
             .alert("Couldn’t Load Sample Data", isPresented: sampleLibraryErrorBinding) {
                 Button("OK", role: .cancel) { }
@@ -311,13 +314,13 @@ struct SettingsView: View {
         )
     }
 
-    private func loadSampleLibrary() {
+    private func loadSampleLibrary(everyday: Bool = false) {
         guard !isMaintenanceRunning else { return }
         isLoadingSampleLibrary = true
         Task {
             do {
-                try await store.replaceWithSampleData()
-                SampleData.applyPresentationDefaults(to: listViewPrefs)
+                try await store.replaceWithSampleData(everyday: everyday)
+                if !everyday { SampleData.applyPresentationDefaults(to: listViewPrefs) }
                 dismiss()
             } catch {
                 sampleLibraryError = error.localizedDescription
