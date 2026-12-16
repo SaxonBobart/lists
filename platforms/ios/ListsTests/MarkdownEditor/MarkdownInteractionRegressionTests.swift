@@ -841,12 +841,14 @@ struct CaretInputDiagnosticTests {
                 try FileManager.default.createDirectory(at: diagnostic, withIntermediateDirectories: true)
                 try rendered.pngData()?.write(to: diagnostic.appendingPathComponent("\(name).png"))
                 #if os(iOS) && !targetEnvironment(macCatalyst)
-                if let failure = verifySnapshot(of: rendered, as: .image, record: .never, testName: name) {
+                // A 393-point iPad window retains the tablet's status bar inset.
+                // Pin the single frame so repeated runs use the same reference.
+                let reference = UIDevice.current.userInterfaceIdiom == .pad ? name + "-ipad" : name
+                if let failure = verifySnapshot(of: rendered, as: .image, named: "1", record: .never, testName: reference) {
                     Issue.record(Comment(rawValue: failure))
                 }
                 #else
-                // The reference images are iPhone-sized. Keep the mounted
-                // editing assertions above on each platform.
+                // Keep the mounted editing assertions on Mac and visionOS.
                 #expect(rendered.size == window.bounds.size)
                 #endif
                 capture("property-rejection-visible-and-reverted")
