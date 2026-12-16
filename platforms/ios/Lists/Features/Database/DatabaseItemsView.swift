@@ -569,7 +569,7 @@ private struct DatabaseItemsContent: View {
             }
             return true
         }
-        guard let field = fields.first(where: { $0.key == groupBy }), field.kind == .select || field.kind == .checkbox else { return false }
+        guard let field = fields.first(where: { $0.key == groupBy }), field.supportsGrouping(in: view) else { return false }
         var latest = item
         guard DatabaseSchema.set(group, field: field, in: &latest) else { return false }
         return store.applyUpdateSync(latest)

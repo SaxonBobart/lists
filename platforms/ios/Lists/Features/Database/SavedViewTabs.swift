@@ -20,6 +20,9 @@ struct SavedViewTabs: View {
     let onEditProperties: () -> Void
     let onDelete: (DatabaseView) -> Void
 
+    var fields: [DatabaseField] = []
+    var onGroup: ((DatabaseView, String?) -> Void)?
+
     private var labelFont: Font {
         #if targetEnvironment(macCatalyst)
         // Optimized Mac controls keep subheadline at caption size even
@@ -81,6 +84,13 @@ struct SavedViewTabs: View {
                     symbol: ListViewPreferences.ViewMode(rawValue: view.layout)?.systemImage ?? "tablecells",
                     isSelected: selectedID == view.id, id: id,
                     action: { onSelect(view) }) {
+                    if view.layout == "columns", DatabaseGroupPicker.isPhone, let onGroup {
+                        Menu("Group By", systemImage: "rectangle.3.group") {
+                            DatabaseGroupPicker(view: view, fields: fields) { onGroup(view, $0) }
+                                .pickerStyle(.inline)
+                        }
+                        .accessibilityIdentifier("list.viewtabs.group.\(id)")
+                    }
                     Button("Edit View", systemImage: "pencil") { onEdit(view) }
                         .accessibilityIdentifier("list.viewtabs.edit.\(id)")
                     Button("Duplicate View", systemImage: "plus.square.on.square") {

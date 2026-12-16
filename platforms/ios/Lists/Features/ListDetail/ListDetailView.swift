@@ -599,6 +599,18 @@ struct ListDetailView: View {
                         try await store.updateList(latest)
                     } catch { rowMutationError = error.localizedDescription }
                 }
+            },
+            fields: store.databaseFields(in: list),
+            onGroup: { view, key in
+                Task {
+                    guard var latest = store.lists.first(where: { $0.id == list.id }),
+                          let index = latest.databaseViews.firstIndex(where: { $0.id == view.id }),
+                          latest.databaseViews[index].layout == "columns",
+                          latest.databaseViews[index].groupBy != key else { return }
+                    latest.databaseViews[index].groupBy = key
+                    do { try await store.updateList(latest) }
+                    catch { rowMutationError = error.localizedDescription }
+                }
             }
         )
         .background(Color(.systemBackground))

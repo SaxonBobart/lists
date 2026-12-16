@@ -63,6 +63,11 @@ extension DatabaseQuery {
 }
 
 extension DatabaseField {
+    func supportsGrouping(in view: DatabaseView) -> Bool {
+        kind == .select || kind == .checkbox || (view.layout == "columns" && kind == .text)
+    }
+
+
     /// Filters may contain a portable option name or a stored option ID.
     /// Distinct options with the same name cannot be inferred safely.
     func option(matching value: String) -> DatabaseOption? {
@@ -142,7 +147,7 @@ enum DatabaseInlineEntry {
                 item.done = true
                 item.completedAt = now
             default:
-                if let field = fields.first(where: { $0.key == key }), field.kind == .select || field.kind == .checkbox {
+                if let field = fields.first(where: { $0.key == key }), field.supportsGrouping(in: view) {
                     _ = DatabaseSchema.set(group, field: field, in: &item)
                 }
             }

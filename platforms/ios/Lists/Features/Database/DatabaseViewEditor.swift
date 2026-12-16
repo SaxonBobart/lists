@@ -78,7 +78,8 @@ struct DatabaseViewEditor: View {
                             LabeledContent("Properties", value: count == 0 ? "Title only" : "\(count) shown")
                         }
                         .accessibilityIdentifier("database.view.properties")
-                        groupPicker
+                        DatabaseGroupPicker(view: view, fields: fields) { view.groupBy = $0 }
+                            .accessibilityIdentifier("database.view.group")
                     }
                     NavigationLink {
                         DatabaseFilterEditor(view: $view, fields: fields, list: list, items: items)
@@ -151,17 +152,6 @@ struct DatabaseViewEditor: View {
         }.accessibilityIdentifier("database.view.calendar.date")
     }
 
-    private var groupPicker: some View {
-        let choices = ["section", "type", "priority", "done", "flag"]
-            + fields.filter { $0.kind == .select || $0.kind == .checkbox }.map(\.key)
-        return Picker("Group By", selection: Binding(get: { view.groupBy ?? "" },
-                                                    set: { view.groupBy = $0.isEmpty ? nil : $0 })) {
-            Text("None").tag("")
-            ForEach(choices, id: \.self) { Text(DatabaseSchema.label($0, fields: fields)).tag($0) }
-            if let key = view.groupBy, !choices.contains(key) { Text("Unavailable property").tag(key) }
-        }.accessibilityIdentifier("database.view.group")
-    }
-
     private var filterLabel: String {
         guard let first = view.filters.first else { return "None" }
         if view.filters.count == 1 { return first.summary(fields: fields) }
@@ -172,5 +162,36 @@ struct DatabaseViewEditor: View {
         guard let first = view.sorts.first else { return "List Order" }
         if view.sorts.count > 1 { return "\(view.sorts.count) rules" }
         return DatabaseSchema.label(first.field, fields: fields) + (first.ascending ? " ↑" : " ↓")
+    }
+}
+
+struct DatabaseGroupPicker: View {
+    let view: DatabaseView
+    let fields: [DatabaseField]
+    let onChange: (String?) -> Void
+
+    static var isPhone: Bool {
+        #if os(iOS) && !targetEnvironment(macCatalyst)
+        UIDevice.current.userInterfaceIdiom == .phone
+        #else
+        false
+        #endif
+    }
+
+    var body: some View {
+        let choices = ["section", "type", "priority", "done", "flag"] + fields.filter {
+            $0.supportsGrouping(in: view) && ($0.kind != .text || Self.isPhone || view.groupBy == $0.key)
+        }.map(\.key)
+        Picker("Group By", selection: Binding(get: { view.groupBy ?? "" },
+                                              set: { onChange($0.isEmpty ? nil : $0) })) {
+            Text("None").tag("").accessibilityIdentifier("database.group.none")
+            ForEach(choices, id: \.self) { key in
+                Text(DatabaseSchema.label(key, fields: fields)).tag(key)
+                    .accessibilityIdentifier("database.group.\(key.lowercased())")
+            }
+            if let key = view.groupBy, !choices.contains(key) {
+                Text("Unavailable property").tag(key).accessibilityIdentifier("database.group.unavailable")
+            }
+        }
     }
 }

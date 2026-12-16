@@ -131,6 +131,23 @@ struct DatabaseTests {
         #expect(!DatabaseQuery.matches(plain, view: view, list: list, fields: [status, amount]))
     }
 
+    @Test func textBoardGroupsNewCardsByValueAndKeepsUnsetCardsSeparate() {
+        let list = ItemList.makeInbox()
+        let field = DatabaseField(name: "Location", kind: .text)
+        var view = DatabaseView()
+        #expect(!field.supportsGrouping(in: view))
+        view.layout = "columns"
+        view.groupBy = field.key
+        let items = ["Brisbane", "", "Brisbane"].map { value in
+            DatabaseInlineEntry.makeItem(title: "Card", defaultType: .task, group: value,
+                view: view, list: list, fields: [field], items: [])
+        }
+        let rows = DatabaseQuery.rows(items: items, view: view, list: list, fields: [field])
+        let groups = DatabaseQuery.groups(rows: rows, view: view, list: list, fields: [field])
+        #expect(groups.map(\.title) == ["No Location", "Brisbane"])
+        #expect(groups.map { $0.rows.count } == [1, 2])
+    }
+
     @Test func groupingKeepsEmptyTargetsHierarchyAndRealValues() {
         var list = ItemList.makeInbox()
         list.sections = [ListSection(name: "One", position: 1), ListSection(name: "Two", position: 0)]
