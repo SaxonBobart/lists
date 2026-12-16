@@ -323,7 +323,8 @@ import XCTest
             return nil
         }
         let title = try XCTUnwrap(textView("quickcapture.title", in: host.view))
-        let body = try XCTUnwrap(textView("quickcapture.body", in: host.view))
+        let phone = UIDevice.current.userInterfaceIdiom == .phone
+        if phone { XCTAssertNil(textView("quickcapture.body", in: host.view)) }
         XCTAssertTrue(title.isFirstResponder)
         XCTAssertEqual(title.inlinePredictionType, .no)
         var typed = ""
@@ -339,6 +340,15 @@ import XCTest
         XCTAssertEqual(title.text, typed)
         XCTAssertEqual(title.selectedRange, NSRange(location: typed.utf16.count, length: 0))
         title.insertText("\n")
+        if phone {
+            XCTAssertFalse(title.isFirstResponder)
+            XCTAssertNil(textView("quickcapture.body", in: host.view))
+            XCTAssertTrue(title.becomeFirstResponder())
+            title.selectedRange = NSRange(location: 0, length: typed.utf16.count)
+            title.insertText(typed + "\n")
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        let body = try XCTUnwrap(textView("quickcapture.body", in: host.view))
         XCTAssertTrue(body.isFirstResponder)
         func button(_ id: String, in view: UIView) -> UIButton? {
             if let button = view as? UIButton, button.accessibilityIdentifier == id { return button }

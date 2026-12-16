@@ -133,31 +133,32 @@ struct LibraryOpeningTests {
             window.rootViewController = nil
             previous?.makeKeyAndVisible()
         }
+        let fieldID = UIDevice.current.userInterfaceIdiom == .phone ? "quickcapture.title" : "quickcapture.body"
         func editor(in view: UIView) -> UITextView? {
-            if let field = view as? UITextView, field.accessibilityIdentifier == "quickcapture.body" { return field }
+            if let field = view as? UITextView, field.accessibilityIdentifier == fieldID { return field }
             for child in view.subviews {
                 if let target = editor(in: child) { return target }
             }
             return nil
         }
         // On Mac the draft can live in a separate sheet window.
-        func draftBody() -> UITextView? {
+        func draftEditor() -> UITextView? {
             guard let content = host.presentedViewController?.viewIfLoaded else { return nil }
             return editor(in: content)
         }
         requests.open(ListsRoute.newNote.url)
-        for _ in 0..<80 where draftBody() == nil { try await Task.sleep(for: .milliseconds(50)) }
-        let body = try #require(draftBody())
+        for _ in 0..<80 where draftEditor() == nil { try await Task.sleep(for: .milliseconds(50)) }
+        let input = try #require(draftEditor())
         let presented = try #require(host.presentedViewController)
         try await Task.sleep(for: .milliseconds(600))
-        #expect(body.becomeFirstResponder())
-        body.insertText("Keep this draft 🪴")
+        #expect(input.becomeFirstResponder())
+        input.insertText("Keep this draft 🪴")
         requests.open(ListsRoute.newEvent.url)
         try await Task.sleep(for: .milliseconds(480))
         #expect(requests.pending?.destination == .capture(.event))
         #expect(host.presentedViewController === presented)
-        #expect(draftBody() === body)
-        #expect(body.text == "Keep this draft 🪴")
+        #expect(draftEditor() === input)
+        #expect(input.text == "Keep this draft 🪴")
         #expect(store.items.isEmpty)
         let pending = try #require(requests.pending)
         _ = requests.take(pending.id)

@@ -300,7 +300,6 @@ struct QuickCaptureSheet: View {
                 draft: $draft,
                 bridge: bridge,
                 session: editingSession,
-                compactNote: !destinationFields.isEmpty,
                 onBeginTitle: dismissFormatPanel,
                 onFormat: { session in withFormAnimation { formatSession = session } }
             )

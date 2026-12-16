@@ -6,7 +6,6 @@ struct QuickCaptureTitleSection: View {
     @Binding var draft: QuickCaptureDraft
     let bridge: DocumentFocusBridge
     let session: CaptureEditingSession
-    var compactNote = false
     let onBeginTitle: () -> Void
     let onFormat: (MarkdownFormatPanelSession) -> Void
     @State private var didOpenBody = false
@@ -15,7 +14,10 @@ struct QuickCaptureTitleSection: View {
     @ScaledMetric(relativeTo: .title2) private var symbolSize = 24
     private var bodyInset: CGFloat { draft.selectedType == .note ? 0 : symbolSize + 10 }
     private var handleMargin: CGFloat { max(0, DocumentRailMetrics.pageHorizontalPadding - bodyInset) }
-    private var showsBody: Bool { draft.selectedType == .note || didOpenBody || !draft.notes.isEmpty }
+    private var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+    private var showsBody: Bool {
+        (!isPhone && draft.selectedType == .note) || didOpenBody || !draft.notes.isEmpty
+    }
 
     var body: some View {
         Section {
@@ -56,7 +58,7 @@ struct QuickCaptureTitleSection: View {
                             bridge.endEditing()
                         },
                         onFormatRequested: onFormat,
-                        minHeight: draft.selectedType == .note && !compactNote ? 162 : 74,
+                        minHeight: draft.selectedType == .note && !isPhone ? 162 : 74,
                         leadingInset: bodyInset + handleMargin,
                         identifier: "quickcapture.body",
                         showsDismiss: true
@@ -64,7 +66,7 @@ struct QuickCaptureTitleSection: View {
                     .padding(.leading, -handleMargin)
                     .accessibilityLabel("Notes")
                     .overlay(alignment: .topLeading) {
-                        if draft.notes.isEmpty {
+                        if !isPhone && draft.notes.isEmpty {
                             Text(draft.selectedType == .note ? "Start writing…" : "Notes")
                                 .foregroundStyle(Color(uiColor: .placeholderText))
                                 .padding(.top, 10)
@@ -83,7 +85,7 @@ struct QuickCaptureTitleSection: View {
                 }
             }
 
-            if !showsBody && UIDevice.current.userInterfaceIdiom != .phone {
+            if !showsBody && !isPhone {
                 Button {
                     didOpenBody = true
                     pendingCaret = 0
@@ -98,6 +100,9 @@ struct QuickCaptureTitleSection: View {
 
     private func paste(_ replacement: String, range: NSRange) -> Bool {
         guard let offset = draft.insertMultilineTitle(replacement, in: range) else { return false }
+        // An existing editor must receive the pasted text before focus moves
+        // to the new caret position. A newly mounted editor reads the draft.
+        if let body = bridge.bodyView, body.text != draft.notes { bridge.replaceBody(draft.notes) }
         didOpenBody = true
         pendingCaret = offset
         return true
