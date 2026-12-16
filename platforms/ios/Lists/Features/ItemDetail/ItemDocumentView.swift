@@ -649,7 +649,7 @@ struct ItemDocumentView: View {
     }
 
     private var offersFirstReminder: Bool {
-        QuickCaptureDraft.offersFirstReminder(for: draft)
+        !phoneProperties && QuickCaptureDraft.offersFirstReminder(for: draft)
     }
 
     private var phoneProperties: Bool { UIDevice.current.userInterfaceIdiom == .phone }

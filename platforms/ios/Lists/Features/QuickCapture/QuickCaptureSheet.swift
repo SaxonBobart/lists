@@ -320,7 +320,7 @@ struct QuickCaptureSheet: View {
                         compactSchedule(schedule)
                     }
                 }
-            } else if draft.selectedType == .task {
+            } else if !phoneProperties && draft.selectedType == .task {
                 Section { reminderMenu() }
             }
 
@@ -492,7 +492,7 @@ struct QuickCaptureSheet: View {
 
     private func compactSchedule(_ schedule: ScheduleSummary) -> some View {
         Section {
-            if offersSchedulePresets && clipboardPayload == nil && schedule.snooze == nil &&
+            if !phoneProperties && offersSchedulePresets && clipboardPayload == nil && schedule.snooze == nil &&
                 schedule.repeats == nil && draft.earlyPreset == .none && !schedule.isPastReminder &&
                 draft.hasReminder == draft.hasTime {
                 reminderMenu(summary: schedule)
