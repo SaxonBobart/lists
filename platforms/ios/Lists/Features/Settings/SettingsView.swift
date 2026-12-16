@@ -147,6 +147,9 @@ struct SettingsView: View {
                               label: "Show Counts on Pinned Lists",
                               isOn: $autoListPrefs.showTileCounts)
                 .accessibilityIdentifier("settings.showTileCounts")
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                TitleTapSettings()
+            }
             DefaultNewItemTypeRow(
                 selection: $autoListPrefs.defaultNewItemType
             )

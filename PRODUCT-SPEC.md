@@ -337,8 +337,8 @@ keeps existing categories and properties unless explicitly changed.
 The editor summarizes these settings and shows how many items match. In
 Properties people order or hide fields. Title stays first. Saved List and
 Columns rows show the chosen values beneath the title in that order, omitting
-blank values and the grouping property except for custom checkboxes and
-single-select fields. Tap these directly in lists and boards to edit them,
+blank values and the grouping property except for custom checkboxes,
+single-select and multi-select fields. Tap these directly in lists and boards,
 including when the value determines the column. Filter and Sort have
 separate controls. A saved select filter displays its option whether the file
 contains a name or a stable identifier. Calendar shows the date source and
@@ -349,6 +349,13 @@ Edit View, Duplicate View and Edit Properties. Tabs appear with a second
 view. Tap the current tab or hold a tab to edit, duplicate, move, set the
 default or delete it. The views share items and keep their own filters,
 sorts and grouping. A plain List keeps inline editing and dragging.
+
+On iPhone, tapping a title in a list, board, table, smart list, tag or
+search result edits it inline by default. Open beside the title saves changes
+and opens the item. Settings → Lists → Title Tap can open items immediately
+or set the behaviour by item type. Editing leaves list headers in place.
+Calendar blocks and document links retain their navigation gestures.
+
 Opening an older list does not rewrite it. Its first view edit saves the
 base List alongside the existing named views. The default opens on return
 unless a link requests another view.

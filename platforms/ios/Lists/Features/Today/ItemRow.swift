@@ -86,10 +86,7 @@ struct ItemRow: View {
     /// (previews or isolated row usage), the row falls back to its own sheet.
     var onShowDetail: ((Item) -> Void)? = nil
     var onMoveItem: (() -> Void)? = nil
-    /// When provided (hierarchical list-detail host), tapping the row's text
-    /// enters inline edit instead of opening the detail sheet. Detail is then
-    /// reachable via the editor's blue ⓘ and the "Details" swipe action.
-    /// `nil` for plain-`List` hosts (Search / Tags), which keep tap-to-detail.
+    /// List and tag hosts provide the full inline editor.
     var onBeginInlineEdit: ((UUID) -> Void)? = nil
     /// When set, the row is a read-only pick target: the whole row taps to
     /// `onPick(item)`, and the leading control's own taps plus the swipe
@@ -265,24 +262,24 @@ struct ItemRow: View {
                             rowContent
                                 .accessibilityIdentifier("item.row.\(item.type.rawValue).\(item.id.uuidString)")
                         } else {
-                            Button(action: {
-                                if inSelectMode {
-                                    onSelectToggle()
-                                } else if item.type == .note {
-                                    showDetail()
-                                } else if let onBeginInlineEdit {
-                                    onBeginInlineEdit(item.id)
-                                } else {
-                                    showDetail()
+                            ItemTitleAction(
+                                item: item, store: store,
+                                open: { live in
+                                    if let onShowDetail { onShowDetail(live) } else { showDetail() }
+                                },
+                                beginEditing: onBeginInlineEdit,
+                                select: inSelectMode ? onSelectToggle : nil
+                            ) { tap in
+                                Button(action: tap) {
+                                    rowContent
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .contentShape(Rectangle())
                                 }
-                            }) {
-                                rowContent
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .contentShape(Rectangle())
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("item.row.\(item.type.rawValue).\(item.id.uuidString)")
                             }
-                            .buttonStyle(.plain)
+                            .id(item.id)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .accessibilityIdentifier("item.row.\(item.type.rawValue).\(item.id.uuidString)")
                         }
                     } else {
                         rowContent
@@ -375,7 +372,7 @@ struct ItemRow: View {
     @ViewBuilder private func propertyControl(_ property: PropertyLine) -> some View {
         let id = "item.property." + item.id.uuidString.lowercased() + "." + property.id.lowercased()
         if let field = property.field, !isReadOnly, !inSelectMode, onPick == nil,
-           !item.hasCustomPropertyStorageConflict, [.checkbox, .select].contains(field.kind) {
+           !item.hasCustomPropertyStorageConflict, [.checkbox, .select, .multiSelect].contains(field.kind) {
             let label = propertyLabel(property).frame(minHeight: 30).contentShape(Rectangle())
             if field.kind == .checkbox {
                 Button { writeProperty(property.raw == "true" ? "false" : "true", field: field) } label: { label }
@@ -384,15 +381,21 @@ struct ItemRow: View {
             } else {
                 Menu {
                     ForEach(field.options) { option in
-                        Button {
-                            writeProperty(option.id.uuidString, field: field)
-                        } label: {
-                            if UUID(uuidString: property.raw) == option.id {
-                                Label(option.name, systemImage: "checkmark")
-                            } else {
-                                Text(option.name)
-                            }
-                        }.accessibilityIdentifier(id + "." + option.id.uuidString.lowercased())
+                        if field.kind == .multiSelect {
+                            Toggle(option.name, isOn: multiSelection(field, option: option.id))
+                                .menuActionDismissBehavior(.disabled)
+                                .accessibilityIdentifier(id + "." + option.id.uuidString.lowercased())
+                        } else {
+                            Button {
+                                writeProperty(option.id.uuidString, field: field)
+                            } label: {
+                                if UUID(uuidString: property.raw) == option.id {
+                                    Label(option.name, systemImage: "checkmark")
+                                } else {
+                                    Text(option.name)
+                                }
+                            }.accessibilityIdentifier(id + "." + option.id.uuidString.lowercased())
+                        }
                     }
                     Button("Clear", systemImage: "xmark") { writeProperty("", field: field) }
                         .accessibilityIdentifier(id + ".clear")
@@ -408,6 +411,26 @@ struct ItemRow: View {
             }
         } else {
             propertyLabel(property)
+        }
+    }
+
+    private func multiSelection(_ field: DatabaseField, option: UUID) -> Binding<Bool> {
+        // Re-read the live selection for every tap while the menu stays open.
+        func selectedIDs() -> [UUID]? {
+            let raw = DatabaseSchema.property(field, in: store.item(item.id) ?? item)?.value ?? ""
+            if raw.isEmpty { return [] }
+            guard case .multiSelect(let ids) = DatabaseSchema.decode(raw, field: field) else { return nil }
+            return ids
+        }
+        return Binding(get: { selectedIDs()?.contains(option) == true }) { selected in
+            guard var ids = selectedIDs() else { return }
+            if selected {
+                if !ids.contains(option) { ids.append(option) }
+            } else {
+                ids.removeAll { $0 == option }
+            }
+            guard let data = try? JSONEncoder().encode(ids) else { return }
+            writeProperty(ids.isEmpty ? "" : String(decoding: data, as: UTF8.self), field: field)
         }
     }
 

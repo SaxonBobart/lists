@@ -5,6 +5,22 @@ import UIKit
 
 @MainActor
 struct InlineEditControllerTests {
+    @Test func titleTapDefaultsAndOverrides() throws {
+        let suite = "test.title.tap." + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        for type in Item.ItemType.allCases {
+            #expect(TitleTapBehavior.edits(type, defaults: defaults))
+        }
+        defaults.set("open", forKey: TitleTapBehavior.key)
+        #expect(!TitleTapBehavior.edits(.task, defaults: defaults))
+        defaults.set("custom", forKey: TitleTapBehavior.key)
+        defaults.set("open", forKey: TitleTapBehavior.key + ".note")
+        #expect(!TitleTapBehavior.edits(.note, defaults: defaults))
+        #expect(TitleTapBehavior.edits(.task, defaults: defaults))
+        #expect(TitleTapBehavior.edits(.event, defaults: defaults))
+    }
+
     private func freshRoot() -> URL {
         FileManager.default.temporaryDirectory
             .appendingPathComponent("ListsInlineEdit-\(UUID().uuidString)")

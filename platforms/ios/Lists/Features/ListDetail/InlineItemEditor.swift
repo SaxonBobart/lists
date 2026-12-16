@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 private extension VerticalAlignment {
-    /// Anchors the editor's checkbox + info button to the title's vertical
+    /// Anchors the editor's checkbox + Open button to the title's vertical
     /// center, matching `ItemRow` as the title wraps.
     enum TitleCenterID: AlignmentID {
         static func defaultValue(in context: ViewDimensions) -> CGFloat {
@@ -82,20 +82,8 @@ struct InlineItemEditor: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            Button {
-                controller.requestShowDetail()
-            } label: {
-                Image(systemName: "text.document")
-                    .font(.system(size: 22))
-                    .foregroundStyle(ListsTokens.Foreground.tertiary)
-                    .frame(width: 28, height: 28, alignment: .trailing)
-                    .offset(x: 8)
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .alignmentGuide(.titleCenter) { d in d[VerticalAlignment.center] }
-            .accessibilityLabel("Open")
-            .accessibilityIdentifier("inline.editor.info")
+            InlineOpenButton(action: controller.requestShowDetail)
+                .alignmentGuide(.titleCenter) { d in d[VerticalAlignment.center] }
         }
         .padding(.vertical, ListsDensity.rowPadY)
         .padding(.leading, leadingPadding
@@ -167,15 +155,96 @@ struct InlineItemEditor: View {
             .buttonStyle(.plain)
         case .note:
             Button { controller.requestShowDetail() } label: {
-                Image(systemName: "text.document.fill")
-                    .font(.system(size: 22))
-                    .foregroundStyle(ListsTokens.Foreground.tertiary)
-                    .frame(width: 28, height: 28, alignment: .leading)
+                NoteGlyph(icon: liveItem.noteEmoji)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Open note")
             .accessibilityIdentifier("inline.editor.opennote")
         }
+    }
+}
+
+struct InlineOpenButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.up.right").font(.caption.weight(.bold))
+                Text("Open").font(.subheadline.weight(.semibold))
+            }
+            .foregroundStyle(.primary)
+            .fixedSize()
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(Color(uiColor: .secondarySystemFill), in: Capsule())
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Open")
+        .accessibilityIdentifier("inline.editor.info")
+    }
+}
+
+/// Hosts with an existing inline editor keep its keyboard tools. Other rows
+/// edit just the title, so property controls stay available while typing.
+struct ItemTitleAction<Content: View>: View {
+    let item: Item
+    let store: ItemStore
+    let open: (Item) -> Void
+    var beginEditing: ((UUID) -> Void)? = nil
+    var select: (() -> Void)? = nil
+    @ViewBuilder var content: (@escaping () -> Void) -> Content
+
+    @State private var initialTitle: String?
+    @State private var draft = ""
+    @State private var failure: String?
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        if initialTitle != nil {
+            HStack(spacing: 6) {
+                TextField("Title", text: $draft)
+                    .textFieldStyle(.plain)
+                    .font(ListsTypography.body)
+                    .focused($focused)
+                    .submitLabel(.done)
+                    .onSubmit { finish() }
+                    .accessibilityIdentifier("inline.editor.title")
+                InlineOpenButton { finish(openAfter: true) }
+            }
+            .alignmentGuide(.itemTitleCenter) { $0[VerticalAlignment.center] }
+            .onAppear { focused = true }
+            .onChange(of: focused) { _, active in
+                if !active { finish() }
+            }
+            .onDisappear { finish() }
+            .itemMutationErrorAlert($failure)
+        } else {
+            content(tap)
+        }
+    }
+
+    private func tap() {
+        if let select { select(); return }
+        let phone = UIDevice.current.userInterfaceIdiom == .phone
+        let inline = phone ? TitleTapBehavior.edits(item.type) : (item.type != .note && beginEditing != nil)
+        guard inline else { open(item); return }
+        if let beginEditing { beginEditing(item.id); return }
+        draft = store.item(item.id)?.title ?? item.title
+        initialTitle = draft
+    }
+
+    private func finish(openAfter: Bool = false) {
+        guard let original = initialTitle else { return }
+        if draft != original, !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           !store.applyDocumentTextSync(item.id, title: draft) {
+            failure = "Couldn’t save the title."
+            return
+        }
+        initialTitle = nil
+        if openAfter, let live = store.item(item.id) { open(live) }
     }
 }

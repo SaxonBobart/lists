@@ -441,7 +441,7 @@ private struct DatabaseItemsContent: View {
         }
         return visible.compactMap { key in
             let field = fields.first { $0.key == key }
-            let editable = field?.kind == .checkbox || field?.kind == .select
+            let editable = field?.kind == .checkbox || field?.kind == .select || field?.kind == .multiSelect
             guard key != "title", key != view.groupBy || editable else { return nil }
             let raw = DatabaseSchema.raw(key, item: item, list: list, fields: fields)
             guard !raw.isEmpty || (editable && item.parentId == nil) else { return nil }
@@ -453,22 +453,28 @@ private struct DatabaseItemsContent: View {
 
     @ViewBuilder private func cell(_ row: DatabaseQuery.Row, key: String) -> some View {
         if key == "title" {
-            HStack(spacing: 8) {
-                ItemRowLeadingControl(item: row.item, onToggle: { toggleCompletion(row) }, onShowDetail: { openDocument(row.item) },
-                    onEditEventTime: { finishCellEdit(); editing = Cell(itemID: row.id, key: "date") })
-                Button { openDocument(row.item) } label: {
-                    Text(row.item.title.isEmpty ? "Untitled" : row.item.title).lineLimit(2).fixedSize(horizontal: false, vertical: true).foregroundStyle(.primary)
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                }.buttonStyle(.plain).accessibilityIdentifier("database.open.\(row.id.uuidString.lowercased())")
-                if parents.contains(row.id) && view.filters.isEmpty {
-                    Button {
-                        toggleChildren(row.id)
-                    } label: { Image(systemName: collapsed.contains(row.id) ? "chevron.right" : "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.secondary).frame(width: 28, height: 44).contentShape(Rectangle()) }
+            ItemTitleAction(item: row.item, store: store, open: openDocument) { tap in
+                HStack(spacing: 8) {
+                    ItemRowLeadingControl(item: row.item, onToggle: { toggleCompletion(row) }, onShowDetail: { openDocument(row.item) },
+                        onEditEventTime: { finishCellEdit(); editing = Cell(itemID: row.id, key: "date") })
+                    Button(action: tap) {
+                        Text(row.item.title.isEmpty ? "Untitled" : row.item.title).lineLimit(2).fixedSize(horizontal: false, vertical: true).foregroundStyle(.primary)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(collapsed.contains(row.id) ? "Expand subitems" : "Collapse subitems")
-                    .accessibilityIdentifier("database.expand.\(row.id.uuidString.lowercased())")
-                }
-            }.padding(.leading, 12 + CGFloat(min(row.depth, 4)) * 8).padding(.trailing, 8)
+                    .accessibilityIdentifier("database.open.\(row.id.uuidString.lowercased())")
+                    if parents.contains(row.id) && view.filters.isEmpty {
+                        Button {
+                            toggleChildren(row.id)
+                        } label: { Image(systemName: collapsed.contains(row.id) ? "chevron.right" : "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.secondary).frame(width: 28, height: 44).contentShape(Rectangle()) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(collapsed.contains(row.id) ? "Expand subitems" : "Collapse subitems")
+                        .accessibilityIdentifier("database.expand.\(row.id.uuidString.lowercased())")
+                    }
+                }.padding(.leading, 4 + CGFloat(min(row.depth, 4)) * 8)
+            }
+            .id(row.id)
+            .padding(.horizontal, 8)
         } else if let field = fields.first(where: { $0.key == key }) {
             DatabasePropertyValue(field: field, value: DatabaseSchema.property(field, in: row.item)?.value ?? "",
                 identifier: "database.cell." + row.id.uuidString.lowercased() + "." + key,

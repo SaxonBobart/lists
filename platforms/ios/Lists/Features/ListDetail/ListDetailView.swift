@@ -122,7 +122,7 @@ struct ListDetailView: View {
     // Only the collection view participates in UIKit's collapsing title.
     // Keep the title with the tabs on surfaces that own their own scrolling.
     private var usesViewHeader: Bool {
-        phone && editingItemId == nil && (showsSavedViewTabs || effectiveViewMode != .list || selectedDatabaseView != nil)
+        phone && (showsSavedViewTabs || effectiveViewMode != .list || selectedDatabaseView != nil)
     }
 
     var body: some View {
@@ -327,16 +327,11 @@ struct ListDetailView: View {
         }
         .environment(\.attachmentMoveSession, moveSession)
         .navigationTitle(usesViewHeader ? "" : list.name)
-        // A focused UIKit editor causes the large-title navigation bar to lose
-        // its title/back chrome on iOS 27 while retaining the expanded inset.
-        // Inline mode keeps navigation visible and returns vertical room to the
-        // editor. Keep the same title above every iPhone view tab otherwise.
-        .navigationBarTitleDisplayMode(editingItemId == nil && !usesViewHeader && effectiveViewMode == .list ? .large : .inline)
+        // Focus must not replace the tab header or override the list's scroll position.
+        .navigationBarTitleDisplayMode(!usesViewHeader && effectiveViewMode == .list ? .large : .inline)
         .navigationBarTitleColor(ListsTokens.listColor(list.color))
         .toolbar {
-            // List options are unrelated to the active field edit. Hiding the
-            // menu during that edit leaves enough compact-bar space for the
-            // system Back button, inline list title, and commit tick.
+            // Replace list actions with Done without changing the title mode.
             if !documentLinkSession.isActive && (inSelectMode || editingItemId == nil) {
                 if !inSelectMode && effectiveViewMode != .calendar {
                     ToolbarItem(placement: .topBarTrailing) {

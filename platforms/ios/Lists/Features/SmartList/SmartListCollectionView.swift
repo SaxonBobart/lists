@@ -199,7 +199,7 @@ extension SmartListCollectionView {
                         inSelectMode: false,
                         isSelected: false,
                         onSelectToggle: {},
-                        onShowDetail: { _ in onShowItemDetail(item) },
+                        onShowDetail: { onShowItemDetail($0) },
                         onPick: isLinkMode ? { _ in
                             if canPickLinkTarget {
                                 parent.documentLinkSession.commit(to: item, store: store)
