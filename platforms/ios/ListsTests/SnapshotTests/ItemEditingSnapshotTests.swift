@@ -285,6 +285,19 @@ import XCTest
         try await assertCapture(view, size: CGSize(width: 320, height: 568), traits: SnapshotEnvironment.fixedDarkTraits)
     }
 
+    func testQuickLongDestination() async throws {
+        let store = try await TestStore.seeded()
+        let section = ListSection(name: "Test drives", position: 0)
+        var list = ItemList(id: "research", name: "Weekend car inspections", icon: "car.fill",
+                            color: .teal, createdAt: .now, modifiedAt: .now, position: 5)
+        list.sections = [section]
+        try await store.addList(list)
+        try await ItemClipboard.shared.copy(Item(type: .task, title: "Example", listId: list.id), store: store)
+        let view = QuickCaptureSheet(store: store, defaultListId: list.id, defaultSection: section.id.uuidString,
+                                     initialSchedule: .init(start: day.addingTimeInterval(36000), isAllDay: false))
+        try await assertCapture(view, size: CGSize(width: 393, height: 852), traits: SnapshotEnvironment.fixedLightTraits)
+    }
+
     func testReminderMenuAtAccessibilitySize() throws {
         let now = day.addingTimeInterval(23 * 3600)
         let initial = QuickCaptureDraft.newItem(type: .task, listID: ItemList.inboxId, section: nil,

@@ -530,9 +530,11 @@ recovery retry and 30-day retention. Files supports restoring individual files.
 ## Quick Capture
 
 Add opens one draft in the chosen list, section and calendar slot. On iPhone
-the title is followed by the destination, quick actions and Section. Date,
-time, reminder and alarm are editable directly in the sheet. Events also
-offer Completable. A due date can be silent. Choosing
+the destination and quick actions share a row when space allows. The Section
+icon opens the picker and the chosen section name appears below the row.
+The calendar button edits date, time, reminders and alarms. Scheduled items
+show a compact summary that opens the same editor. Events also offer
+Completable. A due date can be silent. Choosing
 a reminder sets an explicit alert and shows the time after any early offset.
 Past reminder times show a warning. Event starts with its span, All Day and
 Reminder. Moving the start keeps the duration.
