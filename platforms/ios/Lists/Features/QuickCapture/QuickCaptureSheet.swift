@@ -118,6 +118,9 @@ struct QuickCaptureSheet: View {
                 .toolbar { toolbar }
                 #endif
                 .task {
+                    // Focusing on presentation raises the keyboard and covers the list
+                    // before the phone's half-height sheet can settle.
+                    guard !phoneProperties else { return }
                     await Task.yield()
                     #if targetEnvironment(macCatalyst)
                     // A Mac sheet has its own window. The title may be
@@ -160,8 +163,8 @@ struct QuickCaptureSheet: View {
         .frame(idealWidth: 520, idealHeight: 560)
         .presentationSizing(.fitted)
         #else
-        .presentationDetents([.large])
-        .presentationDragIndicator(.hidden)
+        .presentationDetents(phoneProperties ? [.medium, .large] : [.large])
+        .presentationDragIndicator(phoneProperties ? .visible : .hidden)
         #endif
         .alert("Replace this draft?", isPresented: $confirmReplacement) {
             Button("Replace", role: .destructive, action: pasteIntoDraft)

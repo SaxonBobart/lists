@@ -337,7 +337,11 @@ import XCTest
         }
         let title = try XCTUnwrap(textView("quickcapture.title", in: host.view))
         let phone = UIDevice.current.userInterfaceIdiom == .phone
-        if phone { XCTAssertNil(textView("quickcapture.body", in: host.view)) }
+        if phone {
+            XCTAssertNil(textView("quickcapture.body", in: host.view))
+            XCTAssertFalse(title.isFirstResponder)
+            XCTAssertTrue(title.becomeFirstResponder())
+        }
         XCTAssertTrue(title.isFirstResponder)
         XCTAssertEqual(title.inlinePredictionType, .no)
         var typed = ""

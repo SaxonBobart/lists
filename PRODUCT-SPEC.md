@@ -530,7 +530,9 @@ recovery retry and 30-day retention. Files supports restoring individual files.
 ## Quick Capture
 
 Add opens one draft in the chosen list, section and calendar slot. On iPhone
-the destination and quick actions share a row when space allows. The Section
+New Item opens at half height where space allows. Tap the title to type.
+Swiping up expands the sheet before scrolling its contents.
+The destination and quick actions share a row when space allows. The Section
 icon opens the picker and the chosen section name appears below the row.
 The calendar button edits date, time, reminders and alarms. Scheduled items
 show a compact summary that opens the same editor. Events also offer
