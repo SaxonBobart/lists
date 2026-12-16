@@ -151,7 +151,11 @@ struct ItemDocumentView: View {
         self.onBeginDocumentLink = onBeginDocumentLink
         self.path = path
         self.trail = trail
-        _draft = State(initialValue: item)
+        // Navigation can hold a snapshot from before a shortcut or another
+        // window edited this item. TextKit reads the draft before onAppear,
+        // so even the very first keystroke must start from the live version.
+        let live = store.item(item.id).flatMap { $0.deletedAt == nil ? $0 : nil }
+        _draft = State(initialValue: live ?? item)
         _showTagField = State(initialValue: false)
         _propertyVisibility = State(initialValue: DocumentPropertyVisibility.load(for: item.id))
     }

@@ -493,8 +493,13 @@ struct ItemDocumentViewRenderTests {
             }
             return nil
         }
-        try await Task.sleep(for: .milliseconds(300))
+        // Read the first mounted editor, before a deferred binding update can
+        // mask the stale snapshot or the first keystroke can commit it.
         host.view.layoutIfNeeded()
+        for _ in 0..<50 where editor("document.body", in: host.view) == nil {
+            try await Task.sleep(for: .milliseconds(20))
+            host.view.layoutIfNeeded()
+        }
         let body = try #require(editor("document.body", in: host.view))
         let title = try #require(editor("document.title", in: host.view))
         #expect(store.item(snapshot.id)?.due == latest.due)
@@ -518,6 +523,14 @@ struct ItemDocumentViewRenderTests {
         #expect(saved.title == "Morning ferry")
         #expect(saved.body == "Packing list")
         #expect(saved.flagged && saved.priority == .high && saved.due == latest.due)
+        try await store.reloadFromDisk()
+        #expect(store.item(snapshot.id)?.body == "Packing list\n")
+        #expect(store.applyDocumentTextSync(snapshot.id, body: "Revised packing list"))
+        for _ in 0..<50 where body.text != "Revised packing list" {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(body.text == "Revised packing list")
+        #expect(body.isFirstResponder)
     }
 
     @Test func taskDocumentRouteRenders() async throws {
