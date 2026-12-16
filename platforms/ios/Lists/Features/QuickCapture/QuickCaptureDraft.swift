@@ -256,6 +256,15 @@ struct QuickCaptureDraft: Equatable {
         hasTime = !allDay
     }
 
+    /// A suggestion for the time wheel only. Cancelling leaves the original draft intact.
+    func quickScheduleProposal(now: Date = .now) -> Self {
+        guard selectedType == .task, !hasDate else { return self }
+        var proposal = self
+        proposal.setTimeEnabled(true)
+        proposal.moveStart(to: EventDefaults.defaultStart(now: now))
+        return proposal
+    }
+
     mutating func setDateEnabled(_ enabled: Bool) {
         hasDate = enabled
         if !enabled {

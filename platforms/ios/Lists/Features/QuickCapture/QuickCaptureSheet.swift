@@ -22,6 +22,8 @@ struct QuickCaptureSheet: View {
     @State private var draft: QuickCaptureDraft
     @State private var initialDraft: QuickCaptureDraft
     @State private var showsDetails = false
+    @State private var quickSchedule = false
+    @State private var tagFocusToken = 0
     @State private var parkedProperties: [String: [DatabaseInlineEntry.Property]] = [:]
     @State private var pastedRoot: Item?
     private var phoneProperties: Bool { UIDevice.current.userInterfaceIdiom == .phone }
@@ -145,6 +147,9 @@ struct QuickCaptureSheet: View {
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                 }
+                .sheet(isPresented: $quickSchedule) {
+                    InlineDateTimePopover(capture: $draft, store: store)
+                }
                 .sheet(isPresented: $showSectionPicker) {
                     SectionPickerSheet(store: store, listId: draft.listId, section: $draft.section)
                         .tint(ListsTokens.neutralControlTint)
@@ -242,6 +247,14 @@ struct QuickCaptureSheet: View {
                 )
             }
         }
+        if phoneProperties {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(showsDetails ? "Hide Details" : "Show Details",
+                       systemImage: "slider.horizontal.3", action: toggleDetails)
+                    .tint(showsDetails ? ListsTokens.accent : ListsTokens.neutralControlTint)
+                    .accessibilityIdentifier("quickcapture.details")
+            }
+        }
         if ItemClipboard.shared.canPaste {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Paste", systemImage: "doc.on.clipboard", action: requestPaste)
@@ -317,18 +330,19 @@ struct QuickCaptureSheet: View {
                         HStack(spacing: 0) {
                             destinationMenu
                             if !showsDetails { quickPropertyActions }
-                            phoneDetailsButton
                         }
-                        VStack(spacing: 0) {
+                        VStack(alignment: .leading, spacing: 0) {
                             destinationMenu
-                            HStack {
-                                if !showsDetails { quickPropertyActions }
-                                Spacer()
-                                phoneDetailsButton
-                            }
+                            if !showsDetails { HStack(spacing: 0) { quickPropertyActions } }
                         }
                     }
                     .listRowInsets(EdgeInsets(top: 5, leading: 20, bottom: 5, trailing: 20))
+                    if !showsDetails && (tagFocusToken > 0 || !draft.tags.isEmpty) {
+                        TagInputView(tags: $draft.tags, focusToken: tagFocusToken, onEditingChanged: { editing in
+                            if !editing { tagFocusToken = 0 }
+                        })
+                        .accessibilityIdentifier("quickcapture.tags")
+                    }
                 } else {
                     destinationMenu
                     detailsButton
@@ -398,23 +412,6 @@ struct QuickCaptureSheet: View {
         }
     }
 
-    private var phoneDetailsButton: some View {
-        Button(action: toggleDetails) {
-            HStack(spacing: 5) {
-                Text("Details")
-                Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
-                    .rotationEffect(.degrees(showsDetails ? 180 : 0))
-            }
-            .font(.subheadline.weight(.medium))
-            .frame(minHeight: 44).padding(.leading, 8)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(showsDetails ? Color.accentColor : Color.secondary)
-        .accessibilityValue(showsDetails ? "Expanded" : "Collapsed")
-        .accessibilityIdentifier("quickcapture.details")
-    }
-
     private var detailsButton: some View {
         Button(action: toggleDetails) {
             HStack {
@@ -438,6 +435,18 @@ struct QuickCaptureSheet: View {
     }
 
     @ViewBuilder private var quickPropertyActions: some View {
+        Button {
+            endEditing()
+            quickSchedule = true
+        } label: {
+            Image(systemName: draft.hasScheduledDate ? "calendar.badge.clock" : "calendar")
+                .foregroundStyle(draft.hasScheduledDate ? Color.accentColor : Color.secondary)
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Date & Time")
+        .accessibilityIdentifier("quickcapture.quick.date")
+
         Button {
             draft.flagged.toggle()
         } label: {
@@ -467,6 +476,18 @@ struct QuickCaptureSheet: View {
         .accessibilityLabel("Priority")
         .accessibilityValue(draft.priority.displayName)
         .accessibilityIdentifier("quickcapture.quick.priority")
+
+        Button {
+            endEditing()
+            tagFocusToken += 1
+        } label: {
+            Image(systemName: "number")
+                .foregroundStyle(draft.tags.isEmpty ? Color.secondary : Color.accentColor)
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Tags")
+        .accessibilityIdentifier("quickcapture.quick.tags")
     }
 
     private func compactSchedule(_ schedule: ScheduleSummary) -> some View {
@@ -528,7 +549,7 @@ struct QuickCaptureSheet: View {
             if draft.priority != .none { fields.append(draft.priority.rawValue.capitalized + " priority") }
         }
         if draft.completable && draft.selectedType == .event { fields.append("Completable") }
-        fields += draft.tags.map { "#" + $0 }
+        if !phoneProperties { fields += draft.tags.map { "#" + $0 } }
         return fields.isEmpty ? nil : fields.joined(separator: " · ")
     }
 

@@ -616,6 +616,7 @@ struct DocumentPropertyVisibilityTests {
         var visibility = DocumentPropertyVisibility(selected: ["future-property"], hidden: [])
         visibility.add(.date)
         visibility.hide(.flag)
+        visibility.collapsed = true
         visibility.save(for: first, defaults: defaults)
         #expect(DocumentPropertyVisibility.load(for: first, defaults: defaults) == visibility)
         #expect(DocumentPropertyVisibility.load(for: second, defaults: defaults) == DocumentPropertyVisibility())

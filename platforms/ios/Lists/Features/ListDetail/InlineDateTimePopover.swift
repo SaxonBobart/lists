@@ -8,29 +8,42 @@ struct InlineDateTimePopover: View {
         var id: String { rawValue }
     }
 
-    let itemId: UUID
+    // Keep the opening revision and the staged fields together when SwiftUI
+    // recreates the sheet after another surface edits the same item.
+    private enum Destination {
+        case item(UUID, initial: QuickCaptureDraft, requiresEmpty: Bool)
+        case capture(Binding<QuickCaptureDraft>)
+    }
+
+    @State private var destination: Destination
     let store: ItemStore
     @Environment(\.dismiss) private var dismiss
-    @State private var initial: QuickCaptureDraft
     @State private var draft: QuickCaptureDraft
     @State private var picker: SchedulePicker = .none
     @State private var rejected = false
 
     @State private var detent: PresentationDetent
-    @State private var creatingFirstSchedule: Bool
 
     init(item: Item, store: ItemStore, start: Start = .edit) {
-        self.itemId = item.id
         self.store = store
         let initial = QuickCaptureDraft.editingSchedule(of: item)
-        _initial = State(initialValue: initial)
         var proposal = initial
         let choosing = start != .edit && QuickCaptureDraft.offersFirstReminder(for: item)
         if choosing { proposal.prepareDatePicker(withReminder: start == .reminder) }
-        _creatingFirstSchedule = State(initialValue: choosing)
+        _destination = State(initialValue: .item(item.id, initial: initial, requiresEmpty: choosing))
         _draft = State(initialValue: proposal)
         _picker = State(initialValue: choosing ? .date : .none)
         _detent = State(initialValue: choosing ? .large : .medium)
+    }
+
+    init(capture: Binding<QuickCaptureDraft>, store: ItemStore) {
+        self.store = store
+        let proposal = capture.wrappedValue.quickScheduleProposal()
+        let time = proposal.selectedType != .event && proposal.hasTime
+        _draft = State(initialValue: proposal)
+        _picker = State(initialValue: time ? .time : .none)
+        _detent = State(initialValue: time ? .large : .medium)
+        _destination = State(initialValue: .capture(capture))
     }
 
     var body: some View {
@@ -86,13 +99,18 @@ struct InlineDateTimePopover: View {
     }
 
     private func apply() {
-        let proposal = draft, original = initial, requiresEmpty = creatingFirstSchedule
-        guard store.applyEditorChangeSync(itemId, change: { live in
-            guard !requiresEmpty || QuickCaptureDraft.offersFirstReminder(for: live) else { return nil }
-            return proposal.applyingSchedule(to: live, from: original)
-        }) != nil else {
-            rejected = true
-            return
+        switch destination {
+        case .capture(let capture):
+            capture.wrappedValue = draft
+        case let .item(id, initial, requiresEmpty):
+            let proposal = draft
+            guard store.applyEditorChangeSync(id, change: { live in
+                guard !requiresEmpty || QuickCaptureDraft.offersFirstReminder(for: live) else { return nil }
+                return proposal.applyingSchedule(to: live, from: initial)
+            }) != nil else {
+                rejected = true
+                return
+            }
         }
         dismiss()
     }

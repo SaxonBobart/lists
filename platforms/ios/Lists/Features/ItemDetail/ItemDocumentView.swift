@@ -666,6 +666,10 @@ struct ItemDocumentView: View {
         let opening = !showsPropertyTools
         withAnimation(reduceMotion ? nil : .smooth(duration: 0.2)) {
             showsPropertyTools = opening
+            if opening && phoneProperties && propertyVisibility.collapsed {
+                propertyVisibility.collapsed = false
+                propertyVisibility.save(for: draft.id)
+            }
             touchedFields.removeAll()
         }
         if showsCollapsedTitle, opening {
@@ -1555,7 +1559,14 @@ struct ItemDocumentView: View {
                 Text("Existing custom-property metadata is preserved, but cannot be edited here.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            ForEach(fields) { field in
+            if phoneProperties && !fields.isEmpty {
+                PropertyDisclosureButton(count: fields.count, collapsed: propertyVisibility.collapsed,
+                                         identifier: "document.properties.toggle") {
+                    propertyVisibility.collapsed.toggle()
+                    propertyVisibility.save(for: draft.id)
+                }
+            }
+            ForEach(phoneProperties && propertyVisibility.collapsed ? [] : fields) { field in
                 if phoneProperties {
                     VStack(spacing: 0) {
                         Divider().padding(.leading, field.id == fields.first?.id ? 0 : 36)

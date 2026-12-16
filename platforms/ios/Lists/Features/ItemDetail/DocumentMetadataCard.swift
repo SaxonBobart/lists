@@ -47,6 +47,7 @@ struct DocumentPropertyToggle: View {
 struct DocumentPropertyVisibility: Equatable {
     var selected: Set<String> = []
     var hidden: Set<String> = []
+    var collapsed = false
 
     func shows(_ field: DocumentPropertyKind, active: Bool) -> Bool {
         !hidden.contains(field.rawValue) && (active || selected.contains(field.rawValue))
@@ -64,10 +65,12 @@ struct DocumentPropertyVisibility: Equatable {
 
     static func load(for id: UUID, defaults: UserDefaults = .standard) -> Self {
         Self(selected: Set(defaults.stringArray(forKey: key(id, "selected")) ?? []),
-             hidden: Set(defaults.stringArray(forKey: key(id, "hidden")) ?? []))
+             hidden: Set(defaults.stringArray(forKey: key(id, "hidden")) ?? []),
+             collapsed: defaults.bool(forKey: key(id, "collapsed")))
     }
 
     func save(for id: UUID, defaults: UserDefaults = .standard) {
+        defaults.set(collapsed, forKey: Self.key(id, "collapsed"))
         defaults.set(selected.sorted(), forKey: Self.key(id, "selected"))
         defaults.set(hidden.sorted(), forKey: Self.key(id, "hidden"))
     }
@@ -253,5 +256,34 @@ struct DocumentListHierarchyPicker: View {
                 }
             }
         }
+    }
+}
+
+struct PropertyDisclosureButton: View {
+    let count: Int
+    let collapsed: Bool
+    let identifier: String
+    let toggle: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button {
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.2)) { toggle() }
+        } label: {
+            HStack(spacing: 6) {
+                Text("Properties").font(.subheadline.weight(.semibold))
+                Text(count, format: .number).font(.subheadline)
+                Spacer()
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .rotationEffect(.degrees(collapsed ? 0 : 90))
+            }
+            .foregroundStyle(.secondary)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(collapsed ? "Collapsed" : "Expanded")
+        .accessibilityIdentifier(identifier)
     }
 }

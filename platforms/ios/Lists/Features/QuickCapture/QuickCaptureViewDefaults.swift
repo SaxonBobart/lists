@@ -123,6 +123,7 @@ struct CaptureDestinationProperties: View {
     let endEditing: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var expanded = false
+    @State private var collapsed = false
 
     private func value(_ field: DatabaseField) -> String {
         draft.viewProperties.first { $0.id == field.id }?.raw
@@ -134,8 +135,13 @@ struct CaptureDestinationProperties: View {
         let visible = expanded ? fields : fields.enumerated().compactMap { index, field in
             index < 5 || !value(field).isEmpty ? field : nil
         }
-        Section("Properties") {
-            ForEach(visible) { field in
+        Section {
+            PropertyDisclosureButton(count: fields.count, collapsed: collapsed,
+                                     identifier: "quickcapture.properties.toggle") {
+                collapsed.toggle()
+            }
+            .listRowInsets(EdgeInsets(top: 2, leading: 20, bottom: 2, trailing: 20))
+            ForEach(collapsed ? [] : visible) { field in
                 let raw = value(field)
                 let identifier = "quickcapture.property." + field.key
                 PropertyFormRow(field: field) {
@@ -158,7 +164,7 @@ struct CaptureDestinationProperties: View {
                 }
                 .listRowInsets(EdgeInsets(top: 3, leading: 20, bottom: 3, trailing: 20))
             }
-            if visible.count < fields.count {
+            if !collapsed && visible.count < fields.count {
                 Button("Show All Properties") { expanded = true }
                     .accessibilityIdentifier("quickcapture.properties.expand")
             }

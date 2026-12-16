@@ -3,6 +3,26 @@ import Testing
 @testable import Lists
 
 struct QuickCaptureDraftTests {
+    @Test func quickTimeIsOnlyAProposalAndPreservesExistingSchedules() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var task = QuickCaptureDraft.newItem(type: .task, listID: "cars", section: nil, schedule: nil, now: now)
+        task.title = "Inspection"
+        task.tags = ["cars"]
+        let proposal = task.quickScheduleProposal(now: now)
+        #expect(task.makeItem().due == nil)
+        #expect(proposal.hasDate && proposal.hasTime && !proposal.hasReminder)
+        #expect(proposal.makeItem().due == EventDefaults.defaultStart(now: now))
+        #expect(proposal.tags == task.tags && proposal.title == task.title)
+        task.setDateEnabled(true)
+        #expect(task.quickScheduleProposal(now: now) == task)
+        task.remind(at: now.addingTimeInterval(7200))
+        #expect(task.quickScheduleProposal(now: now) == task)
+        for type in [Item.ItemType.note, .event] {
+            let other = QuickCaptureDraft.newItem(type: type, listID: "cars", section: nil, schedule: nil, now: now)
+            #expect(other.quickScheduleProposal(now: now) == other)
+        }
+    }
+
     @Test func destinationEditsValidateAndIgnoreLatePickerChanges() {
         let price = DatabaseField(name: "Price", kind: .number)
         var draft = QuickCaptureDraft.newItem(type: .note, listID: "cars", section: nil, schedule: nil)
