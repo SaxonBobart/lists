@@ -34,9 +34,13 @@ struct DocumentPageContent<Properties: View>: View {
     var onPreviewLink: ((MarkdownInlineLink) -> Void)? = nil
     var onEditTags: () -> Void = {}
     var onEndEditingTags: () -> Void = {}
+    var onNoteIconChange: (String?) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: showsProperties ? 12 : 5) {
+            if item.type == .note && UIDevice.current.userInterfaceIdiom == .phone {
+                NoteIconHeader(icon: item.noteEmoji, onChange: onNoteIconChange)
+            }
             DocumentTitleRow(
                 title: $title,
                 item: item,
@@ -157,6 +161,52 @@ struct DocumentTagsRow: View {
             .accessibilityValue(tags.joined(separator: ", "))
             .accessibilityIdentifier("document.tags.edit")
             .padding(.leading, alignsToLeadingControl ? DocumentRailMetrics.textRailOffset : 0)
+        }
+    }
+}
+
+struct NoteIconHeader: View {
+    let icon: String?
+    let onChange: (String?) -> Void
+    @State private var input = ""
+    @State private var picking = false
+
+    static func height(for icon: String?) -> CGFloat { icon == nil ? 44 : 64 }
+
+    var body: some View {
+        HStack(spacing: 16) {
+            Button { picking.toggle() } label: {
+                if let icon {
+                    Text(icon).font(.system(size: 52))
+                } else {
+                    Label("Add Icon", systemImage: "face.smiling")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            .buttonStyle(.plain)
+            .frame(height: Self.height(for: icon))
+            .accessibilityLabel(icon.map { "Change icon, " + $0 } ?? "Add Icon")
+            .accessibilityIdentifier("document.icon.choose")
+
+            if picking {
+                if icon != nil {
+                    Button("Remove", role: .destructive) {
+                        picking = false
+                        onChange(nil)
+                    }
+                    .accessibilityIdentifier("document.icon.remove")
+                }
+                Button("Cancel") { picking = false }
+                    .accessibilityIdentifier("document.icon.cancel")
+            }
+        }
+        .background {
+            EmojiInputField(text: $input, isFocused: $picking)
+                .frame(width: 1, height: 1).opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+        }
+        .onChange(of: input) { _, value in
+            if Item.isNoteEmoji(value) { onChange(value) }
+            input = ""
         }
     }
 }
